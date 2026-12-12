@@ -4483,9 +4483,9 @@ export class VoxelEngine {
         const dd = Math.hypot(dx, dz);
         if (dd < 0.8 && dd > 1e-3 && Math.abs(this.pos.y - c.pos.y) < 1.2) c.vel.addScaledVector(new THREE.Vector3(dx / dd, 0, dz / dd), dt * 12);
       }
-      let rx = Math.floor(c.pos.x);
+      const rx = Math.floor(c.pos.x);
       let ry = Math.floor(c.pos.y + 0.05);
-      let rz = Math.floor(c.pos.z);
+      const rz = Math.floor(c.pos.z);
       if (!this.railAt(rx, ry, rz) && this.railAt(rx, ry - 1, rz)) ry--;
       if (this.railAt(rx, ry, rz)) {
         const id = this.world.get(rx, ry, rz);
@@ -5293,7 +5293,7 @@ export class VoxelEngine {
 
   command(line: string): unknown {
     const parts = line.trim().split(/\s+/);
-    let name = (parts.shift() ?? "").toLowerCase().replace(/^minecraft:/, "");
+    const name = (parts.shift() ?? "").toLowerCase().replace(/^minecraft:/, "");
     const a = parts;
     const say = (t: string, c = "#aaaaaa") => this.chat(t, c);
     const err = (t: string) => this.chat(t, "#ff5555");

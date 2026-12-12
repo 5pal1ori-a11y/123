@@ -217,7 +217,11 @@ export class WorldEdit {
     if (dir === "vert") {
       lo[1] = 0;
       hi[1] = 127;
-    } else if (dir === "all") for (let i = 0; i < 3; i++) (lo[i]! -= n), (hi[i]! += n);
+    } else if (dir === "all")
+      for (let i = 0; i < 3; i++) {
+        lo[i]! -= n;
+        hi[i]! += n;
+      }
     else
       for (let i = 0; i < 3; i++) {
         if (dir[i]! > 0) hi[i]! += n;

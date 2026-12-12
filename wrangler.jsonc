@@ -66,6 +66,12 @@
     // MFA MARKET 전용 도메인 (/check 는 mc-account-delivery 워커가 처리)
     { "pattern": "doesmc.xyz", "custom_domain": true },
     { "pattern": "www.doesmc.xyz", "custom_domain": true },
-    { "pattern": "verify.doesmc.xyz", "custom_domain": true }
+    { "pattern": "verify.doesmc.xyz", "custom_domain": true },
+    // 한글 도메인 (운영 중인 워커에 이미 연결돼 있던 것)
+    { "pattern": "xn--hq1b35z.com", "custom_domain": true },
+    { "pattern": "www.xn--hq1b35z.com", "custom_domain": true },
+    { "pattern": "shop.xn--hq1b35z.com", "custom_domain": true },
+    { "pattern": "mc.xn--hq1b35z.com", "custom_domain": true },
+    { "pattern": "admin.xn--hq1b35z.com", "custom_domain": true }
   ]
 }

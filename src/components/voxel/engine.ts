@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { B, BLOCKS, oreOf, type BlockDef } from "@/lib/voxel/blocks";
 import { item, maxStack, type Stack } from "@/lib/voxel/items";
-import { enchantCosts, enchLevel, rollEnchants } from "@/lib/voxel/enchant";
+import { enchantCosts, enchLevel, enchName, rollEnchants } from "@/lib/voxel/enchant";
 import { MINE_D, MINE_H, MINE_SPAWN, MINE_W, MineGen } from "@/lib/voxel/mine";
 import { mulberry32 } from "@/lib/voxel/noise";
 import { SMELT_SECONDS, SMELT_XP, SMELTING } from "@/lib/voxel/recipes";
@@ -10,12 +10,15 @@ import { rollLoot, SPAWNER_MOBS, type LootTable } from "@/lib/voxel/structures";
 import { JOB_BLOCKS, LEVEL_NAMES, levelOf, offerLevel, professionByKey, TRADE_XP, type OfferView } from "@/lib/voxel/trades";
 import { DIM_BORDER, DIM_NAME, dimOf, END_OX, NETHER_OX, toNether, toOverworld, WORLD_BORDER, type Dim } from "@/lib/voxel/dims";
 import { Redstone } from "./redstone";
+import { EFFECT, EFFECTS, isEffect, roman, type Active, type EffectKey } from "@/lib/voxel/effects";
+import { WorldEdit, type Vec3 } from "./worldedit";
+import type { WildCfg, WildRegion } from "./wild-net";
 import { tilePixels, T } from "@/lib/voxel/textures";
 import { CS, H, idx, isLeaf, treeShape, WorldGen, type ChunkData, type MobKind } from "@/lib/voxel/worldgen";
 import { buildFirstPersonArm, buildSteve, makeSkinTexture, poseSteve, type SteveLimbs } from "@/components/world/steve-model";
 import { getAtlas, heldPixels } from "./atlas";
 import { armorReduce, Inventory } from "./inventory";
-import { animateMob, createMob, disposeMob, setWoolColor, type Mob } from "./mobs";
+import { animateMob, createMob, disposeMob, MOBS, setWoolColor, type Mob } from "./mobs";
 import { BlockParticles } from "./particles";
 import { RemotePlayers } from "./remotes";
 import { createShadowStub, markCasters, SunShadow } from "./sun-shadow";
@@ -24,6 +27,36 @@ import type { WildSave } from "./wild-net";
 import { ckey, isOpaque, isSolid, makeMaterials, VoxelWorld, type ChunkSource } from "./world";
 
 export type Mode = "wild" | "mine";
+export type GameMode = "survival" | "creative" | "adventure" | "spectator";
+export const GAME_MODES: GameMode[] = ["survival", "creative", "adventure", "spectator"];
+export const GAME_MODE_NAME: Record<GameMode, string> = { survival: "서바이벌", creative: "크리에이티브", adventure: "모험", spectator: "관전" };
+export type ChatLine = { text: string; color?: string };
+type Rules = {
+  keepInventory: boolean;
+  doDaylightCycle: boolean;
+  doMobSpawning: boolean;
+  doWeatherCycle: boolean;
+  mobGriefing: boolean;
+  naturalRegeneration: boolean;
+  fallDamage: boolean;
+  fireDamage: boolean;
+  drowningDamage: boolean;
+  showDeathMessages: boolean;
+};
+const DEFAULT_RULES: Rules = {
+  keepInventory: false,
+  doDaylightCycle: true,
+  doMobSpawning: true,
+  doWeatherCycle: true,
+  mobGriefing: true,
+  naturalRegeneration: true,
+  fallDamage: true,
+  fireDamage: true,
+  drowningDamage: true,
+  showDeathMessages: true,
+};
+export type Difficulty = "peaceful" | "easy" | "normal" | "hard";
+const NV_KEY = "does-wild:night-vision";
 
 export type HudState = {
   hp: number;
@@ -56,6 +89,9 @@ export type HudState = {
   dim: string;
   /** 보스 체력 막대 (엔더 드래곤) */
   boss: { name: string; frac: number } | null;
+  gameMode: GameMode;
+  flying: boolean;
+  effects: { key: EffectKey; name: string; amp: number; t: number; color: string }[];
 };
 
 export type GuiOpen =
@@ -76,6 +112,8 @@ export type EngineEvents = {
   message: (text: string) => void;
   lock: (locked: boolean) => void;
   mined?: (cells: [number, number, number][]) => void;
+  /** 채팅 창에 한 줄 */
+  chat?: (line: ChatLine) => void;
 };
 
 export type MineInfo = { day: string; seed: number; ore: import("@/lib/voxel/blocks").OreKey; need: number };
@@ -93,7 +131,13 @@ export type WildMulti = {
     pos: (p: number[], sneak: 0 | 1) => void;
     swing: () => void;
     save: (s: WildSave) => void;
+    social?: (payload: Record<string, unknown>) => void;
   };
+  op?: boolean;
+  warps?: Record<string, number[]>;
+  regions?: WildRegion[];
+  cfg?: WildCfg;
+  myName?: string;
 };
 
 /** 멀티 야생 랜덤 스폰 반경 */
@@ -123,6 +167,15 @@ type SaveData = {
   carts?: number[][];
   /** 주민 직업 · 경험치 · 거래 횟수 */
   villagers?: Record<string, VillagerState>;
+  gm?: GameMode;
+  fx?: [string, number, number][];
+  homes?: Record<string, number[]>;
+  warps?: Record<string, number[]>;
+  regions?: WildRegion[];
+  worldSpawn?: number[];
+  rules?: Partial<Rules>;
+  difficulty?: Difficulty;
+  weather?: "clear" | "rain" | "thunder";
 };
 
 type VillagerState = { job: string; xp: number; uses: number[]; restock: number; ws?: string };
@@ -305,6 +358,30 @@ export class VoxelEngine {
   private beams = new Map<Mob, THREE.Line>();
   private dragonGone = false;
   private baseMinLight = 0;
+  /* 게임 모드 · 효과 · 명령어 */
+  gameMode: GameMode = "survival";
+  private flying = false;
+  private lastSpace = 0;
+  private effects = new Map<EffectKey, Active>();
+  private fxTick = new Map<EffectKey, number>();
+  readonly we: WorldEdit;
+  private wandHold = false;
+  private homes = new Map<string, number[]>();
+  private warps: Record<string, number[]> = {};
+  private regions: WildRegion[] = [];
+  private worldSpawn = new THREE.Vector3();
+  private rules: Rules = { ...DEFAULT_RULES };
+  difficulty: Difficulty = "normal";
+  private isOp = true;
+  private pvpOn = true;
+  private backPos: number[] | null = null;
+  private lastPm: string | null = null;
+  private weather: "clear" | "rain" | "thunder" = "clear";
+  private weatherT = 600 + Math.random() * 1200;
+  private rain: THREE.LineSegments | null = null;
+  private flashT = 0;
+  private myName = "나";
+  private regionWarnT = 0;
 
   /* 블록 부수기 */
   private breakCell: [number, number, number] | null = null;
@@ -420,6 +497,16 @@ export class VoxelEngine {
       this.world = new VoxelWorld(this.gen, group, this.mats, 0);
     }
 
+    this.we = new WorldEdit({
+      get: (x, y, z) => this.world.get(x, y, z),
+      getMeta: (x, y, z) => this.world.getMeta(x, y, z),
+      set: (x, y, z, id, meta) => {
+        if (!this.world.chunkAt(x, z)) return false;
+        this.world.set(x, y, z, id, meta);
+        this.scheduleLiquid(x, y, z);
+        return true;
+      },
+    });
     this.rs = new Redstone({
       get: (x, y, z) => this.world.get(x, y, z),
       getMeta: (x, y, z) => this.world.getMeta(x, y, z),
@@ -432,6 +519,8 @@ export class VoxelEngine {
     if (saved) this.applySave(saved);
     else if (this.multi) this.joinMulti(this.multi);
     else this.newGame();
+    if (!saved && this.mode === "wild") this.worldSpawn.copy(this.pos);
+    if (this.mode === "wild" && this.nightVisionPref() && !this.effects.has("night_vision")) this.effects.set("night_vision", { t: Infinity, amp: 0 });
     if (this.multi) {
       this.world.onRecord = (x, y, z, v) => {
         if (!this.applyingRemote) this.outbox.push(x, y, z, v);
@@ -540,7 +629,16 @@ export class VoxelEngine {
     if (this.mode !== "wild" || this.disposed) return;
     if (this.multi) {
       this.flushOutbox();
-      this.multi.send.save({ inv: this.inv.serialize(), hp: this.dead ? 20 : this.hp, food: this.dead ? 20 : this.food, sat: this.sat, xp: this.xpTotal });
+      this.multi.send.save({
+        inv: this.inv.serialize(),
+        hp: this.dead ? 20 : this.hp,
+        food: this.dead ? 20 : this.food,
+        sat: this.sat,
+        xp: this.xpTotal,
+        homes: Object.fromEntries(this.homes),
+        gm: GAME_MODES.indexOf(this.gameMode),
+        fx: this.fxSave(),
+      });
       return;
     }
     const edits: Record<string, number[]> = {};
@@ -569,6 +667,15 @@ export class VoxelEngine {
       bed: this.bedSpawn,
       carts: this.carts.map((c) => [c.pos.x, c.pos.y, c.pos.z]),
       villagers: Object.fromEntries(this.villagerState),
+      gm: this.gameMode,
+      fx: this.fxSave(),
+      homes: Object.fromEntries(this.homes),
+      warps: this.warps,
+      regions: this.regions,
+      worldSpawn: [this.worldSpawn.x, this.worldSpawn.y, this.worldSpawn.z],
+      rules: this.rules,
+      difficulty: this.difficulty,
+      weather: this.weather,
     };
     try {
       localStorage.setItem(this.saveKey(), JSON.stringify(data));
@@ -615,6 +722,25 @@ export class VoxelEngine {
     this.fallStart = this.pos.y;
     for (const [k, v] of Object.entries(d.villagers ?? {})) this.villagerState.set(k, v);
     for (const c of d.carts ?? []) if (c.length === 3) this.pendingCarts.push(c as [number, number, number]);
+    if (d.gm && GAME_MODES.includes(d.gm)) this.gameMode = d.gm;
+    this.fxLoad(d.fx);
+    for (const [k, v] of Object.entries(d.homes ?? {})) this.homes.set(k, v);
+    this.warps = d.warps ?? {};
+    this.regions = d.regions ?? [];
+    if (d.worldSpawn?.length === 3) this.worldSpawn.set(d.worldSpawn[0]!, d.worldSpawn[1]!, d.worldSpawn[2]!);
+    else this.worldSpawn.copy(this.spawn);
+    this.rules = { ...DEFAULT_RULES, ...(d.rules ?? {}) };
+    if (d.difficulty) this.difficulty = d.difficulty;
+    if (d.weather) this.weather = d.weather;
+    this.flying = this.gameMode === "spectator";
+  }
+
+  private fxSave(): [string, number, number][] {
+    return [...this.effects].map(([k, a]) => [k, Number.isFinite(a.t) ? Math.round(a.t) : -1, a.amp]);
+  }
+  private fxLoad(list?: [string, number, number][]) {
+    this.effects.clear();
+    for (const [k, t, amp] of list ?? []) if (isEffect(k)) this.effects.set(k, { t: t < 0 ? Infinity : t, amp });
   }
   private pendingCarts: [number, number, number][] = [];
 
@@ -630,9 +756,22 @@ export class VoxelEngine {
       this.food = Math.min(20, Math.max(0, m.state.food));
       this.sat = Math.max(0, m.state.sat);
       this.setXp(typeof m.state.xp === "number" ? m.state.xp : 0);
+      for (const [k, v] of Object.entries(m.state.homes ?? {})) this.homes.set(k, v);
+      const gm = GAME_MODES[m.state.gm ?? 0];
+      if (gm && (m.op || gm === "survival")) this.gameMode = gm;
+      this.fxLoad(m.state.fx);
     }
+    this.isOp = Boolean(m.op);
+    this.warps = m.warps ?? {};
+    this.regions = m.regions ?? [];
+    this.pvpOn = m.cfg?.pvp ?? true;
+    this.myName = m.myName ?? "나";
+    this.flying = this.gameMode === "spectator";
     this.time = this.sharedTime();
-    const s = this.gen!.randomSpawn(WILD_SPAWN_R);
+    const cs = m.cfg?.spawn;
+    const s = cs ? { x: cs[0] + 0.5, y: cs[1], z: cs[2] + 0.5 } : this.gen!.randomSpawn(WILD_SPAWN_R);
+    if (cs) this.worldSpawn.set(cs[0] + 0.5, cs[1], cs[2] + 0.5);
+    else this.worldSpawn.copy(this.gen!.findSpawn() as unknown as THREE.Vector3);
     this.pos.set(s.x, s.y, s.z);
     this.yaw = Math.random() * Math.PI * 2;
     this.spawn.copy(this.pos);
@@ -729,7 +868,7 @@ export class VoxelEngine {
     if (!m) return;
     this.flushOutbox();
     const r = (n: number) => Math.round(n * 100) / 100;
-    if (!this.dead) m.send.pos([r(this.pos.x), r(this.pos.y), r(this.pos.z), r(this.yaw), r(this.pitch)], this.sneaking ? 1 : 0);
+    if (!this.dead && this.gameMode !== "spectator" && !this.effects.has("invisibility")) m.send.pos([r(this.pos.x), r(this.pos.y), r(this.pos.z), r(this.yaw), r(this.pitch)], this.sneaking ? 1 : 0);
     if (this.swingT > this.lastSwing + 0.01) m.send.swing();
     this.lastSwing = this.swingT;
     this.remotes?.update(dt, (x, y, z) => {
@@ -855,6 +994,13 @@ export class VoxelEngine {
         this.lastW = now;
       }
       this.keys.add(k);
+      if (k === "Space" && !e.repeat && this.gameMode === "creative") {
+        const now = performance.now();
+        if (now - this.lastSpace < 300) {
+          this.flying = !this.flying;
+          this.lastSpace = 0;
+        } else this.lastSpace = now;
+      }
       if (/^Digit[1-9]$/.test(k)) this.select(Number(k.slice(5)) - 1);
       if (k === "F5") this.viewMode = ((this.viewMode + 1) % 3) as 0 | 1 | 2;
       if (k === "F3") this.showDebug = !this.showDebug;
@@ -915,6 +1061,7 @@ export class VoxelEngine {
     const up = (e: MouseEvent) => {
       if (e.button === 0) {
         this.mouseL = false;
+        this.wandHold = false;
         this.breakCell = null;
         this.breakProgress = 0;
       } else if (e.button === 2) {
@@ -1097,8 +1244,19 @@ export class VoxelEngine {
 
   private attack() {
     if (this.dead) return;
+    if (this.gameMode === "spectator") return;
     this.swingT = 0.3;
     if (this.deflectFireball()) return;
+    if (this.inv.held()?.id === "wooden_axe" && this.weAllowed()) {
+      const h = this.targetBlock();
+      if (h) {
+        this.we.pos1 = [h.x, h.y, h.z];
+        this.wandHold = true;
+        this.chat(`첫 번째 지점: (${h.x}, ${h.y}, ${h.z})${this.we.volume() ? ` · ${this.we.volume()}칸` : ""}`, "#d36bff");
+        return;
+      }
+    }
+    if (this.attackPlayer()) return;
     const hit = this.targetBlock();
     const mob = this.targetMob(3);
     const cart = this.targetCart(3);
@@ -1116,7 +1274,7 @@ export class VoxelEngine {
       const cooldown = info?.tool ? ({ sword: 0.625, axe: 1.0, pickaxe: 0.83, shovel: 1, hoe: 0.5, shears: 0.25 } as const)[info.tool.kind] : 0.25;
       const charge = Math.min(1, this.attackCharge / cooldown);
       const sharp = enchLevel(held, "sharpness");
-      let dmg = base * (0.2 + 0.8 * charge * charge) + (sharp ? (0.5 * sharp + 0.5) * charge : 0);
+      let dmg = this.meleeBase(base) * (0.2 + 0.8 * charge * charge) + (sharp ? (0.5 * sharp + 0.5) * charge : 0);
       if (!this.onGround && this.vel.y < 0 && charge > 0.9) dmg *= 1.5;
       this.attackCharge = 0;
       // 달리면서 꽉 찬 공격: 넉백이 더 세지고 달리기가 풀린다
@@ -1131,7 +1289,7 @@ export class VoxelEngine {
         this.vel.z *= 0.6;
       }
       this.exhaust(0.1);
-      if (info?.tool && this.inv.damageHeld(info.tool.kind === "sword" ? 1 : 2)) this.events.message("도구가 부서졌어요");
+      if (info?.tool && this.damageHeld(info.tool.kind === "sword" ? 1 : 2)) this.events.message("도구가 부서졌어요");
       this.events.inv();
     }
   }
@@ -1204,6 +1362,7 @@ export class VoxelEngine {
   }
 
   private breakTime(def: BlockDef, held: Stack | null) {
+    if (this.gameMode === "creative") return held && item(held.id)?.tool?.kind === "sword" ? Infinity : 0;
     if (def.hardness < 0) return Infinity;
     if (def.hardness === 0) return 0;
     const tool = held ? item(held.id)?.tool : undefined;
@@ -1215,6 +1374,10 @@ export class VoxelEngine {
     const canHarvest = this.canHarvest(def, held);
     const eff = enchLevel(held, "efficiency");
     if (eff && speed > 1 && canHarvest) speed += eff * eff + 1;
+    const haste = this.effects.get("haste") ?? this.effects.get("conduit_power");
+    if (haste) speed *= 1 + 0.2 * (haste.amp + 1);
+    const fatigue = this.effects.get("mining_fatigue");
+    if (fatigue) speed *= Math.pow(0.3, Math.min(4, fatigue.amp + 1));
     if (this.headInWater) speed /= 5;
     if (!this.onGround && !this.inWater) speed /= 5;
     const perTick = speed / def.hardness / (canHarvest ? 30 : 100);
@@ -1231,7 +1394,7 @@ export class VoxelEngine {
 
   private updateBreaking(dt: number) {
     this.breakDelay = Math.max(0, this.breakDelay - dt);
-    if (!this.mouseL || this.dead || !this.inputOn) {
+    if (!this.mouseL || this.dead || !this.inputOn || this.wandHold || this.gameMode === "spectator" || this.gameMode === "adventure") {
       this.crack.visible = false;
       return;
     }
@@ -1260,6 +1423,7 @@ export class VoxelEngine {
     const held = this.inv.held();
     const t = this.breakTime(def, held);
     if (t === Infinity) return;
+    if (!this.canBuild(hit.x, hit.y, hit.z)) return;
     const bright = this.lightBright(hit.x + hit.face[0], hit.y + hit.face[1], hit.z + hit.face[2]);
     const ticksBefore = Math.floor(this.breakTick);
     this.breakTick += dt * 20;
@@ -1274,6 +1438,7 @@ export class VoxelEngine {
       this.breakProgress = 0;
       this.crack.visible = false;
       if (t > 0) this.breakDelay = BREAK_DELAY;
+      else if (this.gameMode === "creative") this.breakDelay = 0.3;
       return;
     }
     if (this.breakProgress > 0) {
@@ -1320,7 +1485,8 @@ export class VoxelEngine {
         this.events.mined?.([...this.minedCells.values()]);
       }
     }
-    if (!byPlayer || this.canHarvest(def, held)) {
+    const creative = byPlayer && this.gameMode === "creative";
+    if (!creative && (!byPlayer || this.canHarvest(def, held))) {
       for (const s of this.dropsOf(def, meta, held)) this.spawnDrop(s, x + 0.5, y + 0.3, z + 0.5);
       const xp = byPlayer && this.mode === "wild" && !enchLevel(held, "silk_touch") ? ORE_XP[def.key.replace("deepslate_", "")] : undefined;
       if (xp) this.spawnOrbs(xp[0] + Math.floor(Math.random() * (xp[1] - xp[0] + 1)), x + 0.5, y + 0.5, z + 0.5);
@@ -1346,7 +1512,7 @@ export class VoxelEngine {
       this.exhaust(0.005);
       const tool = held ? item(held.id)?.tool : undefined;
       if (tool && def.hardness > 0 && this.mode !== "mine") {
-        if (this.inv.damageHeld(tool.kind === "sword" ? 2 : 1)) this.events.message("도구가 부서졌어요");
+        if (this.damageHeld(tool.kind === "sword" ? 2 : 1)) this.events.message("도구가 부서졌어요");
         this.events.inv();
       }
     }
@@ -1463,6 +1629,14 @@ export class VoxelEngine {
     const key = hit.id === B.litFurnace ? "furnace" : BLOCKS[hit.id]!.key;
     const at = this.inv.slots.findIndex((s, i) => i < 9 && s?.id === key);
     if (at >= 0) this.select(at);
+    else if (this.gameMode === "creative" && item(key)) {
+      const free = this.inv.slots.findIndex((s, i) => i < 9 && !s);
+      const slot = free >= 0 ? free : this.inv.selected;
+      this.inv.slots[slot] = { id: key, count: 1 };
+      this.select(slot);
+      this.inv.changed();
+      this.events.inv();
+    }
   }
 
   /** 우클릭을 누르고 있는 동안 쓰는 것 (활 · 음식 · 우유 · 방패) */
@@ -1471,6 +1645,15 @@ export class VoxelEngine {
     if (s.id === "bow" || s.id === "crossbow") return this.inv.count("arrow") > 0;
     if (s.id === "shield" || s.id === "milk_bucket") return true;
     return Boolean(item(s.id)?.food) && (this.food < 20 || s.id === "golden_apple");
+  }
+
+  private consumeHeld(n = 1, off = false) {
+    if (this.gameMode === "creative") return;
+    this.inv.consumeHeld(n, off);
+  }
+  private damageHeld(amount = 1, off = false) {
+    if (this.gameMode === "creative") return false;
+    return this.inv.damageHeld(amount, off);
   }
 
   private handStack(off: boolean) {
@@ -1499,7 +1682,7 @@ export class VoxelEngine {
         const power = enchLevel(held, "power");
         this.shootArrow(e.addScaledVector(d, 0.5), d.multiplyScalar((cross ? 60 : 48) * charge), true, cross ? 9 : Math.ceil(6 * charge * (power ? 1 + 0.25 * (power + 1) : 1)));
         sfx.bow();
-        if (this.inv.damageHeld(1, this.useOff)) this.events.message("활이 부서졌어요");
+        if (this.damageHeld(1, this.useOff)) this.events.message("활이 부서졌어요");
         this.events.inv();
       }
     }
@@ -1544,12 +1727,13 @@ export class VoxelEngine {
         if (hand.id === "milk_bucket") {
           this.regenFx = 0;
           this.absorb = 0;
+          for (const [k, a] of [...this.effects]) if (Number.isFinite(a.t)) this.effects.delete(k);
           this.setHand(this.useOff, { id: "bucket", count: 1 });
         } else {
           sfx.burp();
           this.food = Math.min(20, this.food + info!.food!.hunger);
           this.sat = Math.min(this.food, this.sat + info!.food!.saturation);
-          this.inv.consumeHeld(1, this.useOff);
+          this.consumeHeld(1, this.useOff);
           if (hand.id === "mushroom_stew") this.inv.add({ id: "bowl", count: 1 });
           if (hand.id === "golden_apple") {
             this.regenFx = 5;
@@ -1567,7 +1751,17 @@ export class VoxelEngine {
 
   /** 우클릭 한 번 (off 면 왼손으로). 무언가 했으면 true */
   private use(off: boolean): boolean {
+    if (this.gameMode === "spectator") return false;
     const held = this.handStack(off);
+    if (!off && held?.id === "wooden_axe" && this.weAllowed()) {
+      const h = this.targetBlock();
+      if (h) {
+        this.we.pos2 = [h.x, h.y, h.z];
+        this.useCooldown = 0.3;
+        this.chat(`두 번째 지점: (${h.x}, ${h.y}, ${h.z})${this.we.volume() ? ` · ${this.we.volume()}칸` : ""}`, "#d36bff");
+        return true;
+      }
+    }
     const info = held ? item(held.id) : undefined;
     const mob = this.targetMob(3);
     const hit = this.targetBlock(held?.id === "bucket");
@@ -1585,14 +1779,14 @@ export class VoxelEngine {
     }
     if (held?.id === "ender_pearl" && this.useCooldown <= 0.25) {
       this.throwThing("pearl");
-      this.inv.consumeHeld(1, off);
+      this.consumeHeld(1, off);
       this.useCooldown = 1;
       return done();
     }
     if (held?.id === "eye_of_ender" && (!hit || hit.id !== B.frame)) {
       if (this.dim() !== "overworld" || !this.gen) return false;
       this.throwThing("eye");
-      this.inv.consumeHeld(1, off);
+      this.consumeHeld(1, off);
       return done();
     }
     if (mob && (!hit || mob.dist < hit.dist)) {
@@ -1611,13 +1805,13 @@ export class VoxelEngine {
       if (held?.id === "shears" && m.kind === "sheep" && !m.sheared) {
         m.sheared = true;
         this.spawnDrop({ id: `${m.woolColor ?? "white"}_wool`, count: 1 + Math.floor(Math.random() * 3) }, m.pos.x, m.pos.y + 1, m.pos.z);
-        this.inv.damageHeld(1, off);
+        this.damageHeld(1, off);
         return done();
       }
       if (held?.id === "bucket" && m.kind === "cow") {
         sfx.drink();
         if (held.count > 1) {
-          this.inv.consumeHeld(1, off);
+          this.consumeHeld(1, off);
           const left = this.inv.add({ id: "milk_bucket", count: 1 });
           if (left) this.spawnDrop({ id: "milk_bucket", count: 1 }, this.pos.x, this.pos.y + 1, this.pos.z);
         } else this.setHand(off, { id: "milk_bucket", count: 1 });
@@ -1627,7 +1821,7 @@ export class VoxelEngine {
         const color = held.id.slice(0, -4);
         if (m.woolColor === color) return false;
         dyeSheep(m, color);
-        this.inv.consumeHeld(1, off);
+        this.consumeHeld(1, off);
         return done();
       }
       return false;
@@ -1664,6 +1858,8 @@ export class VoxelEngine {
       return true;
     }
     if (!held) return false;
+    if (this.gameMode === "adventure" && held.id !== "ender_pearl") return false;
+    if (!this.canBuild(hit.x, hit.y, hit.z) || !this.canBuild(hit.x + hit.face[0], hit.y + hit.face[1], hit.z + hit.face[2])) return false;
     const [fx, fy, fz] = hit.face;
     const nx = hit.x + fx;
     const ny = hit.y + fy;
@@ -1677,7 +1873,7 @@ export class VoxelEngine {
         this.primeTnt(hit.x, hit.y, hit.z, 4);
       }
       sfx.ignite();
-      if (this.inv.damageHeld(1, off)) this.events.message("부싯돌과 부시가 부서졌어요");
+      if (this.damageHeld(1, off)) this.events.message("부싯돌과 부시가 부서졌어요");
       return done();
     }
     if (held.id === "bucket") {
@@ -1687,7 +1883,7 @@ export class VoxelEngine {
         sfx.splash(0.6);
         const full = def.liquid === "water" ? "water_bucket" : "lava_bucket";
         if (held.count > 1) {
-          this.inv.consumeHeld(1, off);
+          this.consumeHeld(1, off);
           const left = this.inv.add({ id: full, count: 1 });
           if (left) this.spawnDrop({ id: full, count: 1 }, this.pos.x, this.pos.y + 1, this.pos.z);
         } else this.setHand(off, { id: full, count: 1 });
@@ -1714,17 +1910,17 @@ export class VoxelEngine {
     if (info?.tool?.kind === "shovel" && (hit.id === B.grass || hit.id === B.dirt || hit.id === bidOf("coarse_dirt")) && fy !== -1 && !this.world.get(hit.x, hit.y + 1, hit.z)) {
       this.world.set(hit.x, hit.y, hit.z, B.path);
       sfx.block(soundOf(BLOCKS[B.path]!), "place");
-      this.inv.damageHeld(1, off);
+      this.damageHeld(1, off);
       return done();
     }
     if (info?.tool?.kind === "hoe" && (hit.id === B.grass || hit.id === B.dirt) && fy === 1 && !this.world.get(hit.x, hit.y + 1, hit.z)) {
       this.world.set(hit.x, hit.y, hit.z, B.farmland);
-      this.inv.damageHeld(1, off);
+      this.damageHeld(1, off);
       return done();
     }
     if (held.id === "minecart" && this.railAt(hit.x, hit.y, hit.z)) {
       this.makeCart(hit.x + 0.5, hit.y, hit.z + 0.5);
-      this.inv.consumeHeld(1, off);
+      this.consumeHeld(1, off);
       return done();
     }
     if (held.id === "eye_of_ender" && hit.id === B.frame) {
@@ -1732,13 +1928,13 @@ export class VoxelEngine {
       if (m & 4) return false;
       this.world.set(hit.x, hit.y, hit.z, B.frame, m | 4);
       sfx.portal(0.5);
-      this.inv.consumeHeld(1, off);
+      this.consumeHeld(1, off);
       this.fillFrames(hit.x, hit.y, hit.z);
       return done();
     }
     if (held.id === "bone_meal") {
       if (!this.boneMeal(hit.x, hit.y, hit.z)) return false;
-      this.inv.consumeHeld(1, off);
+      this.consumeHeld(1, off);
       return done();
     }
     if (info?.block === undefined) return false;
@@ -1754,7 +1950,7 @@ export class VoxelEngine {
         this.world.set(x, y, z, info.block!, 2);
         sfx.block(soundOf(BLOCKS[info.block!]!), "place");
         this.afterChange(x, y, z);
-        this.inv.consumeHeld(1, off);
+        this.consumeHeld(1, off);
         return true;
       };
       const m = this.world.getMeta(hit.x, hit.y, hit.z) & 3;
@@ -1870,7 +2066,7 @@ export class VoxelEngine {
     if (place.id === B.sponge) this.soak(px, py, pz);
     if (place.key === "pumpkin" || place.key === "jack_o_lantern") this.checkGolem(px, py, pz);
     this.afterChange(px, py, pz);
-    this.inv.consumeHeld(1, off);
+    this.consumeHeld(1, off);
     return done();
   }
 
@@ -2135,7 +2331,7 @@ export class VoxelEngine {
     this.spawnDrop({ ...held, count: n }, e.x + d.x * 0.4, e.y - 0.3, e.z + d.z * 0.4, d.clone().multiplyScalar(6).add(new THREE.Vector3(0, 1.5, 0)));
     const age = this.drops[this.drops.length - 1]!;
     age.age = -1.5;
-    this.inv.consumeHeld(n);
+    this.consumeHeld(n);
     this.events.inv();
   }
 
@@ -2185,7 +2381,7 @@ export class VoxelEngine {
         this.drops.splice(i, 1);
         continue;
       }
-      if (d.age > 0.5 && !this.dead) {
+      if (d.age > 0.5 && !this.dead && this.gameMode !== "spectator") {
         const dx = d.pos.x - this.pos.x;
         const dy = d.pos.y - (this.pos.y + 0.6);
         const dz = d.pos.z - this.pos.z;
@@ -2428,7 +2624,7 @@ export class VoxelEngine {
         } else if (!this.dead) {
           const t = rayBox(a.pos, dir, this.pos.x - HALF, this.pos.y, this.pos.z - HALF, this.pos.x + HALF, this.pos.y + 1.8, this.pos.z + HALF);
           if (t !== null && t <= len) {
-            this.damage(a.dmg, "화살에 맞았습니다", dir);
+            this.damage(this.diffDmg(a.dmg), "화살에 맞았습니다", dir);
             remove = true;
           }
         }
@@ -2583,7 +2779,9 @@ export class VoxelEngine {
         (m.spec.neutral ? (m.anger ?? 0) > 0 : m.spec.hostile) &&
         !this.dead &&
         this.mode === "wild" &&
-        dist < range &&
+        this.gameMode !== "creative" &&
+        this.gameMode !== "spectator" &&
+        dist < (this.effects.has("invisibility") ? range * 0.3 : range) &&
         (m.kind !== "spider" || daylight < 0.5 || sky * daylight < 9 || m.hp < m.spec.hp);
       const sees = angry && this.canSee(eye, this.eyePos());
       if (m.kind === "guardian" && !(angry && sees)) {
@@ -2698,7 +2896,7 @@ export class VoxelEngine {
           const reach = 0.8 + m.spec.w / 2;
           if (flat < reach && Math.abs(player.y - m.pos.y) < 1.6 && m.attackT <= 0) {
             m.attackT = 1;
-            this.damage(m.spec.damage, `${m.spec.name}에게 죽었습니다`, toPlayer);
+            this.damage(this.diffDmg(m.spec.damage), `${m.spec.name}에게 죽었습니다`, toPlayer);
             if (m.kind === "iron_golem") this.vel.y += 9;
           }
           if (m.kind === "enderman" && flat > 12 && Math.random() < dt * 0.5) this.endermanWarp(m);
@@ -2807,6 +3005,14 @@ export class VoxelEngine {
   private spawnHostiles(dt: number) {
     this.spawnT -= dt;
     if (this.spawnT > 0 || this.mode !== "wild") return;
+    if (this.difficulty === "peaceful") {
+      for (let i = this.mobs.length - 1; i >= 0; i--) {
+        const m = this.mobs[i]!;
+        if (m.spec.hostile && !m.spec.neutral && m.kind !== "ender_dragon" && m.deadT <= 0) this.removeMob(i);
+      }
+      return;
+    }
+    if (!this.rules.doMobSpawning) return;
     this.spawnT = 1;
     const hostile = this.mobs.filter((m) => m.spec.hostile || m.spec.neutral).length;
     if (hostile >= 16) return;
@@ -2880,7 +3086,7 @@ export class VoxelEngine {
 
   private explode(x: number, y: number, z: number, power: number) {
     sfx.explode(Math.max(0.15, 1 - this.pos.distanceTo(new THREE.Vector3(x, y, z)) / 40));
-    const r = power;
+    const r = this.rules.mobGriefing && !this.regionAt(x, y, z, (g) => !g.build) ? power : -1;
     for (let dx = -r; dx <= r; dx++)
       for (let dy = -r; dy <= r; dy++)
         for (let dz = -r; dz <= r; dz++) {
@@ -2918,7 +3124,7 @@ export class VoxelEngine {
   /* ───────────── 플레이어 ───────────── */
 
   private exhaust(n: number) {
-    if (this.mode === "mine") return;
+    if (this.mode === "mine" || this.gameMode === "creative" || this.gameMode === "spectator" || this.difficulty === "peaceful") return;
     this.exhaustion += n;
     while (this.exhaustion >= 4) {
       this.exhaustion -= 4;
@@ -2928,14 +3134,24 @@ export class VoxelEngine {
   }
 
   damage(amount: number, cause: string, dir?: THREE.Vector3) {
-    if (this.dead || this.invulnT > 0 || this.mode === "mine") return;
+    if (this.dead || this.mode === "mine") return;
+    const voidHit = cause.includes("세상 밖") || cause.includes("명령어");
+    if (this.gameMode === "spectator" || (this.gameMode === "creative" && !voidHit)) return;
+    if (this.invulnT > 0 && !cause.includes("명령어")) return;
+    const fireCause = cause.includes("불") || cause.includes("용암") || cause.includes("화염");
+    if (fireCause && (this.effects.has("fire_resistance") || !this.rules.fireDamage)) return;
+    if (cause.includes("떨어") && !this.rules.fallDamage) return;
+    if (cause.includes("익사") && !this.rules.drowningDamage) return;
+    const res = this.effects.get("resistance");
+    if (res && !voidHit) amount *= Math.max(0, 1 - 0.2 * (res.amp + 1));
+    if (amount <= 0) return;
     // 방패: 앞에서 오는 공격은 막는다 (dir 은 맞은 쪽으로 밀리는 방향)
     if (this.blocking && dir && !cause.includes("떨어") && !cause.includes("익사") && !cause.includes("굶")) {
       const look = this.lookDir().setY(0).normalize();
       const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
       if (look.dot(flat) < -0.2) {
         sfx.shield();
-        if (this.inv.damageHeld(Math.max(1, Math.floor(amount)), this.blockingOff)) this.events.message("방패가 부서졌어요");
+        if (this.damageHeld(Math.max(1, Math.floor(amount)), this.blockingOff)) this.events.message("방패가 부서졌어요");
         this.vel.x += flat.x * 2;
         this.vel.z += flat.z * 2;
         this.invulnT = 0.5;
@@ -2977,10 +3193,19 @@ export class VoxelEngine {
     this.hp = 0;
     this.dead = true;
     this.unlock();
-    for (const s of this.inv.clear()) this.spawnDrop(s, this.pos.x, this.pos.y + 1, this.pos.z, new THREE.Vector3((Math.random() - 0.5) * 6, 4, (Math.random() - 0.5) * 6));
-    // 마인크래프트: 레벨×7 (최대 100) 만큼 구슬로 떨어지고 나머지는 사라진다
-    this.spawnOrbs(Math.min(100, this.xpLevel * 7), this.pos.x, this.pos.y + 1, this.pos.z);
-    this.setXp(0);
+    this.backPos = [this.pos.x, this.pos.y, this.pos.z, this.yaw];
+    if (!this.rules.keepInventory) {
+      for (const s of this.inv.clear()) this.spawnDrop(s, this.pos.x, this.pos.y + 1, this.pos.z, new THREE.Vector3((Math.random() - 0.5) * 6, 4, (Math.random() - 0.5) * 6));
+      // 마인크래프트: 레벨×7 (최대 100) 만큼 구슬로 떨어지고 나머지는 사라진다
+      this.spawnOrbs(Math.min(100, this.xpLevel * 7), this.pos.x, this.pos.y + 1, this.pos.z);
+      this.setXp(0);
+    }
+    for (const [k, a] of [...this.effects]) if (Number.isFinite(a.t)) this.effects.delete(k);
+    if (this.rules.showDeathMessages) {
+      const line = `${this.myName} 님이 ${cause.replace(/습니다$/, "습니다")}`;
+      if (this.multi?.send.social) this.multi.send.social({ t: "dead", m: line });
+      else this.chat(line, "#ffffff");
+    }
     this.regenFx = 0;
     this.absorb = 0;
     this.events.inv();
@@ -3021,6 +3246,7 @@ export class VoxelEngine {
     this.clearBeams();
     this.fallStart = this.pos.y;
     this.invulnT = 3;
+    if (this.nightVisionPref() && !this.effects.has("night_vision")) this.effects.set("night_vision", { t: Infinity, amp: 0 });
     this.events.inv();
     this.lock();
   }
@@ -3140,6 +3366,10 @@ export class VoxelEngine {
       this.sprinting = false;
       return;
     }
+    if (this.gameMode === "spectator" || (this.flying && this.gameMode === "creative")) {
+      this.stepFlying(dt, fwd, side, len, key("Space") || (can && this.mobileJump));
+      return;
+    }
 
     const feetId = this.world.get(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.1), Math.floor(this.pos.z));
     const bodyId = this.world.get(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.9), Math.floor(this.pos.z));
@@ -3152,6 +3382,11 @@ export class VoxelEngine {
     this.headInWater = BLOCKS[headId]!.liquid === "water";
 
     let speed = this.sneaking ? SNEAK : this.sprinting ? SPRINT : WALK;
+    const spd = this.effects.get("speed");
+    if (spd) speed *= 1 + 0.2 * (spd.amp + 1);
+    const slow = this.effects.get("slowness");
+    if (slow) speed *= Math.max(0, 1 - 0.15 * (slow.amp + 1));
+    if (this.inWater && this.effects.has("dolphins_grace")) speed *= 2.2;
     if (this.inWater) speed *= 0.5;
     if (this.inLava) speed *= 0.35;
     if (this.eatT > 0 || this.bowT > 0) speed *= 0.3;
@@ -3180,7 +3415,8 @@ export class VoxelEngine {
       this.fallStart = this.pos.y;
     } else {
       if (jump && this.onGround) {
-        this.vel.y = JUMP_V;
+        const jb = this.effects.get("jump_boost");
+        this.vel.y = JUMP_V + (jb ? 2 * (jb.amp + 1) : 0);
         this.onGround = false;
         this.exhaust(this.sprinting ? 0.2 : 0.05);
         if (this.sprinting) {
@@ -3190,6 +3426,14 @@ export class VoxelEngine {
       }
       this.vel.y -= GRAVITY * dt;
       this.vel.y *= Math.pow(0.98, dt * 20);
+      const lev = this.effects.get("levitation");
+      if (lev) {
+        this.vel.y += ((lev.amp + 1) * 0.9 - this.vel.y) * Math.min(1, dt * 4);
+        this.fallStart = this.pos.y;
+      } else if (this.effects.has("slow_falling") && this.vel.y < -1.2) {
+        this.vel.y = -1.2;
+        this.fallStart = this.pos.y;
+      }
     }
     this.vel.y = Math.max(-78, this.vel.y);
     if (webbed) {
@@ -3243,7 +3487,9 @@ export class VoxelEngine {
         if (!wasGround) {
           const fall = this.fallStart - this.pos.y;
           if (fall > 1 && !this.inWater) this.stepSound(Math.min(1.4, 0.6 + fall * 0.15));
-          if (fall > 3 && !this.inWater && this.mode === "wild") this.damage(Math.ceil(fall - 3), "높은 곳에서 떨어졌습니다");
+          const jbf = this.effects.get("jump_boost");
+          const safe = 3 + (jbf ? jbf.amp + 1 : 0);
+          if (fall > safe && !this.inWater && this.mode === "wild") this.damage(Math.ceil(fall - safe), "높은 곳에서 떨어졌습니다");
           if (fall > 0.6 && this.world.get(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.5), Math.floor(this.pos.z)) === B.farmland && Math.random() < 0.5)
             this.world.set(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.5), Math.floor(this.pos.z), B.dirt);
         }
@@ -3273,7 +3519,7 @@ export class VoxelEngine {
 
     /* 환경 피해 */
     if (this.mode !== "wild") return;
-    if (this.headInWater) {
+    if (this.headInWater && !this.effects.has("water_breathing") && !this.effects.has("conduit_power") && this.gameMode !== "creative") {
       this.air -= (dt * 20) / (1 + enchLevel(this.inv.armor[0], "respiration"));
       if (this.air <= -20) {
         this.air = 0;
@@ -3313,7 +3559,16 @@ export class VoxelEngine {
 
     /* 배고픔 · 회복 */
     this.regenT += dt;
-    if (this.food >= 20 && this.sat > 0 && this.hp < 20) {
+    if (!this.rules.naturalRegeneration && this.difficulty !== "peaceful") {
+      /* 자연 회복 꺼짐 */
+    } else if (this.difficulty === "peaceful" && this.hp < 20) {
+      if (this.regenT >= 2) {
+        this.regenT = 0;
+        this.hp = Math.min(20, this.hp + 1);
+        this.food = Math.min(20, this.food + 1);
+        this.events.inv();
+      }
+    } else if (this.food >= 20 && this.sat > 0 && this.hp < 20) {
       if (this.regenT >= 0.5) {
         this.regenT = 0;
         this.hp = Math.min(20, this.hp + 1);
@@ -4501,7 +4756,7 @@ export class VoxelEngine {
     m.hurtT = Math.max(0, m.hurtT - dt);
     m.attackT = Math.max(0, m.attackT - dt);
     m.thinkT -= dt;
-    const inEnd = this.dim() === "end" && !this.dead;
+    const inEnd = this.dim() === "end" && !this.dead && this.gameMode !== "creative" && this.gameMode !== "spectator";
     let target: THREE.Vector3;
     if (m.phase === 1 && inEnd) {
       // 플레이어에게 돌진
@@ -4640,6 +4895,1042 @@ export class VoxelEngine {
       }
     }
     return false;
+  }
+
+  /* ───────────── 게임 모드 · 비행 ───────────── */
+
+  setGameMode(gm: GameMode, quiet = false) {
+    this.gameMode = gm;
+    this.flying = gm === "spectator" ? true : gm === "creative" ? this.flying : false;
+    if (gm === "creative" || gm === "spectator") {
+      this.hp = Math.max(this.hp, 1);
+      this.burnT = 0;
+    }
+    if (this.riding && gm === "spectator") this.riding = null;
+    this.multi?.send.social?.({ t: "gm", g: GAME_MODES.indexOf(gm) });
+    if (!quiet) this.chat(`게임 모드를 ${GAME_MODE_NAME[gm]} 모드로 바꿨습니다`, "#aaaaaa");
+    this.events.inv();
+  }
+
+  /** 크리에이티브 · 관전 비행 (관전은 벽을 통과한다) */
+  private stepFlying(dt: number, fwd: number, side: number, len: number, up: boolean) {
+    const spec = this.gameMode === "spectator";
+    let speed = (this.sprinting ? 21.6 : 10.9) * (spec ? 1.2 : 1);
+    const spd = this.effects.get("speed");
+    if (spd) speed *= 1 + 0.2 * (spd.amp + 1);
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    let wx = 0;
+    let wz = 0;
+    if (len > 0.05) {
+      const f = fwd / Math.max(1, len);
+      const sd = side / Math.max(1, len);
+      wx = (-sin * f + cos * sd) * speed;
+      wz = (-cos * f - sin * sd) * speed;
+    }
+    const wy = (up ? 1 : 0) * 7.5 - (this.sneaking ? 1 : 0) * 7.5;
+    const k = Math.min(1, dt * 10);
+    this.vel.x += (wx - this.vel.x) * k;
+    this.vel.z += (wz - this.vel.z) * k;
+    this.vel.y += (wy - this.vel.y) * k;
+    this.fallStart = this.pos.y;
+    this.inWater = false;
+    this.inLava = false;
+    if (spec) {
+      this.pos.addScaledVector(this.vel, dt);
+      this.pos.y = Math.max(-40, Math.min(400, this.pos.y));
+      this.onGround = false;
+      const eye = this.eyePos();
+      this.headInWater = BLOCKS[this.world.get(Math.floor(eye.x), Math.floor(eye.y), Math.floor(eye.z))]!.liquid === "water";
+      return;
+    }
+    const h = 1.8;
+    const nx = this.pos.x + this.vel.x * dt;
+    if (!this.collides(nx, this.pos.y, this.pos.z, h)) this.pos.x = nx;
+    else this.vel.x = 0;
+    const nz = this.pos.z + this.vel.z * dt;
+    if (!this.collides(this.pos.x, this.pos.y, nz, h)) this.pos.z = nz;
+    else this.vel.z = 0;
+    const ny = this.pos.y + this.vel.y * dt;
+    if (!this.collides(this.pos.x, ny, this.pos.z, h)) {
+      this.pos.y = ny;
+      this.onGround = false;
+    } else {
+      if (this.vel.y < 0) {
+        // 땅에 닿으면 비행이 풀린다
+        this.flying = false;
+        this.onGround = true;
+      }
+      this.vel.y = 0;
+    }
+  }
+
+  /* ───────────── 상태 효과 ───────────── */
+
+  private nightVisionPref() {
+    try {
+      return localStorage.getItem(NV_KEY) !== "0";
+    } catch {
+      return true;
+    }
+  }
+
+  /** 기본 야간 투시 켜기 · 끄기 (게임 메뉴) */
+  setNightVision(on: boolean) {
+    try {
+      localStorage.setItem(NV_KEY, on ? "1" : "0");
+    } catch {
+      /* 무시 */
+    }
+    if (on) this.effects.set("night_vision", { t: Infinity, amp: 0 });
+    else if (this.effects.get("night_vision")?.t === Infinity) this.effects.delete("night_vision");
+  }
+  get nightVision() {
+    return this.effects.has("night_vision");
+  }
+
+  addEffect(key: EffectKey, seconds: number, amp: number) {
+    const def = EFFECT.get(key)!;
+    amp = Math.max(0, Math.min(255, Math.floor(amp)));
+    if (def.instant) {
+      if (key === "instant_health") this.hp = Math.min(20, this.hp + 4 * 2 ** Math.min(amp, 5));
+      else if (key === "instant_damage") this.damage(6 * 2 ** Math.min(amp, 5), "마법으로 죽었습니다");
+      else if (key === "saturation") {
+        this.food = Math.min(20, this.food + amp + 1);
+        this.sat = Math.min(this.food, this.sat + 2 * (amp + 1));
+      }
+      this.events.inv();
+      return;
+    }
+    const cur = this.effects.get(key);
+    if (cur && cur.amp > amp && cur.t > seconds) return;
+    this.effects.set(key, { t: seconds, amp });
+    if (key === "absorption") this.absorb = Math.max(this.absorb, 4 * (amp + 1));
+  }
+
+  /** 효과 시간 · 재생 · 독 · 시듦 · 허기 */
+  private tickStatus(dt: number) {
+    if (this.dead || this.mode !== "wild") return;
+    for (const [k, a] of [...this.effects]) {
+      a.t -= dt;
+      if (a.t <= 0) {
+        this.effects.delete(k);
+        if (k === "absorption") this.absorb = 0;
+        continue;
+      }
+      const tick = (period: number, fn: () => void) => {
+        const left = (this.fxTick.get(k) ?? period) - dt;
+        if (left <= 0) {
+          this.fxTick.set(k, period);
+          fn();
+        } else this.fxTick.set(k, left);
+      };
+      if (k === "regeneration") tick(Math.max(0.05, 2.5 / 2 ** a.amp), () => this.hp < 20 && ((this.hp = Math.min(20, this.hp + 1)), this.events.inv()));
+      else if (k === "poison") tick(Math.max(0.05, 1.25 / 2 ** a.amp), () => this.hp > 1 && this.magicDamage(1, "독으로 죽었습니다", 1));
+      else if (k === "wither") tick(Math.max(0.05, 2 / 2 ** a.amp), () => this.magicDamage(1, "시들어 죽었습니다", 0));
+      else if (k === "hunger") this.exhaust(0.1 * (a.amp + 1) * dt);
+    }
+  }
+
+  /** 갑옷을 무시하는 피해 (독 · 시듦) */
+  private magicDamage(n: number, cause: string, floor: number) {
+    if (this.gameMode === "creative" || this.gameMode === "spectator") return;
+    this.hp = Math.max(floor, this.hp - n);
+    this.hurtT = 0.4;
+    sfx.hurt();
+    if (this.hp <= 0) this.die(cause);
+    this.events.inv();
+  }
+
+  private meleeBase(base: number) {
+    const str = this.effects.get("strength");
+    const weak = this.effects.get("weakness");
+    return Math.max(0, base + (str ? 3 * (str.amp + 1) : 0) - (weak ? 4 * (weak.amp + 1) : 0));
+  }
+
+  /** 난이도: 쉬움은 몹 공격이 약하고 어려움은 1.5배 */
+  private diffDmg(d: number) {
+    if (this.difficulty === "easy") return Math.min(d, d / 2 + 1);
+    if (this.difficulty === "hard") return d * 1.5;
+    return d;
+  }
+
+  /* ───────────── 보호 구역 · 권한 ───────────── */
+
+  private regionAt(x: number, y: number, z: number, pred: (r: WildRegion) => boolean) {
+    return this.regions.find((r) => x >= r.a[0] && x <= r.b[0] + 0.999 && y >= r.a[1] && y <= r.b[1] + 0.999 && z >= r.a[2] && z <= r.b[2] + 0.999 && pred(r)) ?? null;
+  }
+
+  /** 블록을 바꿀 수 있는지 (보호 구역 · 모험 · 관전) */
+  private canBuild(x: number, y: number, z: number) {
+    if (this.gameMode === "spectator" || this.gameMode === "adventure") return false;
+    if (!this.multi || this.isOp) return true;
+    const r = this.regionAt(x, y, z, (g) => !g.build && !g.own);
+    if (!r) return true;
+    if (performance.now() - this.regionWarnT > 2000) {
+      this.regionWarnT = performance.now();
+      this.chat(`'${r.n}' 보호 구역이라 블록을 바꿀 수 없어요`, "#ff5555");
+    }
+    return false;
+  }
+
+  /** 명령어로 세상을 바꿀 수 있는지 (혼자 하기는 항상 · 멀티는 관리자만) */
+  private cheats() {
+    return !this.multi || this.isOp;
+  }
+  private weAllowed() {
+    return this.mode === "wild" && this.cheats() && (this.gameMode === "creative" || !this.multi);
+  }
+
+  /* ───────────── PvP ───────────── */
+
+  private attackPlayer() {
+    if (!this.remotes || !this.multi?.send.social) return false;
+    const e = this.eyePos();
+    const d = this.lookDir();
+    const hit = this.remotes.hitTest(e, d, 3.2);
+    if (!hit) return false;
+    const block = this.targetBlock();
+    if (block && block.dist < hit.dist) return false;
+    const held = this.inv.held();
+    const info = held ? item(held.id) : undefined;
+    const base = info?.damage ?? 1;
+    const cooldown = info?.tool ? ({ sword: 0.625, axe: 1.0, pickaxe: 0.83, shovel: 1, hoe: 0.5, shears: 0.25 } as const)[info.tool.kind] : 0.25;
+    const charge = Math.min(1, this.attackCharge / cooldown);
+    const sharp = enchLevel(held, "sharpness");
+    let dmg = this.meleeBase(base) * (0.2 + 0.8 * charge * charge) + (sharp ? (0.5 * sharp + 0.5) * charge : 0);
+    if (!this.onGround && this.vel.y < 0 && charge > 0.9) dmg *= 1.5;
+    this.attackCharge = 0;
+    sfx.attack(charge > 0.9);
+    this.multi.send.social({ t: "hit", to: hit.id, d: Math.round(dmg * 10) / 10, dir: [Math.round(d.x * 100) / 100, Math.round(d.z * 100) / 100], f: enchLevel(held, "fire_aspect") * 4 });
+    this.exhaust(0.1);
+    if (info?.tool && this.damageHeld(info.tool.kind === "sword" ? 1 : 2)) this.events.message("도구가 부서졌어요");
+    this.events.inv();
+    return true;
+  }
+
+  /** 다른 플레이어에게 맞았다 (서버가 PvP 허용을 확인한 뒤 보낸다) */
+  remoteHurt(by: string, d: number, dir: number[], fire: number) {
+    if (this.regionAt(this.pos.x, this.pos.y, this.pos.z, (r) => !r.pvp)) return;
+    this.damage(d, `${by}에게 죽었습니다`, new THREE.Vector3(dir[0] ?? 0, 0, dir[1] ?? 0));
+    if (fire && !this.inWater) this.burnT = Math.max(this.burnT, fire);
+  }
+
+  /* ───────────── 날씨 ───────────── */
+
+  private updateWeather(dt: number) {
+    if (this.mode !== "wild") return;
+    if (!this.multi && this.rules.doWeatherCycle) {
+      this.weatherT -= dt;
+      if (this.weatherT <= 0) {
+        this.weather = this.weather === "clear" ? (Math.random() < 0.2 ? "thunder" : "rain") : "clear";
+        this.weatherT = this.weather === "clear" ? 600 + Math.random() * 1200 : 300 + Math.random() * 400;
+      }
+    }
+    const show = this.weather !== "clear" && this.dim() === "overworld";
+    if (!show) {
+      if (this.rain) this.rain.visible = false;
+      return;
+    }
+    if (!this.rain) {
+      const n = 900;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 6), 3));
+      this.rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0x9fb4d8, transparent: true, opacity: 0.55, fog: false }));
+      this.rain.frustumCulled = false;
+      (this.rain.userData as { drops: number[] }).drops = Array.from({ length: n * 3 }, (_, i) => (i % 3 === 1 ? Math.random() * 30 : (Math.random() - 0.5) * 36));
+      this.scene.add(this.rain);
+    }
+    this.rain.visible = true;
+    const drops = (this.rain.userData as { drops: number[] }).drops;
+    const pos = this.rain.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const c = this.camera.position;
+    for (let i = 0; i < drops.length / 3; i++) {
+      let y = drops[i * 3 + 1]! - dt * 22;
+      if (y < -12) {
+        y += 30;
+        drops[i * 3] = (Math.random() - 0.5) * 36;
+        drops[i * 3 + 2] = (Math.random() - 0.5) * 36;
+      }
+      drops[i * 3 + 1] = y;
+      const x = c.x + drops[i * 3]!;
+      const z = c.z + drops[i * 3 + 2]!;
+      // 지붕 아래에는 비가 안 온다
+      const sky = this.world.lightAt(Math.floor(x), Math.floor(c.y + y), Math.floor(z))[0];
+      const yy = sky >= 15 ? c.y + y : -9999;
+      pos.setXYZ(i * 2, x, yy, z);
+      pos.setXYZ(i * 2 + 1, x, yy - 0.7, z);
+    }
+    pos.needsUpdate = true;
+    if (this.weather === "thunder" && Math.random() < dt * 0.08) {
+      this.flashT = 0.25;
+      setTimeout(() => sfx.explode(0.35), 600 + Math.random() * 1500);
+    }
+    this.flashT = Math.max(0, this.flashT - dt);
+  }
+
+  /* ───────────── 채팅 · 명령어 ───────────── */
+
+  chat(text: string, color?: string) {
+    this.events.chat?.({ text, color });
+  }
+
+  /** 채팅 창에서 보낸 글 */
+  submitChat(raw: string) {
+    const text = raw.trim().slice(0, 256);
+    if (!text) return;
+    if (text.startsWith("/")) {
+      try {
+        this.command(text.slice(1));
+      } catch (err) {
+        this.chat(`명령어를 실행하지 못했어요: ${(err as Error).message}`, "#ff5555");
+      }
+      return;
+    }
+    if (this.multi?.send.social) this.multi.send.social({ t: "chat", m: text });
+    else this.chat(`<${this.myName}> ${text}`);
+  }
+
+  /** 다른 플레이어 이름 (탭 자동 완성 · /tp) */
+  playerNames() {
+    return this.remotes?.playerNames() ?? [];
+  }
+
+  static readonly COMMANDS = [
+    "help", "gamemode", "gm", "gmc", "gms", "gma", "gmsp", "tp", "teleport", "give", "clear", "kill", "time", "day", "night", "weather",
+    "effect", "enchant", "xp", "experience", "heal", "feed", "fly", "summon", "setblock", "fill", "seed", "locate", "spawnpoint",
+    "setworldspawn", "spawn", "home", "sethome", "delhome", "homes", "warp", "setwarp", "delwarp", "warps", "tpa", "tpahere", "tpaccept",
+    "tpdeny", "msg", "tell", "w", "r", "list", "me", "say", "pvp", "rg", "region", "gamerule", "difficulty", "back", "top", "suicide",
+    "repair", "workbench", "craft", "nightvision", "nv", "butcher", "ping",
+    "/wand", "/pos1", "/pos2", "/hpos1", "/hpos2", "/sel", "/desel", "/size", "/count", "/set", "/replace", "/walls", "/faces", "/outline",
+    "/copy", "/cut", "/paste", "/rotate", "/undo", "/redo", "/sphere", "/hsphere", "/cyl", "/hcyl", "/pyramid", "/hpyramid", "/expand",
+    "/move", "/stack", "/drain", "/up",
+  ];
+
+  /** 채팅 자동 완성용 명령어 목록 (쓸 수 있는 것만) */
+  commandNames() {
+    const cheat = this.cheats();
+    const we = this.weAllowed();
+    return VoxelEngine.COMMANDS.filter((c) => (c.startsWith("/") ? we : cheat || !VoxelEngine.OP_ONLY.has(c)));
+  }
+
+  private static readonly OP_ONLY = new Set([
+    "gamemode", "gm", "gmc", "gms", "gma", "gmsp", "teleport", "give", "clear", "time", "day", "night", "weather", "effect", "enchant", "xp",
+    "experience", "heal", "feed", "fly", "summon", "setblock", "fill", "setworldspawn", "setwarp", "delwarp", "pvp", "rg", "region", "gamerule",
+    "difficulty", "repair", "butcher", "top",
+  ]);
+
+  private blockArg(name: string | undefined): number | null {
+    if (!name) return null;
+    const k = name.replace(/^minecraft:/, "").toLowerCase();
+    if (k === "air") return 0;
+    const b = BLOCKS.find((d) => d.key === k);
+    return b ? b.id : null;
+  }
+
+  /** "stone" · "stone,dirt" · "70%stone,30%dirt" → 무작위 블록 */
+  private patternArg(arg: string | undefined): (() => number) | null {
+    if (!arg) return null;
+    const parts: { v: number; w: number }[] = [];
+    for (const p of arg.split(",")) {
+      const m = /^(?:(\d+(?:\.\d+)?)%)?(.+)$/.exec(p);
+      const id = this.blockArg(m?.[2]);
+      if (id === null) return null;
+      parts.push({ v: id, w: m?.[1] ? Number(m[1]) : 1 });
+    }
+    return WorldEdit.pick(parts);
+  }
+
+  /** "~" · "~5" · "12" → 좌표 */
+  private coord(arg: string | undefined, base: number): number | null {
+    if (arg === undefined) return null;
+    if (arg.startsWith("~")) {
+      const n = arg.length > 1 ? Number(arg.slice(1)) : 0;
+      return Number.isFinite(n) ? base + n : null;
+    }
+    const n = Number(arg);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  private teleport(x: number, y: number, z: number, yaw?: number) {
+    this.backPos = [this.pos.x, this.pos.y, this.pos.z, this.yaw];
+    if (this.riding) this.riding = null;
+    const before = this.dim();
+    const p = new THREE.Vector3(x, y, z);
+    if (dimOf(x) !== before || p.distanceTo(this.pos) > 64) this.arrive(p, yaw);
+    else {
+      this.pos.copy(p);
+      this.vel.set(0, 0, 0);
+      this.fallStart = y;
+      if (yaw !== undefined) this.yaw = yaw;
+      sfx.teleport();
+    }
+    this.ensureChunks(x, z, 1);
+  }
+
+  /** 땅 위로 (청크가 아직 없으면 높이 그대로) */
+  private safeY(x: number, z: number, from = H - 2) {
+    this.ensureChunks(x, z, 0);
+    for (let y = Math.min(H - 2, from); y > 1; y--) {
+      const id = this.world.get(Math.floor(x), y - 1, Math.floor(z));
+      if ((solidAt(id) || BLOCKS[id]!.liquid) && !this.world.get(Math.floor(x), y, Math.floor(z)) && !this.world.get(Math.floor(x), y + 1, Math.floor(z))) return y;
+    }
+    return from;
+  }
+
+  private dirOfLook(): Vec3 {
+    const l = this.lookDir();
+    const ax = Math.abs(l.x);
+    const ay = Math.abs(l.y);
+    const az = Math.abs(l.z);
+    if (ay > ax && ay > az) return [0, Math.sign(l.y), 0];
+    return ax > az ? [Math.sign(l.x), 0, 0] : [0, 0, Math.sign(l.z)];
+  }
+
+  private feet(): Vec3 {
+    return [Math.floor(this.pos.x), Math.floor(this.pos.y), Math.floor(this.pos.z)];
+  }
+
+  command(line: string): unknown {
+    const parts = line.trim().split(/\s+/);
+    let name = (parts.shift() ?? "").toLowerCase().replace(/^minecraft:/, "");
+    const a = parts;
+    const say = (t: string, c = "#aaaaaa") => this.chat(t, c);
+    const err = (t: string) => this.chat(t, "#ff5555");
+    const ok = (t: string) => this.chat(t, "#55ff55");
+    if (this.mode !== "wild") return err("광산에서는 명령어를 쓸 수 없어요");
+    if (VoxelEngine.OP_ONLY.has(name) && !this.cheats()) return err("이 명령어는 관리자만 쓸 수 있어요");
+    if (name.startsWith("/")) {
+      if (!this.weAllowed()) return err(this.multi ? "월드에딧은 관리자가 크리에이티브 모드에서만 쓸 수 있어요" : "월드에딧은 야생에서만 쓸 수 있어요");
+      return this.weCommand(name.slice(1), a);
+    }
+    const social = this.multi?.send.social;
+    const gmArg = (v: string | undefined): GameMode | null => {
+      const t = (v ?? "").toLowerCase();
+      const map: Record<string, GameMode> = { "0": "survival", s: "survival", survival: "survival", "1": "creative", c: "creative", creative: "creative", "2": "adventure", a: "adventure", adventure: "adventure", "3": "spectator", sp: "spectator", spectator: "spectator" };
+      return map[t] ?? null;
+    };
+    switch (name) {
+      case "help":
+      case "?": {
+        const pages = [
+          "/gamemode <survival|creative|adventure|spectator> · /gmc /gms /gma /gmsp · /fly",
+          "/tp <x y z | 플레이어> · /spawn · /back · /top · /home [이름] · /sethome [이름] · /delhome · /homes",
+          "/warp <이름> · /warps · /setwarp · /delwarp · /tpa <플레이어> · /tpahere · /tpaccept · /tpdeny",
+          "/give <아이템> [개수] · /clear · /kill · /heal · /feed · /repair · /enchant <마법> [레벨] · /xp <양> [levels]",
+          "/effect give <효과> [초] [세기] · /effect clear · /nv (야간 투시) · /time set <day|night|숫자> · /weather <clear|rain|thunder>",
+          "/summon <몹> · /setblock x y z 블록 · /fill x1 y1 z1 x2 y2 z2 블록 · /locate <구조물> · /seed · /butcher",
+          "/gamerule <규칙> <true|false> · /difficulty <peaceful|easy|normal|hard> · /spawnpoint · /setworldspawn",
+          "/msg <플레이어> <말> · /r <말> · /me · /list · /pvp <on|off> · /rg define|remove|flag|list|info",
+          "월드에딧: //wand · //pos1 · //pos2 · //set · //replace · //walls · //faces · //copy · //cut · //paste · //rotate · //undo · //redo",
+          "월드에딧: //sphere · //hsphere · //cyl · //hcyl · //pyramid · //expand · //move · //stack · //drain · //count · //size · //up",
+        ];
+        say("──── 도움말 ────", "#ffff55");
+        for (const p of pages) say(p);
+        return;
+      }
+      case "gmc":
+      case "gms":
+      case "gma":
+      case "gmsp":
+        return this.setGameMode(({ gmc: "creative", gms: "survival", gma: "adventure", gmsp: "spectator" } as const)[name]);
+      case "gamemode":
+      case "gm": {
+        const gm = gmArg(a[0]);
+        if (!gm) return err("사용법: /gamemode <survival|creative|adventure|spectator>");
+        return this.setGameMode(gm);
+      }
+      case "fly":
+        if (this.gameMode === "spectator") return err("관전 모드는 항상 날아요");
+        if (this.gameMode !== "creative") this.setGameMode("creative", true);
+        this.flying = !this.flying;
+        return ok(this.flying ? "비행을 켰어요 (스페이스 두 번으로도 켜고 꺼요)" : "비행을 껐어요");
+      case "tp":
+      case "teleport": {
+        if (a.length >= 3) {
+          const x = this.coord(a[0], this.pos.x);
+          const y = this.coord(a[1], this.pos.y);
+          const z = this.coord(a[2], this.pos.z);
+          if (x === null || y === null || z === null) return err("좌표가 올바르지 않아요");
+          if (!this.cheats()) return err("좌표 이동은 관리자만 할 수 있어요 · /tpa 를 쓰세요");
+          this.teleport(x, y, z);
+          return ok(`${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)} 로 이동했어요`);
+        }
+        if (a.length === 1) {
+          if (!this.cheats()) return err("관리자만 바로 이동할 수 있어요 · /tpa 를 쓰세요");
+          const p = this.remotes?.find(a[0]!);
+          if (!p) return err("그 플레이어가 보이지 않아요");
+          this.teleport(p.pos.x, p.pos.y, p.pos.z);
+          return ok(`${p.name} 님에게 이동했어요`);
+        }
+        return err("사용법: /tp <x y z> 또는 /tp <플레이어>");
+      }
+      case "give": {
+        let rest = a;
+        if (rest[0] && (rest[0].startsWith("@") || rest[0] === this.myName) && rest[1]) rest = rest.slice(1);
+        const id = (rest[0] ?? "").replace(/^minecraft:/, "").toLowerCase();
+        if (!item(id)) return err(`'${id}' 아이템이 없어요`);
+        let n = Math.max(1, Math.min(6400, Math.floor(Number(rest[1] ?? 1)) || 1));
+        const total = n;
+        while (n > 0) {
+          const c = Math.min(n, maxStack(id));
+          n -= c;
+          const left = this.inv.add({ id, count: c });
+          if (left) this.spawnDrop({ id, count: left }, this.pos.x, this.pos.y + 1, this.pos.z);
+        }
+        this.events.inv();
+        return ok(`${item(id)!.name} ${total}개를 받았어요`);
+      }
+      case "clear":
+        this.inv.clear();
+        this.events.inv();
+        return ok("가방을 비웠어요");
+      case "kill": {
+        if (a[0]?.startsWith("@e")) {
+          if (!this.cheats()) return err("관리자만 쓸 수 있어요");
+          const type = /type=(?:minecraft:)?([a-z_]+)/.exec(a[0])?.[1];
+          let n = 0;
+          for (const m of this.mobs) if (m.deadT <= 0 && (!type || m.kind === type)) (this.hurtMob(m, 1e6, new THREE.Vector3(), 0, 0, false), n++);
+          return ok(`${n}마리를 없앴어요`);
+        }
+        this.invulnT = 0;
+        const gm = this.gameMode;
+        if (gm === "creative" || gm === "spectator") this.gameMode = "survival";
+        this.damage(1e6, "명령어로 죽었습니다");
+        this.gameMode = gm;
+        return;
+      }
+      case "suicide":
+        this.invulnT = 0;
+        if (this.gameMode === "creative" || this.gameMode === "spectator") return err("서바이벌 모드에서만 할 수 있어요");
+        return this.damage(1e6, "명령어로 죽었습니다");
+      case "butcher": {
+        let n = 0;
+        for (const m of this.mobs) if (m.spec.hostile && m.deadT <= 0 && m.kind !== "ender_dragon") (this.hurtMob(m, 1e6, new THREE.Vector3(), 0, 0, false), n++);
+        return ok(`몬스터 ${n}마리를 없앴어요`);
+      }
+      case "day":
+      case "night":
+        return this.command(`time set ${name}`);
+      case "time": {
+        if (a[0] === "query") return say(`시간: ${Math.round((this.time * 24000))}`);
+        const v = (a[1] ?? "").toLowerCase();
+        const named: Record<string, number> = { day: 1000, noon: 6000, sunset: 12000, night: 13000, midnight: 18000, sunrise: 23000 };
+        let ticks = named[v] ?? Number(v);
+        if (!Number.isFinite(ticks)) return err("사용법: /time set <day|noon|night|midnight|숫자> · /time add <숫자>");
+        const cur = this.time * 24000;
+        if (a[0] === "add") ticks = cur + ticks;
+        else if (a[0] !== "set") return err("사용법: /time set <day|night|숫자>");
+        const t = (((ticks / 24000) % 1) + 1) % 1;
+        if (this.multi && social) {
+          // 공유 시계: 시작 시각을 옮긴다
+          const t0 = Date.now() - ((t - 0.05 + 1) % 1) * DAY_SECONDS * 1000;
+          social({ t: "cfg", t0 });
+        }
+        this.time = t;
+        return ok(`시간을 ${Math.round(ticks) % 24000} 으로 바꿨어요`);
+      }
+      case "weather": {
+        const w = a[0] as "clear" | "rain" | "thunder";
+        if (!["clear", "rain", "thunder"].includes(w)) return err("사용법: /weather <clear|rain|thunder> [초]");
+        this.weather = w;
+        this.weatherT = Number(a[1]) || 600 + Math.random() * 600;
+        return ok(`날씨를 ${{ clear: "맑음", rain: "비", thunder: "뇌우" }[w]} 으로 바꿨어요`);
+      }
+      case "nv":
+      case "nightvision": {
+        const on = !this.nightVision;
+        this.setNightVision(on);
+        return ok(on ? "야간 투시를 켰어요" : "야간 투시를 껐어요");
+      }
+      case "effect": {
+        let sub = (a[0] ?? "").toLowerCase();
+        let rest = a.slice(1);
+        if (sub !== "give" && sub !== "clear" && a[0]) {
+          sub = "give";
+          rest = a;
+        }
+        if (rest[0] && (rest[0].startsWith("@") || rest[0] === this.myName)) rest = rest.slice(1);
+        if (sub === "clear") {
+          const k = rest[0]?.replace(/^minecraft:/, "");
+          if (k && isEffect(k)) this.effects.delete(k);
+          else this.effects.clear();
+          this.absorb = 0;
+          return ok("효과를 지웠어요");
+        }
+        const k = (rest[0] ?? "").replace(/^minecraft:/, "").toLowerCase();
+        if (!isEffect(k)) return err(`효과 이름: ${EFFECTS.map((e) => e.key).join(", ")}`);
+        const secs = rest[1] === "infinite" ? Infinity : Math.max(1, Number(rest[1] ?? 30) || 30);
+        const amp = Math.max(0, Number(rest[2] ?? 0) || 0);
+        this.addEffect(k, secs, amp);
+        return ok(`${EFFECT.get(k)!.name} ${roman(amp)} 효과를 받았어요`);
+      }
+      case "enchant": {
+        const held = this.inv.held();
+        if (!held) return err("손에 아이템을 들어 주세요");
+        const k = (a[0] ?? "").replace(/^minecraft:/, "").toLowerCase();
+        if (!/^[a-z_]+$/.test(k) || !enchName(k, 1)) return err("마법 이름을 확인해 주세요");
+        const lv = Math.max(1, Math.min(10, Number(a[1] ?? 1) || 1));
+        held.ench = { ...(held.ench ?? {}), [k]: lv };
+        this.inv.changed();
+        this.events.inv();
+        return ok(`${enchName(k, lv)} 를 부여했어요`);
+      }
+      case "xp":
+      case "experience": {
+        const rest = a[0] === "add" || a[0] === "give" ? a.slice(1) : a;
+        const n = Number(rest[0]);
+        if (!Number.isFinite(n)) return err("사용법: /xp <양> [levels]");
+        if (rest[1]?.startsWith("level") || rest[0]?.endsWith("L")) {
+          const target = this.xpLevel + Math.floor(parseFloat(rest[0]!));
+          let total = 0;
+          for (let l = 0; l < Math.max(0, target); l++) total += xpNeed(l);
+          this.setXp(total);
+        } else this.addXp(n);
+        this.events.inv();
+        return ok("경험치를 바꿨어요");
+      }
+      case "heal":
+        this.hp = 20;
+        this.food = 20;
+        this.sat = 20;
+        this.burnT = 0;
+        for (const [k] of [...this.effects]) if (EFFECT.get(k)!.bad) this.effects.delete(k);
+        this.events.inv();
+        return ok("체력과 배고픔을 채웠어요");
+      case "feed":
+        this.food = 20;
+        this.sat = 20;
+        this.events.inv();
+        return ok("배고픔을 채웠어요");
+      case "repair": {
+        const held = this.inv.held();
+        if (!held?.dmg) return err("고칠 아이템을 손에 들어 주세요");
+        delete held.dmg;
+        this.inv.changed();
+        this.events.inv();
+        return ok("손에 든 아이템을 고쳤어요");
+      }
+      case "workbench":
+      case "craft":
+        this.openGui({ kind: "crafting" });
+        return;
+      case "summon": {
+        const kind = (a[0] ?? "").replace(/^minecraft:/, "").toLowerCase() as MobKind;
+        if (!(kind in MOBS)) return err(`몹 이름: ${Object.keys(MOBS).join(", ")}`);
+        const x = this.coord(a[1], this.pos.x) ?? this.pos.x + this.lookDir().x * 2;
+        const y = this.coord(a[2], this.pos.y) ?? this.pos.y;
+        const z = this.coord(a[3], this.pos.z) ?? this.pos.z + this.lookDir().z * 2;
+        this.addMob(kind, x, y, z, true);
+        return ok(`${MOBS[kind].name}을(를) 소환했어요`);
+      }
+      case "setblock": {
+        const x = this.coord(a[0], this.pos.x);
+        const y = this.coord(a[1], this.pos.y);
+        const z = this.coord(a[2], this.pos.z);
+        const id = this.blockArg(a[3]);
+        if (x === null || y === null || z === null || id === null) return err("사용법: /setblock <x> <y> <z> <블록>");
+        if (!this.world.set(Math.floor(x), Math.floor(y), Math.floor(z), id, 0)) return err("불러오지 않은 곳이에요");
+        this.afterChange(Math.floor(x), Math.floor(y), Math.floor(z));
+        return ok("블록을 놓았어요");
+      }
+      case "fill": {
+        const c = [0, 1, 2, 3, 4, 5].map((i) => this.coord(a[i], i % 3 === 0 ? this.pos.x : i % 3 === 1 ? this.pos.y : this.pos.z));
+        const id = this.blockArg(a[6]);
+        if (c.some((v) => v === null) || id === null) return err("사용법: /fill x1 y1 z1 x2 y2 z2 <블록> [hollow|outline|keep|replace <블록>]");
+        const [x1, y1, z1, x2, y2, z2] = c.map((v) => Math.floor(v!)) as number[];
+        const old1 = this.we.pos1;
+        const old2 = this.we.pos2;
+        this.we.pos1 = [x1!, y1!, z1!];
+        this.we.pos2 = [x2!, y2!, z2!];
+        if (this.we.volume() > 32768) {
+          this.we.pos1 = old1;
+          this.we.pos2 = old2;
+          return err(`너무 넓어요 (${this.we.volume()}칸 > 32768칸)`);
+        }
+        const mode = a[7];
+        const pick = () => id;
+        const n =
+          mode === "hollow" ? (this.we.set(() => 0), this.we.walls(pick, true)) :
+          mode === "outline" ? this.we.walls(pick, true) :
+          mode === "keep" ? this.we.replace(0, pick) :
+          mode === "replace" && a[8] ? this.we.replace(this.blockArg(a[8]), pick) :
+          this.we.set(pick);
+        this.we.pos1 = old1;
+        this.we.pos2 = old2;
+        return ok(`${n}칸을 채웠어요`);
+      }
+      case "seed":
+        return say(`시드: [${this.seed}]`, "#ffffff");
+      case "locate": {
+        const raw = (a[0] === "structure" ? a[1] : a[0]) ?? "";
+        const k = raw.replace(/^minecraft:/, "").toLowerCase();
+        const alias: Record<string, string> = { desert_pyramid: "pyramid", temple: "jungle_temple", witch_hut: "swamp_hut", pillager_outpost: "outpost", ocean_monument: "monument", fortress: "fortress", nether_fortress: "fortress" };
+        const kind = alias[k] ?? k;
+        let at: [number, number] | null = null;
+        if (kind === "fortress") {
+          const g = this.gen!.nether;
+          const [nx, nz] = this.dim() === "nether" ? [this.pos.x, this.pos.z] : toNether(this.pos.x, this.pos.z);
+          for (let r = 0; r <= 1200 && !at; r += 64)
+            for (let t = 0; t < 16 && !at; t++) {
+              const f = g.fortressNear(nx + Math.cos((t / 16) * Math.PI * 2) * r, nz + Math.sin((t / 16) * Math.PI * 2) * r);
+              if (f) at = [Math.round((f.minX + f.maxX) / 2), Math.round((f.minZ + f.maxZ) / 2)];
+            }
+        } else at = this.gen!.structures.locate(kind, this.pos.x, this.pos.z);
+        if (!at) return err(`가까운 곳에 '${raw}' 가 없어요 (village, pyramid, jungle_temple, igloo, swamp_hut, ruined_portal, mineshaft, stronghold, monument, shipwreck, ocean_ruin, outpost, well, fortress)`);
+        return say(`가장 가까운 ${raw}: ${at[0]}, ~, ${at[1]} (${Math.round(Math.hypot(at[0] - this.pos.x, at[1] - this.pos.z))}칸)`, "#ffffff");
+      }
+      case "spawnpoint":
+        this.spawn.copy(this.pos);
+        this.bedSpawn = false;
+        return ok("리스폰 지점을 여기로 정했어요");
+      case "setworldspawn":
+        this.worldSpawn.copy(this.pos);
+        social?.({ t: "cfg", spawn: this.feet() });
+        return ok("월드 스폰을 여기로 정했어요");
+      case "spawn": {
+        const s = this.worldSpawn;
+        this.teleport(s.x, s.y, s.z);
+        if (!this.multi || !this.multi.cfg?.spawn) this.pos.y = this.safeY(s.x, s.z);
+        return ok("스폰으로 이동했어요");
+      }
+      case "back":
+        if (!this.backPos) return err("돌아갈 곳이 없어요");
+        this.teleport(this.backPos[0]!, this.backPos[1]!, this.backPos[2]!, this.backPos[3]);
+        return ok("이전 위치로 돌아갔어요");
+      case "top": {
+        const y = this.safeY(this.pos.x, this.pos.z);
+        this.teleport(this.pos.x, y, this.pos.z);
+        return ok("맨 위로 올라왔어요");
+      }
+      case "sethome": {
+        const n = (a[0] ?? "home").toLowerCase().slice(0, 24);
+        if (!this.homes.has(n) && this.homes.size >= 10) return err("집은 10개까지 만들 수 있어요");
+        this.homes.set(n, [this.pos.x, this.pos.y, this.pos.z, this.yaw]);
+        this.save();
+        return ok(`집 '${n}' 을(를) 정했어요`);
+      }
+      case "home": {
+        const n = (a[0] ?? "home").toLowerCase();
+        const h = this.homes.get(n) ?? (a[0] ? undefined : this.homes.values().next().value);
+        if (!h) return err(this.homes.size ? `집 목록: ${[...this.homes.keys()].join(", ")}` : "집이 없어요 · /sethome 으로 정하세요");
+        this.teleport(h[0]!, h[1]!, h[2]!, h[3]);
+        return ok(`집 '${a[0] ?? "home"}' 으로 이동했어요`);
+      }
+      case "delhome": {
+        const n = (a[0] ?? "home").toLowerCase();
+        if (!this.homes.delete(n)) return err("그런 집이 없어요");
+        this.save();
+        return ok(`집 '${n}' 을(를) 지웠어요`);
+      }
+      case "homes":
+        return say(this.homes.size ? `집: ${[...this.homes.keys()].join(", ")}` : "집이 없어요", "#ffffff");
+      case "warps":
+        return say(Object.keys(this.warps).length ? `워프: ${Object.keys(this.warps).join(", ")}` : "워프가 없어요", "#ffffff");
+      case "warp": {
+        const n = (a[0] ?? "").toLowerCase();
+        const w = this.warps[n];
+        if (!n) return this.command("warps");
+        if (!w) return err("그런 워프가 없어요 · /warps");
+        this.teleport(w[0]! + 0.5, w[1]!, w[2]! + 0.5, w[3]);
+        return ok(`워프 '${n}' 으로 이동했어요`);
+      }
+      case "setwarp": {
+        const n = (a[0] ?? "").toLowerCase();
+        if (!/^[\p{L}\p{N}_-]{1,24}$/u.test(n)) return err("사용법: /setwarp <이름>");
+        const p = [...this.feet(), Math.round(this.yaw * 100) / 100];
+        if (social) social({ t: "warp", n, p });
+        else {
+          this.warps[n] = p;
+          ok(`워프 '${n}' 을(를) 만들었어요`);
+        }
+        return;
+      }
+      case "delwarp": {
+        const n = (a[0] ?? "").toLowerCase();
+        if (social) social({ t: "warp", n, p: null });
+        else {
+          delete this.warps[n];
+          ok(`워프 '${n}' 을(를) 지웠어요`);
+        }
+        return;
+      }
+      case "tpa":
+      case "tpahere":
+        if (!social) return err("멀티플레이에서만 쓸 수 있어요");
+        if (!a[0]) return err(`사용법: /${name} <플레이어>`);
+        return void social({ t: "tpa", to: a[0], here: name === "tpahere" ? 1 : 0 });
+      case "tpaccept":
+      case "tpdeny":
+        if (!social) return err("멀티플레이에서만 쓸 수 있어요");
+        return void social({ t: name === "tpaccept" ? "tpok" : "tpno" });
+      case "msg":
+      case "tell":
+      case "w":
+      case "r": {
+        const to = name === "r" ? this.lastPm : a.shift();
+        const m = a.join(" ");
+        if (!to || !m) return err(name === "r" ? "답장할 사람이 없어요" : "사용법: /msg <플레이어> <말>");
+        if (!social) return err("멀티플레이에서만 쓸 수 있어요");
+        this.lastPm = to;
+        return void social({ t: "pm", to, m });
+      }
+      case "me":
+      case "say": {
+        const m = a.join(" ");
+        if (!m) return;
+        const text = name === "me" ? `* ${this.myName} ${m}` : `[${this.myName}] ${m}`;
+        if (social) social({ t: "chat", m: text.startsWith("*") ? `* ${m}` : m });
+        else say(text, "#ffffff");
+        return;
+      }
+      case "list": {
+        const names = [this.myName, ...this.playerNames()];
+        return say(`접속 중 ${names.length}명: ${names.join(", ")}`, "#ffffff");
+      }
+      case "ping":
+        return say("퐁!", "#ffffff");
+      case "pvp": {
+        const on = a[0] === "on" || a[0] === "true" ? true : a[0] === "off" || a[0] === "false" ? false : !this.pvpOn;
+        if (social) social({ t: "cfg", pvp: on });
+        this.pvpOn = on;
+        return ok(`PvP 를 ${on ? "켰어요" : "껐어요"}`);
+      }
+      case "rg":
+      case "region":
+        return this.regionCommand(a);
+      case "gamerule": {
+        const k = a[0] as keyof Rules | undefined;
+        if (!k || !(k in this.rules)) return say(`규칙: ${Object.entries(this.rules).map(([r, v]) => `${r}=${v}`).join(", ")}`, "#ffffff");
+        if (a[1] === undefined) return say(`${k} = ${this.rules[k]}`, "#ffffff");
+        this.rules[k] = a[1] === "true";
+        return ok(`${k} 을(를) ${this.rules[k]} 로 바꿨어요`);
+      }
+      case "difficulty": {
+        const d = (a[0] ?? "") as Difficulty;
+        if (!["peaceful", "easy", "normal", "hard"].includes(d)) return say(`난이도: ${this.difficulty}`, "#ffffff");
+        this.difficulty = d;
+        return ok(`난이도를 ${{ peaceful: "평화로움", easy: "쉬움", normal: "보통", hard: "어려움" }[d]} 으로 바꿨어요`);
+      }
+      default:
+        return err(`알 수 없는 명령어예요: /${name} · /help 를 입력해 보세요`);
+    }
+  }
+
+  private regionCommand(a: string[]) {
+    const say = (t: string, c = "#aaaaaa") => this.chat(t, c);
+    const err = (t: string) => this.chat(t, "#ff5555");
+    const sub = (a[0] ?? "").toLowerCase();
+    const n = (a[1] ?? "").toLowerCase();
+    const social = this.multi?.send.social;
+    const send = (r: Partial<WildRegion> | null) => {
+      if (social) return social({ t: "rg", n, r });
+      if (r === null) this.regions = this.regions.filter((x) => x.n !== n);
+      else {
+        const cur = this.regions.find((x) => x.n === n);
+        const next: WildRegion = { n, a: r.a ?? cur!.a, b: r.b ?? cur!.b, on: this.myName, build: r.build ?? cur?.build ?? false, pvp: r.pvp ?? cur?.pvp ?? false, own: true };
+        this.regions = [...this.regions.filter((x) => x.n !== n), next];
+      }
+      this.chat("보호 구역을 저장했어요", "#55ff55");
+    };
+    switch (sub) {
+      case "define":
+      case "create": {
+        const box = this.we.box();
+        if (!box || !n) return err("나무 도끼(//wand)로 두 점을 고른 뒤 /rg define <이름>");
+        return send({ a: box[0], b: box[1], build: false, pvp: false });
+      }
+      case "redefine": {
+        const box = this.we.box();
+        if (!box || !n) return err("사용법: /rg redefine <이름>");
+        return send({ a: box[0], b: box[1] });
+      }
+      case "remove":
+      case "delete":
+        if (!n) return err("사용법: /rg remove <이름>");
+        return send(null);
+      case "flag": {
+        const flag = (a[2] ?? "").toLowerCase();
+        const v = (a[3] ?? "").toLowerCase();
+        if (!n || !["build", "pvp"].includes(flag) || !["allow", "deny"].includes(v)) return err("사용법: /rg flag <이름> <build|pvp> <allow|deny>");
+        if (!this.regions.some((r) => r.n === n)) return err("그런 구역이 없어요");
+        return send({ [flag]: v === "allow" });
+      }
+      case "list":
+        return say(this.regions.length ? `구역: ${this.regions.map((r) => r.n).join(", ")}` : "보호 구역이 없어요", "#ffffff");
+      case "info": {
+        const r = n ? this.regions.find((x) => x.n === n) : this.regionAt(this.pos.x, this.pos.y, this.pos.z, () => true);
+        if (!r) return say("여기는 보호 구역이 아니에요", "#ffffff");
+        return say(`구역 '${r.n}' · ${r.a.join(",")} ~ ${r.b.join(",")} · 주인 ${r.on} · 건축 ${r.build ? "허용" : "금지"} · PvP ${r.pvp ? "허용" : "금지"}`, "#ffffff");
+      }
+      default:
+        return err("사용법: /rg <define|redefine|remove|flag|list|info>");
+    }
+  }
+
+  private weCommand(name: string, a: string[]) {
+    const ok = (t: string) => this.chat(t, "#d36bff");
+    const err = (t: string) => this.chat(t, "#ff5555");
+    const we = this.we;
+    const needSel = () => {
+      if (!we.box()) {
+        err("먼저 영역을 고르세요 (//wand 로 나무 도끼를 받아 좌클릭 · 우클릭)");
+        return false;
+      }
+      return true;
+    };
+    const done = (n: number, what: string) => ok(n >= 0 ? `${n}칸을 ${what}` : "할 것이 없어요");
+    switch (name) {
+      case "wand":
+        this.inv.add({ id: "wooden_axe", count: 1 });
+        this.events.inv();
+        return ok("나무 도끼: 좌클릭 = 첫 번째 지점 · 우클릭 = 두 번째 지점");
+      case "pos1":
+      case "pos2":
+      case "hpos1":
+      case "hpos2": {
+        let p: Vec3 = this.feet();
+        if (name.startsWith("h")) {
+          const h = this.targetBlock();
+          if (!h) return err("바라보는 블록이 없어요");
+          p = [h.x, h.y, h.z];
+        }
+        if (name.endsWith("1")) we.pos1 = p;
+        else we.pos2 = p;
+        return ok(`${name.endsWith("1") ? "첫" : "두"} 번째 지점: (${p.join(", ")})`);
+      }
+      case "sel":
+      case "desel":
+        we.pos1 = null;
+        we.pos2 = null;
+        return ok("선택을 지웠어요");
+      case "size":
+        return needSel() ? ok(`선택 영역: ${we.volume()}칸 (${we.box()![0].join(",")} ~ ${we.box()![1].join(",")})`) : undefined;
+      case "count": {
+        if (!needSel()) return;
+        const id = this.blockArg(a[0]);
+        if (id === null) return err("사용법: //count <블록>");
+        return ok(`${we.count(id)}칸`);
+      }
+      case "set":
+      case "walls":
+      case "faces":
+      case "outline": {
+        if (!needSel()) return;
+        const p = this.patternArg(a[0]);
+        if (!p) return err(`사용법: //${name} <블록>  (예: stone · 50%stone,50%dirt)`);
+        if (we.volume() > 500_000) return err("너무 넓어요 (50만 칸까지)");
+        return done(name === "set" ? we.set(p) : we.walls(p, name !== "walls"), "바꿨어요");
+      }
+      case "replace": {
+        if (!needSel()) return;
+        const from = a.length >= 2 ? this.blockArg(a[0]) : null;
+        const p = this.patternArg(a.length >= 2 ? a[1] : a[0]);
+        if (!p || (a.length >= 2 && from === null)) return err("사용법: //replace [바꿀 블록] <새 블록>");
+        return done(we.replace(from, p), "바꿨어요");
+      }
+      case "copy":
+      case "cut":
+        if (!needSel()) return;
+        return ok(`${we.copy(this.feet(), name === "cut")}칸을 ${name === "cut" ? "잘라" : "복사해"} 뒀어요`);
+      case "paste": {
+        const n = we.paste(this.feet(), a.includes("-a"));
+        return n < 0 ? err("클립보드가 비었어요 · //copy 먼저") : done(n, "붙여 넣었어요");
+      }
+      case "rotate": {
+        const deg = Number(a[0] ?? 90);
+        return we.rotate(Math.round(deg / 90)) ? ok(`클립보드를 ${deg}° 돌렸어요`) : err("클립보드가 비었어요");
+      }
+      case "undo": {
+        const n = we.undo();
+        return n < 0 ? err("되돌릴 것이 없어요") : done(n, "되돌렸어요");
+      }
+      case "redo": {
+        const n = we.redo();
+        return n < 0 ? err("다시 할 것이 없어요") : done(n, "다시 했어요");
+      }
+      case "sphere":
+      case "hsphere":
+      case "cyl":
+      case "hcyl":
+      case "pyramid":
+      case "hpyramid": {
+        const p = this.patternArg(a[0]);
+        const r = Math.min(64, Number(a[1]));
+        if (!p || !(r > 0)) return err(`사용법: //${name} <블록> <반지름> ${name.includes("cyl") ? "[높이]" : ""}`);
+        const at = this.feet();
+        const hollow = name.startsWith("h");
+        if (name.includes("sphere")) return done(we.sphere(at, r, p, hollow), "만들었어요");
+        if (name.includes("cyl")) return done(we.cyl(at, r, Math.min(128, Number(a[2] ?? 1) || 1), p, hollow), "만들었어요");
+        return done(we.pyramid(at, Math.round(r), p, hollow), "만들었어요");
+      }
+      case "expand": {
+        if (!needSel()) return;
+        if (a[0] === "vert") return we.expand(0, "vert") && ok("위아래 끝까지 늘렸어요");
+        const n = Number(a[0]);
+        if (!(n > 0)) return err("사용법: //expand <칸> [up|down|all]  · //expand vert");
+        const dir = a[1] === "up" ? ([0, 1, 0] as Vec3) : a[1] === "down" ? ([0, -1, 0] as Vec3) : a[1] === "all" ? "all" : this.dirOfLook();
+        we.expand(n, dir);
+        return ok(`영역을 늘렸어요 (${we.volume()}칸)`);
+      }
+      case "move":
+      case "stack": {
+        if (!needSel()) return;
+        const n = Math.max(1, Number(a[0] ?? 1) || 1);
+        const dir = a[1] === "up" ? ([0, 1, 0] as Vec3) : a[1] === "down" ? ([0, -1, 0] as Vec3) : this.dirOfLook();
+        return done(name === "move" ? we.move(n, dir) : we.stack(Math.min(64, n), dir), name === "move" ? "옮겼어요" : "쌓았어요");
+      }
+      case "drain": {
+        const r = Math.min(32, Number(a[0] ?? 8) || 8);
+        return done(we.drain(this.feet(), r, (id) => !!BLOCKS[id]!.liquid), "비웠어요");
+      }
+      case "up": {
+        const n = Math.max(1, Number(a[0] ?? 1) || 1);
+        const [x, y, z] = this.feet();
+        if (y + n > H - 2) return err("너무 높아요");
+        this.world.set(x, y + n - 1, z, bidOf("glass"));
+        this.teleport(x + 0.5, y + n, z + 0.5);
+        return ok("유리 위로 올라왔어요");
+      }
+      default:
+        return err(`알 수 없는 월드에딧 명령어: //${name}`);
+    }
+  }
+
+  /* ───────────── 멀티: 채팅 · 순간 이동 · 설정 ───────────── */
+
+  onSocialChat(n: string | null, m: string) {
+    if (n === null) this.chat(m, "#ffff55");
+    else this.chat(`<${n}> ${m}`);
+  }
+  onPm(from: string | null, to: string | null, m: string) {
+    if (from) {
+      this.lastPm = from;
+      this.chat(`${from} 님의 귓속말: ${m}`, "#aaaaaa");
+    } else this.chat(`${to} 님에게 귓속말: ${m}`, "#aaaaaa");
+  }
+  onTpa(from: string, here: boolean) {
+    this.chat(here ? `${from} 님이 자기에게 오라고 요청했어요` : `${from} 님이 나에게 오고 싶어 해요`, "#ffaa00");
+    this.chat("/tpaccept 로 수락 · /tpdeny 로 거절 (2분)", "#ffaa00");
+  }
+  onTpGo(p: number[], n: string) {
+    if (p[1] === undefined || p[1] < -100) return this.chat("상대 위치를 아직 모르겠어요", "#ff5555");
+    this.teleport(p[0]!, p[1]!, p[2]!, p[3]);
+    this.chat(`${n} 님에게 이동했어요`, "#55ff55");
+  }
+  setWarps(w: Record<string, number[]>) {
+    this.warps = w;
+  }
+  setRegions(r: WildRegion[]) {
+    this.regions = r;
+  }
+  setCfg(c: WildCfg) {
+    this.pvpOn = c.pvp;
+    if (this.multi) {
+      this.multi.t0 = c.t0;
+      this.multi.cfg = c;
+    }
+    if (c.spawn) this.worldSpawn.set(c.spawn[0] + 0.5, c.spawn[1], c.spawn[2] + 0.5);
   }
 
   /* ───────────── 그리기 ───────────── */
@@ -4797,6 +6088,7 @@ export class VoxelEngine {
     }
     this.mats.uniforms.uMinLight.value = this.baseMinLight;
     const t = this.time;
+    const wet = this.weather === "clear" ? 0 : this.weather === "rain" ? 0.35 : 0.55;
     const sun = Math.sin(t * Math.PI * 2);
     const day = this.daylight();
     const dayCol = new THREE.Color(0x7ba4ff);
@@ -4821,7 +6113,13 @@ export class VoxelEngine {
     sceneFog.far = this.mats.uniforms.uFogFar.value;
     // 셰이더는 sRGB 값 그대로 쓰므로 선형 색을 되돌려 넘긴다
     this.mats.uniforms.uFogColor.value.copy(fog).convertLinearToSRGB();
-    this.mats.uniforms.uDaylight.value = day;
+    if (wet) {
+      const grey = new THREE.Color(0x5a6270).multiplyScalar(Math.max(0.25, day));
+      (this.scene.background as THREE.Color).lerp(grey, wet * 1.4);
+      sceneFog.color.lerp(grey, wet * 1.4);
+      this.mats.uniforms.uFogColor.value.copy(sceneFog.color).convertLinearToSRGB();
+    }
+    this.mats.uniforms.uDaylight.value = day * (1 - wet * 0.45) + this.flashT * 2;
     this.skyGroup.position.copy(this.camera.position);
     const ang = t * Math.PI * 2;
     this.sun.position.set(0, Math.sin(ang) * 300, Math.cos(ang) * -300).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.2);
@@ -4833,7 +6131,26 @@ export class VoxelEngine {
     this.clouds.position.set(this.camera.position.x, 120, this.camera.position.z);
     const cm = this.clouds.material as THREE.MeshBasicMaterial;
     cm.map!.offset.set((this.camera.position.x / 1600 + this.time * 2) % 1, -this.camera.position.z / 1600);
-    cm.color.setScalar(Math.max(0.25, day));
+    cm.color.setScalar(Math.max(0.12, day * (1 - wet * 0.5)));
+  }
+
+  /** 야간 투시 · 실명 · 어둠 */
+  private statusVisuals() {
+    const u = this.mats.uniforms;
+    if (this.effects.has("night_vision") && this.mode === "wild") u.uMinLight.value = Math.max(u.uMinLight.value, 0.82);
+    const blind = this.effects.has("blindness");
+    const dark = this.effects.get("darkness");
+    if (blind || dark) {
+      const far = blind ? 6 : 10 + Math.sin(performance.now() / 600) * 4;
+      u.uFogNear.value = 1;
+      u.uFogFar.value = far;
+      u.uFogColor.value.set(0, 0, 0);
+      const f = this.scene.fog as THREE.Fog;
+      f.color.set(0, 0, 0);
+      f.near = 1;
+      f.far = far;
+      this.scene.background = new THREE.Color(0);
+    }
   }
 
   private render(dt: number) {
@@ -4858,6 +6175,7 @@ export class VoxelEngine {
       if (this.hurtT > 0) this.camera.position.y -= Math.sin(this.hurtT * 20) * 0.03;
       this.camera.lookAt(eye.clone().add(dir));
     }
+    if (this.effects.has("nausea")) this.camera.rotateZ(Math.sin(performance.now() / 500) * 0.12);
     const fovWant = 70 + (this.sprinting ? 8 : 0) - (this.bowT > 0 ? Math.min(1, this.bowT) * 12 : 0);
     if (Math.abs(this.camera.fov - fovWant) > 0.05) {
       this.camera.fov += (fovWant - this.camera.fov) * Math.min(1, dt * 10);
@@ -4949,7 +6267,8 @@ export class VoxelEngine {
     }
 
     /* 선택 테두리 */
-    const hit = this.inputOn && !this.dead ? this.targetBlock() : null;
+    const hit = this.inputOn && !this.dead && this.gameMode !== "spectator" ? this.targetBlock() : null;
+    if (this.gameMode === "spectator") this.hand.visible = false;
     if (hit) {
       this.outline.visible = true;
       this.outline.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
@@ -5010,7 +6329,7 @@ export class VoxelEngine {
     this.updateChunks();
     const pc = this.world.chunkAt(this.pos.x, this.pos.z);
     const ready = pc && !pc.dirty;
-    if (this.mode === "wild") this.time = this.multi ? this.sharedTime() : (this.time + dt / DAY_SECONDS) % 1;
+    if (this.mode === "wild" && this.rules.doDaylightCycle) this.time = this.multi ? this.sharedTime() : (this.time + dt / DAY_SECONDS) % 1;
     if (pc && !pc.dirty && this.needSettle && this.world.hasNeighbors(pc.cx, pc.cz)) {
       this.needSettle = false;
       this.settleSpawn();
@@ -5044,6 +6363,8 @@ export class VoxelEngine {
     this.updateDimension(fdt);
     this.rs.tick(fdt);
     this.worldTime += fdt;
+    this.tickStatus(fdt);
+    this.updateWeather(fdt);
     if (this.mode === "wild") this.layEggs(fdt);
     this.tickEffects(fdt);
     this.updateLiquids();
@@ -5051,6 +6372,7 @@ export class VoxelEngine {
     this.tickFurnaces(fdt);
     this.tickMulti(fdt);
     this.updateSky();
+    this.statusVisuals();
     this.render(fdt);
 
     this.hudT -= fdt;
@@ -5097,6 +6419,9 @@ export class VoxelEngine {
       blocking: this.blocking,
       dim: this.mode === "wild" ? DIM_NAME[this.dim()] : "광산",
       boss: this.bossBar(),
+      gameMode: this.gameMode,
+      flying: this.flying,
+      effects: [...this.effects].map(([k, a]) => ({ key: k, name: EFFECT.get(k)!.name, amp: a.amp, t: a.t, color: EFFECT.get(k)!.color })),
     };
   }
 

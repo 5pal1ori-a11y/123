@@ -4,7 +4,9 @@ import { shopHeaders } from "@/lib/shop-client";
 export type WildStatus = "connecting" | "online" | "offline" | "denied" | "replaced" | "full";
 export type WildPeer = { id: string; n: string; k?: string; p: number[]; s: 0 | 1 };
 /** 서버에 맡겨 두는 내 가방 · 체력 (월드 편집과 따로 플레이어마다) */
-export type WildSave = { inv: unknown; hp: number; food: number; sat: number; xp?: number };
+export type WildSave = { inv: unknown; hp: number; food: number; sat: number; xp?: number; homes?: Record<string, number[]>; gm?: number; fx?: [string, number, number][] };
+export type WildRegion = { n: string; a: [number, number, number]; b: [number, number, number]; on: string; build: boolean; pvp: boolean; own: boolean };
+export type WildCfg = { pvp: boolean; spawn: [number, number, number] | null; t0: number };
 export type WildWelcome = {
   id: string;
   name: string;
@@ -14,6 +16,22 @@ export type WildWelcome = {
   state: WildSave | null;
   chests: Record<string, (Stack | null)[]>;
   players: WildPeer[];
+  op: boolean;
+  warps: Record<string, number[]>;
+  regions: WildRegion[];
+  cfg: WildCfg;
+};
+
+/** 채팅 · 순간 이동 · PvP · 워프 · 구역 · 설정 */
+export type WildSocial = {
+  chat: (n: string | null, m: string) => void;
+  pm: (from: string | null, to: string | null, m: string) => void;
+  tpa: (from: string, here: boolean) => void;
+  tpgo: (p: number[], n: string) => void;
+  hurt: (by: string, d: number, dir: number[], fire: number) => void;
+  warps: (w: Record<string, number[]>) => void;
+  regions: (r: WildRegion[]) => void;
+  cfg: (c: WildCfg) => void;
 };
 
 export type WildEvents = {
@@ -26,6 +44,7 @@ export type WildEvents = {
   gone: (id: string) => void;
   swing: (id: string) => void;
   chest: (k: string, s: (Stack | null)[] | null) => void;
+  social?: () => WildSocial | null;
 };
 
 const GUEST_KEY = "does-wild:guest";
@@ -138,6 +157,10 @@ export class WildNet {
           state: (m.state as WildSave | null) ?? null,
           chests: (m.chests as WildWelcome["chests"]) ?? {},
           players: Array.isArray(m.players) ? (m.players as WildPeer[]) : [],
+          op: m.op === 1,
+          warps: (m.warps as Record<string, number[]>) ?? {},
+          regions: Array.isArray(m.regions) ? (m.regions as WildRegion[]) : [],
+          cfg: this.fixCfg(m.cfg, offset),
         });
         return;
       }
@@ -167,6 +190,33 @@ export class WildNet {
       case "denied":
         this.on.status("denied");
         return;
+      case "chat":
+        this.on.social?.()?.chat(m.sys ? null : String(m.n ?? ""), String(m.m ?? ""));
+        return;
+      case "sys":
+        this.on.social?.()?.chat(null, String(m.m ?? ""));
+        return;
+      case "pm":
+        this.on.social?.()?.pm(m.from ? String(m.from) : null, m.to ? String(m.to) : null, String(m.m ?? ""));
+        return;
+      case "tpa":
+        this.on.social?.()?.tpa(String(m.from ?? ""), m.here === 1);
+        return;
+      case "tpgo":
+        if (Array.isArray(m.p)) this.on.social?.()?.tpgo(m.p as number[], String(m.n ?? ""));
+        return;
+      case "hurt":
+        this.on.social?.()?.hurt(String(m.by ?? ""), Number(m.d) || 0, Array.isArray(m.dir) ? (m.dir as number[]) : [0, 0], Number(m.f) || 0);
+        return;
+      case "warps":
+        this.on.social?.()?.warps((m.w as Record<string, number[]>) ?? {});
+        return;
+      case "regions":
+        if (Array.isArray(m.r)) this.on.social?.()?.regions(m.r as WildRegion[]);
+        return;
+      case "cfg":
+        this.on.social?.()?.cfg(this.fixCfg(m, Date.now() - (Number(m.now) || Date.now())));
+        return;
       case "replaced":
         this.on.status("replaced");
         return;
@@ -174,6 +224,20 @@ export class WildNet {
         this.on.status("full");
         return;
     }
+  }
+
+  private fixCfg(raw: unknown, offset: number): WildCfg {
+    const c = (raw ?? {}) as Record<string, unknown>;
+    return {
+      pvp: c.pvp !== false,
+      spawn: Array.isArray(c.spawn) ? (c.spawn as [number, number, number]) : null,
+      t0: (Number(c.t0) || Date.now()) + offset,
+    };
+  }
+
+  /** 채팅 · 명령어로 서버에 보내는 것 (op 검사는 서버가 한다) */
+  social(payload: Record<string, unknown>) {
+    return this.send(payload);
   }
 
   private send(payload: unknown) {

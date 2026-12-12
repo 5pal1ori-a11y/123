@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isShop, requireShop, serverError } from "@/lib/api";
 import { assertSameOrigin } from "@/lib/csrf";
-import { getUserSession } from "@/lib/session-server";
+import { getAdminSession, getUserSession } from "@/lib/session-server";
 import { initStore } from "@/lib/store";
 import { worldDisplayName } from "@/lib/world/server";
 import { signWorldTicket } from "@/lib/world/ticket-core";
@@ -44,9 +44,10 @@ export async function POST(request: Request) {
     const session = await getUserSession(shop.slug, request);
     const exp = Date.now() + 5 * 60_000;
     let ticket: string;
+    const admin = await getAdminSession(shop.slug).catch(() => null);
     if (session) {
       ticket = await signWorldTicket(
-        { u: session.user.id, n: worldDisplayName(session.user), s: shop.slug, e: exp, k: session.user.minecraftUuid ?? null },
+        { u: session.user.id, n: worldDisplayName(session.user), s: shop.slug, e: exp, k: session.user.minecraftUuid ?? null, op: Boolean(admin) },
         secret,
       );
     } else {

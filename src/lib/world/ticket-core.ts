@@ -11,6 +11,8 @@ export type WorldTicket = {
   e: number;
   /** 마인크래프트 UUID (스킨) */
   k?: string | null;
+  /** 야생 관리자 권한 (상점 운영자) */
+  op?: boolean;
 };
 
 const enc = new TextEncoder();

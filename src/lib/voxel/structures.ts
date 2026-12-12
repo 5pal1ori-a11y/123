@@ -642,7 +642,7 @@ type Kind =
   | "ocean_ruin"
   | "outpost";
 /** [격자 크기(청크), 시작점이 움직일 수 있는 범위(청크), 소금] — 마인크래프트 spacing/separation 을 따른다 */
-const RULES: Record<Kind, [number, number, number]> = {
+export const RULES: Record<Kind, [number, number, number]> = {
   village: [26, 18, 10387312],
   pyramid: [24, 16, 14357617],
   jungle_temple: [24, 16, 14357619],
@@ -788,6 +788,34 @@ export class Structures {
         if (Math.hypot(s.x - x, s.z - z) < 200 && this.built("village", cx + dx, cz + dz)) return true;
       }
     return false;
+  }
+
+  /** /locate — 가장 가까운 구조물의 가운데 (반경 안에 없으면 null) */
+  locate(kind: string, x: number, z: number): [number, number] | null {
+    if (!(kind in RULES)) return null;
+    const k = kind as Kind;
+    const sp = RULES[k][0];
+    const rx = Math.floor(x / CS / sp);
+    const rz = Math.floor(z / CS / sp);
+    let best: [number, number] | null = null;
+    let bd = Infinity;
+    for (let r = 0; r <= 6; r++) {
+      for (let dz = -r; dz <= r; dz++)
+        for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+          const b = this.built(k, rx + dx, rz + dz);
+          if (!b) continue;
+          const cx = Math.round((b.minX + b.maxX) / 2);
+          const cz = Math.round((b.minZ + b.maxZ) / 2);
+          const d = Math.hypot(cx - x, cz - z);
+          if (d < bd) {
+            bd = d;
+            best = [cx, cz];
+          }
+        }
+      if (best && r >= 1) break;
+    }
+    return best;
   }
 
   /** 엔더의 눈이 날아갈 가장 가까운 요새의 차원문 방 */

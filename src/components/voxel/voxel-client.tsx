@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { shopHeaders } from "@/lib/shop-client";
 import { useShopUser } from "@/components/shop/user-context";
 import { heartUrl, spriteUrl } from "@/components/world/pixel-art";
-import { item, itemName, maxDurability, maxStack, stackable, type Stack } from "@/lib/voxel/items";
+import { allItems, item, itemName, maxDurability, maxStack, stackable, type Stack } from "@/lib/voxel/items";
+import { fmtEffectTime, roman } from "@/lib/voxel/effects";
 import { craft, CRAFT_REMAINDER, matches, needsTable, RECIPES, recipeGrid, SMELTING, type Recipe } from "@/lib/voxel/recipes";
 import { enchantCosts, enchName, isEnchantable, rollEnchants } from "@/lib/voxel/enchant";
 import { mineOfDay } from "@/lib/voxel/mine";
 import type { OreKey } from "@/lib/voxel/blocks";
 import { itemIcon } from "./atlas";
-import type { Furnace, GuiOpen, HudState, Mode, VoxelEngine, WildMulti } from "./engine";
+import type { ChatLine, Furnace, GuiOpen, HudState, Mode, VoxelEngine, WildMulti } from "./engine";
 import { sfx } from "./sound";
 import { WildNet, type WildStatus, type WildWelcome } from "./wild-net";
 
@@ -360,6 +361,16 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
   const [soundOn, setSoundOn] = useState(sfx.enabled);
   const [showPlayers, setShowPlayers] = useState(false);
   const [tip, setTip] = useState<Stack | null>(null);
+  const [chatLog, setChatLog] = useState<(ChatLine & { at: number; id: number })[]>([]);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatText, setChatText] = useState("");
+  const [tabList, setTabList] = useState(false);
+  const [creativeQ, setCreativeQ] = useState("");
+  const [nvOn, setNvOn] = useState(true);
+  const chatHist = useRef<string[]>([]);
+  const chatHistI = useRef(-1);
+  const chatSeq = useRef(0);
+  const chatInput = useRef<HTMLInputElement | null>(null);
   const cursorRef = useRef<Stack | null>(null);
   const gridRef = useRef<(Stack | null)[]>(Array(9).fill(null));
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -494,6 +505,20 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
       },
       swing: (id) => engineRef.current?.remoteSwing(id),
       chest: (k, s) => engineRef.current?.applyRemoteChest(k, s),
+      social: () => {
+        const e = engineRef.current;
+        if (!e) return null;
+        return {
+          chat: (n, m) => e.onSocialChat(n, m),
+          pm: (f, t, m) => e.onPm(f, t, m),
+          tpa: (f, here) => e.onTpa(f, here),
+          tpgo: (p, n) => e.onTpGo(p, n),
+          hurt: (by, d, dir, f) => e.remoteHurt(by, d, dir, f),
+          warps: (w) => e.setWarps(w),
+          regions: (r) => e.setRegions(r),
+          cfg: (c) => e.setCfg(c),
+        };
+      },
     });
     netRef.current = net;
     void net.connect();
@@ -526,7 +551,13 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
         pos: (p, s) => net.pos(p, s),
         swing: () => net.swing(),
         save: (s) => net.save(s),
+        social: (p) => net.social(p),
       },
+      op: w.op,
+      warps: w.warps,
+      regions: w.regions,
+      cfg: w.cfg,
+      myName: w.name,
     };
   }, []);
 
@@ -563,6 +594,10 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
           death: (msg) => setDeath(msg),
           message: flash,
           lock: setLocked,
+          chat: (line) => {
+            const id = ++chatSeq.current;
+            setChatLog((l) => [...l.slice(-99), { ...line, at: Date.now(), id }]);
+          },
           mined: (cells) => {
             setMined(cells.length);
             const need = mineRef.current?.need ?? 9999;
@@ -571,6 +606,7 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
         },
       });
       engineRef.current = engine;
+      setNvOn(engine.nightVision);
       if (multi) for (const [id, p] of peersRef.current) engine.remoteKnow(id, p.n, p.k);
       if (mode === "mine") {
         setStartAt(performance.now());
@@ -643,6 +679,106 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [gui, closeGui]);
+
+  /* 채팅 · 탭 목록 */
+  const openChat = useCallback((prefix: string) => {
+    const e = engineRef.current;
+    if (!e || mode !== "wild") return;
+    setChatText(prefix);
+    chatHistI.current = -1;
+    setChatOpen(true);
+    e.setInputEnabled(false);
+    setTimeout(() => chatInput.current?.focus(), 0);
+  }, [mode]);
+  const closeChat = useCallback(() => {
+    setChatOpen(false);
+    setChatText("");
+    const e = engineRef.current;
+    if (!e) return;
+    e.setInputEnabled(true);
+    e.lock();
+  }, []);
+  useEffect(() => {
+    const down = (ev: KeyboardEvent) => {
+      const t = ev.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      if (ev.code === "Tab" && mode === "wild") {
+        ev.preventDefault();
+        setTabList(true);
+        return;
+      }
+      if (chatOpen || gui || death || !engineRef.current || mode !== "wild") return;
+      if (!locked) return;
+      if (ev.code === "KeyT" || ev.code === "Enter") {
+        ev.preventDefault();
+        openChat("");
+      } else if (ev.code === "Slash") {
+        ev.preventDefault();
+        openChat("/");
+      }
+    };
+    const up = (ev: KeyboardEvent) => {
+      if (ev.code === "Tab") setTabList(false);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+    };
+  }, [chatOpen, gui, death, locked, mode, openChat]);
+  const [, setChatClock] = useState(0);
+  useEffect(() => {
+    if (!chatLog.length) return;
+    const t = setInterval(() => setChatClock((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [chatLog.length]);
+  const completeChat = () => {
+    const e = engineRef.current;
+    if (!e) return;
+    const parts = chatText.split(" ");
+    const last = parts[parts.length - 1] ?? "";
+    let pool: string[];
+    if (parts.length === 1 && last.startsWith("/")) pool = e.commandNames().map((c) => "/" + c);
+    else pool = e.playerNames();
+    const hits = pool.filter((c) => c.toLowerCase().startsWith(last.toLowerCase()));
+    if (!hits.length) return;
+    if (hits.length === 1) {
+      parts[parts.length - 1] = hits[0]!;
+      setChatText(parts.join(" ") + " ");
+      return;
+    }
+    let pre = hits[0]!;
+    for (const h of hits) while (!h.toLowerCase().startsWith(pre.toLowerCase())) pre = pre.slice(0, -1);
+    parts[parts.length - 1] = pre.length > last.length ? pre : last;
+    setChatText(parts.join(" "));
+    const id = ++chatSeq.current;
+    setChatLog((l) => [...l.slice(-99), { text: hits.slice(0, 30).join("  "), color: "#aaaaaa", at: Date.now(), id }]);
+  };
+  const onChatKey = (ev: React.KeyboardEvent<HTMLInputElement>) => {
+    ev.stopPropagation();
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      const text = chatText.trim();
+      if (text) {
+        chatHist.current = [text, ...chatHist.current.filter((h) => h !== text)].slice(0, 50);
+        engineRef.current?.submitChat(text);
+      }
+      closeChat();
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      closeChat();
+    } else if (ev.key === "Tab") {
+      ev.preventDefault();
+      completeChat();
+    } else if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+      ev.preventDefault();
+      const h = chatHist.current;
+      const i = Math.max(-1, Math.min(h.length - 1, chatHistI.current + (ev.key === "ArrowUp" ? 1 : -1)));
+      chatHistI.current = i;
+      setChatText(i < 0 ? "" : h[i]!);
+    }
+  };
 
   const same = stackable;
 
@@ -930,7 +1066,24 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
   /* ───────────── 화면 ───────────── */
 
   const engine = engineRef.current;
-  const showPause = Boolean(engine && hud && !locked && !gui && !death && !touch && phase === "run");
+  const showPause = Boolean(engine && hud && !locked && !gui && !death && !chatOpen && !touch && phase === "run");
+  const gm = hud?.gameMode ?? "survival";
+  const godMode = gm === "creative" || gm === "spectator";
+  const creativeItems =
+    gui?.kind === "inventory" && gm === "creative"
+      ? allItems().filter((d) => !creativeQ || d.name.includes(creativeQ) || d.key.includes(creativeQ.toLowerCase()))
+      : [];
+  const takeCreative = (id: string, button: number, shift: boolean) => {
+    const e = engineRef.current;
+    if (!e) return;
+    if (cursorRef.current) {
+      cursorRef.current = null;
+    } else if (shift) {
+      e.inv.add({ id, count: maxStack(id) });
+      e.inv.changed();
+    } else cursorRef.current = { id, count: button === 2 ? 1 : maxStack(id) };
+    bump();
+  };
   const recipeTabs = ["전체", ...Array.from(new Set(RECIPES.map((r) => r.group)))];
   const visibleRecipes = RECIPES.filter((r) => bookTab === "전체" || r.group === bookTab).filter(
     (r, i, arr) => arr.findIndex((x) => x.out === r.out && x.group === r.group) === i,
@@ -1055,7 +1208,7 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
         <div className="vx-hud">
           {heldName && Date.now() - heldName.at < 2200 ? <div className="vx-held-name">{heldName.text}</div> : null}
           {hud.heldInfo ? <div className="vx-actionbar">{hud.heldInfo}</div> : null}
-          {mode === "wild" ? (
+          {mode === "wild" && !godMode ? (
             <div className="vx-bars">
               <div className="vx-bars-l">
                 {hud.armor > 0 ? <Icons full={icons.armor} empty={icons.armorEmpty} value={hud.armor} /> : null}
@@ -1068,12 +1221,13 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
               </div>
             </div>
           ) : null}
-          {mode === "wild" ? (
+          {mode === "wild" && !godMode ? (
             <div className="vx-xp">
               <i style={{ width: `${Math.min(1, hud.xpProgress) * 100}%` }} />
               {hud.xpLevel > 0 ? <b>{hud.xpLevel}</b> : null}
             </div>
           ) : null}
+          {gm !== "spectator" ? (
           <div className="vx-hotbar-row">
             {engine.inv.offhand ? (
               <div className="vx-offhand">
@@ -1093,6 +1247,67 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
               ))}
             </div>
           </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {engine && hud && hud.effects.length && !gui ? (
+        <div className="vx-effects">
+          {hud.effects.map((f) => (
+            <div key={f.key} className={`vx-effect ${f.t !== null && f.t < 10 ? "is-ending" : ""}`}>
+              <i style={{ background: f.color }} />
+              <span>
+                {f.name}
+                {f.amp > 0 ? ` ${roman(f.amp)}` : ""}
+              </span>
+              <b>{fmtEffectTime(f.t ?? Infinity)}</b>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {engine && hud && mode === "wild" && gm !== "survival" && !gui ? <div className="vx-gm">{({ creative: "크리에이티브", spectator: "관전", adventure: "모험" } as Record<string, string>)[gm]} 모드{hud.flying ? " · 비행" : ""}</div> : null}
+
+      {engine && mode === "wild" && (chatOpen || chatLog.some((l) => Date.now() - l.at < 10_000)) ? (
+        <div className={`vx-chat ${chatOpen ? "is-open" : ""}`}>
+          <div className="vx-chat-log">
+            {(chatOpen ? chatLog.slice(-60) : chatLog.filter((l) => Date.now() - l.at < 10_000).slice(-10)).map((l) => (
+              <p key={l.id} style={l.color ? { color: l.color } : undefined}>
+                {l.text}
+              </p>
+            ))}
+          </div>
+          {chatOpen ? (
+            <input
+              ref={chatInput}
+              className="vx-chat-in"
+              value={chatText}
+              maxLength={256}
+              spellCheck={false}
+              onChange={(ev) => setChatText(ev.target.value)}
+              onKeyDown={onChatKey}
+              onBlur={() => setTimeout(() => chatInput.current?.focus(), 0)}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {engine && tabList && mode === "wild" && hud ? (
+        <div className="vx-tablist">
+          <h4>{wildMode === "multi" ? `함께하는 야생 · ${Object.keys(roster).length + 1}명` : "혼자 하기"}</h4>
+          <ul>
+            <li className="is-me">
+              <span>{welcomeRef.current?.name ?? "나"}</span>
+              <i>{({ survival: "", creative: "크리", spectator: "관전", adventure: "모험" } as Record<string, string>)[gm]}</i>
+            </li>
+            {Object.entries(roster)
+              .sort((a, b) => a[1].localeCompare(b[1]))
+              .map(([id, n]) => (
+                <li key={id}>
+                  <span>{n}</span>
+                </li>
+              ))}
+          </ul>
         </div>
       ) : null}
 
@@ -1173,6 +1388,18 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
               >
                 소리: {soundOn ? "켜짐" : "꺼짐"}
               </button>
+              {mode === "wild" ? (
+                <button
+                  type="button"
+                  className="mc-btn"
+                  onClick={() => {
+                    engine!.setNightVision(!nvOn);
+                    setNvOn(!nvOn);
+                  }}
+                >
+                  야간 투시: {nvOn ? "켜짐" : "꺼짐"}
+                </button>
+              ) : null}
               {mode === "wild" && wildMode === "multi" ? (
                 <button type="button" className="mc-btn" onClick={() => setShowPlayers((v) => !v)}>
                   접속자 {Object.keys(roster).length + 1}명
@@ -1220,6 +1447,13 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
               <span><kbd>F</kbd> 왼손과 바꾸기</span>
               <span><kbd>1~9</kbd> · 휠 핫바</span>
               <span><kbd>F3</kbd> 정보 · <kbd>F5</kbd> 시점 (1인칭 · 뒤 · 앞)</span>
+              {mode === "wild" ? (
+                <>
+                  <span><kbd>T</kbd> 채팅 · <kbd>/</kbd> 명령어 (/help)</span>
+                  <span><kbd>Tab</kbd> 접속자 목록</span>
+                  <span>크리에이티브: <kbd>Space</kbd> 두 번 비행</span>
+                </>
+              ) : null}
             </div>
             {showPlayers && wildMode === "multi" ? (
               <ul className="vx-players">
@@ -1409,6 +1643,33 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
                   })}
                 </div>
                 <p className="vx-note">초록색은 지금 만들 수 있어요. 누르면 재료를 자동으로 놓아요.</p>
+              </div>
+            ) : null}
+            {gui.kind === "inventory" && gm === "creative" ? (
+              <div className="vx-panel vx-creative">
+                <div className="vx-creative-head">
+                  <h4>크리에이티브 · 모든 아이템 {creativeItems.length}개</h4>
+                  <input
+                    placeholder="검색"
+                    value={creativeQ}
+                    onChange={(ev) => setCreativeQ(ev.target.value)}
+                    onKeyDown={(ev) => ev.stopPropagation()}
+                  />
+                </div>
+                <div
+                  className="vx-creative-grid"
+                  onMouseDown={(ev) => {
+                    if (ev.target === ev.currentTarget && cursorRef.current) {
+                      cursorRef.current = null;
+                      bump();
+                    }
+                  }}
+                >
+                  {creativeItems.map((d) => (
+                    <SlotView key={d.key} s={{ id: d.key, count: 1 }} onDown={(b, sh) => takeCreative(d.key, b, sh)} />
+                  ))}
+                </div>
+                <p className="vx-note">누르면 한 묶음 · 우클릭 1개 · Shift 누르면 가방으로 · 들고 있는 아이템을 여기에 누르면 지워져요</p>
               </div>
             ) : null}
             <div className="vx-panel vx-gui">

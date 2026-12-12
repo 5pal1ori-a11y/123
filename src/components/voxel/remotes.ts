@@ -67,6 +67,40 @@ export class RemotePlayers {
     r.seenAt = performance.now();
   }
 
+  /** 보이는 플레이어 이름 */
+  playerNames() {
+    return [...this.list.values()].map((r) => r.name);
+  }
+
+  /** 이름으로 찾기 (앞부분만 맞아도) */
+  find(name: string) {
+    const low = name.toLowerCase();
+    let best: Remote | undefined;
+    for (const r of this.list.values()) {
+      if (r.name.toLowerCase() === low) return { name: r.name, pos: r.to.clone() };
+      if (!best && r.name.toLowerCase().startsWith(low)) best = r;
+    }
+    return best ? { name: best.name, pos: best.to.clone() } : null;
+  }
+
+  /** 시선과 부딪힌 플레이어 (PvP) */
+  hitTest(from: THREE.Vector3, dir: THREE.Vector3, max: number) {
+    let out: { id: string; dist: number } | null = null;
+    const box = new THREE.Box3();
+    const ray = new THREE.Ray(from, dir);
+    const hit = new THREE.Vector3();
+    for (const r of this.list.values()) {
+      if (!r.root.visible) continue;
+      const p = r.root.position;
+      box.min.set(p.x - 0.35, p.y, p.z - 0.35);
+      box.max.set(p.x + 0.35, p.y + 1.85, p.z + 0.35);
+      if (!ray.intersectBox(box, hit)) continue;
+      const d = hit.distanceTo(from);
+      if (d <= max && (!out || d < out.dist)) out = { id: r.id, dist: d };
+    }
+    return out;
+  }
+
   swing(id: string) {
     const r = this.list.get(id);
     if (r) r.swingT = 0.28;

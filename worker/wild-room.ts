@@ -27,7 +27,20 @@ type Player = {
   /** 편집 속도 제한 창 */
   ew: number;
   ec: number;
+  /** 관리자 (상점 운영자) */
+  op?: boolean;
+  /** 게임 모드 0 서바이벌 1 크리에이티브 2 모험 3 관전 */
+  gm?: number;
+  /** 받은 순간 이동 요청 */
+  tq?: { from: string; here: 0 | 1; at: number }[];
+  /** 채팅 속도 제한 */
+  cw?: number;
+  cc?: number;
 };
+
+/** 보호 구역: build=false 면 주인 · 관리자만 블록을 바꿀 수 있다 */
+type Region = { n: string; a: [number, number, number]; b: [number, number, number]; o: string; on: string; build: boolean; pvp: boolean };
+type Warp = [number, number, number, number];
 
 const MAX_PLAYERS = 40;
 const MAX_MSG = 48_000;
@@ -43,6 +56,17 @@ const num = (v: unknown, lo: number, hi: number) => (typeof v === "number" && Nu
 const CHEST_KEY = /^-?\d{1,7},\d{1,3},-?\d{1,7}$/;
 const ITEM_ID = /^[a-z0-9_]{1,40}$/;
 const ENCH_ID = /^[a-z_]{1,24}$/;
+const NAME = /^[\p{L}\p{N}_-]{1,24}$/u;
+const inside = (r: Region, x: number, y: number, z: number) =>
+  x >= r.a[0] && x <= r.b[0] && y >= r.a[1] && y <= r.b[1] && z >= r.a[2] && z <= r.b[2];
+const vec3 = (v: unknown): [number, number, number] | null => {
+  if (!Array.isArray(v) || v.length < 3) return null;
+  const x = int(v[0], -COORD, COORD);
+  const y = int(v[1], -64, 400);
+  const z = int(v[2], -COORD, COORD);
+  return x === null || y === null || z === null ? null : [x, y, z];
+};
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, "").trim().slice(0, max) : "");
 
 type Slot = { id: string; count: number; dmg?: number; ench?: Record<string, number> } | null;
 
@@ -96,6 +120,43 @@ export class WildRoomLogic {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS wild_chests (k TEXT PRIMARY KEY, s TEXT NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS wild_players (u TEXT PRIMARY KEY, s TEXT NOT NULL, at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS wild_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS wild_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+  }
+
+  private kv<T>(key: string, fallback: T): T {
+    const row = this.sql.exec<{ v: string }>("SELECT v FROM wild_kv WHERE k = ?", key).toArray()[0];
+    if (!row) return fallback;
+    try {
+      return JSON.parse(row.v) as T;
+    } catch {
+      return fallback;
+    }
+  }
+  private setKv(key: string, v: unknown) {
+    this.sql.exec("INSERT INTO wild_kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", key, JSON.stringify(v));
+  }
+  private regions() {
+    return this.kv<Region[]>("regions", []);
+  }
+  private warps() {
+    return this.kv<Record<string, Warp>>("warps", {});
+  }
+  private cfg() {
+    return { pvp: this.kv<boolean>("pvp", true), spawn: this.kv<[number, number, number] | null>("spawn", null), t0: this.meta("t0", () => Date.now()) };
+  }
+  /** 받는 사람마다 "내 구역인지" 를 붙여 보낸다 (주인 아이디는 보내지 않는다) */
+  private regionsFor(p: Player) {
+    return this.regions().map((r) => ({ n: r.n, a: r.a, b: r.b, on: r.on, build: r.build, pvp: r.pvp, own: r.o === p.u }));
+  }
+  private byName(name: string) {
+    const lower = name.toLowerCase();
+    return this.players().find(([, p]) => p.n.toLowerCase() === lower) ?? this.players().find(([, p]) => p.n.toLowerCase().startsWith(lower)) ?? null;
+  }
+  private byId(id: string) {
+    return this.players().find(([, p]) => p.id === id) ?? null;
+  }
+  private sys(ws: WebSocket, m: string) {
+    this.send(ws, { t: "sys", m });
   }
 
   fetch(request: Request) {
@@ -133,6 +194,32 @@ export class WildRoomLogic {
         return this.onSave(state, msg.s);
       case "sw":
         return this.near(state, { t: "sw", id: state.id }, ws);
+      case "chat":
+        return this.onChat(ws, state, msg);
+      case "pm":
+        return this.onPm(ws, state, msg);
+      case "tpa":
+        return this.onTpa(ws, state, msg);
+      case "tpok":
+      case "tpno":
+        return this.onTpAnswer(ws, state, msg.t === "tpok");
+      case "hit":
+        return this.onHit(ws, state, msg);
+      case "dead":
+        return this.all({ t: "chat", sys: 1, m: text(msg.m, 120) || `${state.n} 님이 죽었습니다` });
+      case "gm": {
+        const g = int(msg.g, 0, 3);
+        if (g === null) return;
+        state.gm = g;
+        ws.serializeAttachment(state);
+        return;
+      }
+      case "warp":
+        return this.onWarp(ws, state, msg);
+      case "rg":
+        return this.onRegion(ws, state, msg);
+      case "cfg":
+        return this.onCfg(ws, state, msg);
     }
   }
 
@@ -226,6 +313,8 @@ export class WildRoomLogic {
       at: 0,
       ew: now,
       ec: 0,
+      op: (ticket as { op?: boolean }).op === true,
+      gm: 0,
     };
     ws.serializeAttachment(me);
 
@@ -258,6 +347,10 @@ export class WildRoomLogic {
       state,
       chests,
       players: active.map(([, p]) => pub(p)),
+      op: me.op ? 1 : 0,
+      warps: this.warps(),
+      regions: this.regionsFor(me),
+      cfg: this.cfg(),
     });
 
     let batch: number[] = [];
@@ -271,6 +364,7 @@ export class WildRoomLogic {
     if (batch.length) this.send(ws, { t: "e", e: batch });
     this.send(ws, { t: "ready" });
     this.all({ t: "join", ...pub(me) }, ws);
+    this.all({ t: "chat", sys: 1, m: `${me.n} 님이 게임에 들어왔습니다` }, ws);
   }
 
   private onPos(ws: WebSocket, me: Player, msg: Record<string, unknown>) {
@@ -292,7 +386,9 @@ export class WildRoomLogic {
       me.ec = 0;
     }
     const n = raw.length / 4;
-    if (me.ec + n > EDIT_LIMIT) return this.send(ws, { t: "slow" });
+    if (me.ec + n > (me.op ? EDIT_LIMIT * 200 : EDIT_LIMIT)) return this.send(ws, { t: "slow" });
+    const guarded = me.op ? [] : this.regions().filter((r) => !r.build && r.o !== me.u);
+    let denied = 0;
     me.ec += n;
     ws.serializeAttachment(me);
     const ok: number[] = [];
@@ -302,10 +398,146 @@ export class WildRoomLogic {
       const z = int(raw[i + 2], -COORD, COORD);
       const v = int(raw[i + 3], 0, 0xffff);
       if (x === null || y === null || z === null || v === null) continue;
+      if (guarded.some((r) => inside(r, x, y, z))) {
+        denied++;
+        continue;
+      }
       this.sql.exec("INSERT INTO wild_edits (x, y, z, v) VALUES (?, ?, ?, ?) ON CONFLICT (x, y, z) DO UPDATE SET v = excluded.v", x, y, z, v);
       ok.push(x, y, z, v);
     }
     if (ok.length) this.all({ t: "e", id: me.id, e: ok }, ws);
+    if (denied) this.sys(ws, "보호 구역이라 블록을 바꿀 수 없어요");
+  }
+
+  /* ───────────── 채팅 · 순간 이동 · PvP · 워프 · 구역 ───────────── */
+
+  private onChat(ws: WebSocket, me: Player, msg: Record<string, unknown>) {
+    const m = text(msg.m, 256);
+    if (!m) return;
+    const now = Date.now();
+    if (!me.cw || now - me.cw > 10_000) {
+      me.cw = now;
+      me.cc = 0;
+    }
+    me.cc = (me.cc ?? 0) + 1;
+    ws.serializeAttachment(me);
+    if (me.cc > 12) return this.sys(ws, "채팅을 너무 빨리 보내고 있어요");
+    this.all({ t: "chat", n: me.n, m });
+  }
+
+  private onPm(ws: WebSocket, me: Player, msg: Record<string, unknown>) {
+    const m = text(msg.m, 256);
+    const to = this.byName(text(msg.to, 24));
+    if (!to) return this.sys(ws, "그런 플레이어가 없어요");
+    if (!m) return;
+    this.send(to[0], { t: "pm", from: me.n, m });
+    this.send(ws, { t: "pm", to: to[1].n, m });
+  }
+
+  private onTpa(ws: WebSocket, me: Player, msg: Record<string, unknown>) {
+    const to = this.byName(text(msg.to, 24));
+    if (!to || to[1].id === me.id) return this.sys(ws, "그런 플레이어가 없어요");
+    const [tws, target] = to;
+    const here: 0 | 1 = msg.here === 1 ? 1 : 0;
+    const now = Date.now();
+    target.tq = (target.tq ?? []).filter((q) => now - q.at < 120_000 && q.from !== me.id);
+    target.tq.push({ from: me.id, here, at: now });
+    if (target.tq.length > 8) target.tq.shift();
+    tws.serializeAttachment(target);
+    this.send(tws, { t: "tpa", from: me.n, here });
+    this.sys(ws, `${target.n} 님에게 순간 이동 요청을 보냈어요 (2분 안에 수락)`);
+  }
+
+  private onTpAnswer(ws: WebSocket, me: Player, ok: boolean) {
+    const now = Date.now();
+    const q = (me.tq ?? []).filter((r) => now - r.at < 120_000).pop();
+    me.tq = (me.tq ?? []).filter((r) => r !== q && now - r.at < 120_000);
+    ws.serializeAttachment(me);
+    if (!q) return this.sys(ws, "받은 순간 이동 요청이 없어요");
+    const from = this.byId(q.from);
+    if (!from) return this.sys(ws, "요청한 플레이어가 나갔어요");
+    const [fws, fp] = from;
+    if (!ok) {
+      this.sys(fws, `${me.n} 님이 순간 이동 요청을 거절했어요`);
+      return this.sys(ws, "요청을 거절했어요");
+    }
+    // tpa: 요청한 사람이 나에게 · tpahere: 내가 요청한 사람에게
+    if (q.here) this.send(ws, { t: "tpgo", p: fp.p, n: fp.n });
+    else this.send(fws, { t: "tpgo", p: me.p, n: me.n });
+    this.sys(fws, `${me.n} 님이 요청을 수락했어요`);
+  }
+
+  private pvpAt(p: Player) {
+    if (!this.kv<boolean>("pvp", true)) return false;
+    return !this.regions().some((r) => !r.pvp && inside(r, Math.floor(p.p[0]), Math.floor(p.p[1]), Math.floor(p.p[2])));
+  }
+
+  private onHit(ws: WebSocket, me: Player, msg: Record<string, unknown>) {
+    const t = this.byId(text(msg.to, 16));
+    if (!t) return;
+    const [tws, target] = t;
+    const d = num(msg.d, 0, 40);
+    const dist = Math.hypot(target.p[0] - me.p[0], target.p[1] - me.p[1], target.p[2] - me.p[2]);
+    if (dist > 7 || !d) return;
+    if ((target.gm ?? 0) % 2 === 1 || (me.gm ?? 0) === 3) return;
+    if (!this.pvpAt(me) || !this.pvpAt(target)) return this.sys(ws, "여기서는 PvP 가 꺼져 있어요");
+    const dir = Array.isArray(msg.dir) ? [num(msg.dir[0], -1, 1), num(msg.dir[1], -1, 1)] : [0, 0];
+    this.send(tws, { t: "hurt", by: me.n, d, dir, f: int(msg.f, 0, 20) ?? 0 });
+  }
+
+  private onWarp(ws: WebSocket, me: Player, msg: Record<string, unknown>) {
+    if (!me.op) return this.sys(ws, "관리자만 워프를 만들거나 지울 수 있어요");
+    const n = text(msg.n, 24).toLowerCase();
+    if (!NAME.test(n)) return this.sys(ws, "워프 이름은 글자 · 숫자 24자까지예요");
+    const warps = this.warps();
+    if (msg.p === null) delete warps[n];
+    else {
+      const v = vec3(msg.p);
+      if (!v) return;
+      if (Object.keys(warps).length >= 100 && !warps[n]) return this.sys(ws, "워프는 100개까지예요");
+      warps[n] = [v[0], v[1], v[2], num(Array.isArray(msg.p) ? msg.p[3] : 0, -100, 100)];
+    }
+    this.setKv("warps", warps);
+    this.all({ t: "warps", w: warps });
+  }
+
+  private onRegion(ws: WebSocket, me: Player, msg: Record<string, unknown>) {
+    if (!me.op) return this.sys(ws, "관리자만 보호 구역을 정할 수 있어요");
+    const n = text(msg.n, 24).toLowerCase();
+    if (!NAME.test(n)) return this.sys(ws, "구역 이름은 글자 · 숫자 24자까지예요");
+    let list = this.regions();
+    const cur = list.find((r) => r.n === n);
+    const r = msg.r as Record<string, unknown> | null;
+    if (r === null) list = list.filter((x) => x.n !== n);
+    else if (r && typeof r === "object") {
+      const a = vec3(r.a) ?? cur?.a;
+      const b = vec3(r.b) ?? cur?.b;
+      if (!a || !b) return;
+      const lo: [number, number, number] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.min(a[2], b[2])];
+      const hi: [number, number, number] = [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.max(a[2], b[2])];
+      const next: Region = {
+        n,
+        a: lo,
+        b: hi,
+        o: cur?.o ?? me.u,
+        on: cur?.on ?? me.n,
+        build: typeof r.build === "boolean" ? r.build : (cur?.build ?? false),
+        pvp: typeof r.pvp === "boolean" ? r.pvp : (cur?.pvp ?? false),
+      };
+      list = list.filter((x) => x.n !== n);
+      if (list.length >= 200) return this.sys(ws, "보호 구역은 200개까지예요");
+      list.push(next);
+    } else return;
+    this.setKv("regions", list);
+    for (const [s, p] of this.players()) this.send(s, { t: "regions", r: this.regionsFor(p) });
+  }
+
+  private onCfg(ws: WebSocket, me: Player, msg: Record<string, unknown>) {
+    if (!me.op) return this.sys(ws, "관리자만 바꿀 수 있어요");
+    if (typeof msg.pvp === "boolean") this.setKv("pvp", msg.pvp);
+    if (msg.spawn !== undefined) this.setKv("spawn", msg.spawn === null ? null : vec3(msg.spawn));
+    if (typeof msg.t0 === "number" && Number.isFinite(msg.t0)) this.sql.exec("INSERT INTO wild_meta (k, v) VALUES ('t0', ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", Math.round(msg.t0));
+    this.all({ t: "cfg", ...this.cfg(), now: Date.now() });
   }
 
   private onChest(ws: WebSocket, k: unknown, s: unknown) {
@@ -334,5 +566,6 @@ export class WildRoomLogic {
     if (!a || !("id" in a)) return;
     ws.serializeAttachment({ w: 1, left: true } satisfies Left);
     this.all({ t: "gone", id: a.id }, ws);
+    this.all({ t: "chat", sys: 1, m: `${a.n} 님이 게임에서 나갔습니다` }, ws);
   }
 }

@@ -14,6 +14,7 @@ const TAGS: Record<string, (k: string) => boolean> = {
   coals: (k) => k === "coal" || k === "charcoal",
   wool: (k) => k.endsWith("_wool"),
   stained_glass: (k) => k.endsWith("_stained_glass"),
+  slabs: (k) => /^(oak|spruce|birch|acacia)_slab$/.test(k),
 };
 
 export const TAG_SAMPLE: Record<string, string> = {
@@ -23,6 +24,7 @@ export const TAG_SAMPLE: Record<string, string> = {
   coals: "coal",
   wool: "white_wool",
   stained_glass: "white_stained_glass",
+  slabs: "oak_slab",
 };
 
 export function matches(ing: Ingredient, key: string | null) {
@@ -99,6 +101,39 @@ export const RECIPES: Recipe[] = [
   shaped("건축", "lantern", 1, ["nnn", "n*n", "nnn"], { n: "iron_nugget", "*": "torch" }),
   shaped("건축", "red_bed", 1, ["www", "###"], { w: "red_wool", "#": "#planks" }),
   shaped("건축", "white_bed", 1, ["www", "###"], { w: "white_wool", "#": "#planks" }),
+  /* 레드스톤 */
+  shaped("레드스톤", "redstone_torch", 1, ["R", "S"], { R: "redstone", S: "stick" }),
+  shaped("레드스톤", "lever", 1, ["S", "C"], { S: "stick", C: "cobblestone" }),
+  shapeless("레드스톤", "stone_button", 1, ["stone"]),
+  shaped("레드스톤", "repeater", 1, ["TRT", "SSS"], { T: "redstone_torch", R: "redstone", S: "stone" }),
+  shaped("레드스톤", "piston", 1, ["PPP", "CIC", "CRC"], { P: "#planks", C: "cobblestone", I: "iron_ingot", R: "redstone" }),
+  shaped("레드스톤", "sticky_piston", 1, ["S", "P"], { S: "string", P: "piston" }),
+  shaped("레드스톤", "iron_door", 3, ["II", "II", "II"], { I: "iron_ingot" }),
+  shaped("레드스톤", "powered_rail", 6, ["G G", "GSG", "GRG"], { G: "gold_ingot", S: "stick", R: "redstone" }),
+  shaped("레드스톤", "minecart", 1, ["I I", "III"], { I: "iron_ingot" }),
+  /* 네더 · 엔드 */
+  shaped("건축", "nether_bricks", 1, ["##", "##"], { "#": "nether_brick" }),
+  shaped("건축", "nether_brick_fence", 6, ["#n#", "#n#"], { "#": "nether_bricks", n: "nether_brick" }),
+  shaped("건축", "nether_brick_stairs", 4, ["#  ", "## ", "###"], { "#": "nether_bricks" }),
+  shaped("건축", "quartz_block", 1, ["##", "##"], { "#": "quartz" }),
+  shaped("건축", "end_stone_bricks", 4, ["##", "##"], { "#": "end_stone" }),
+  shapeless("재료", "blaze_powder", 2, ["blaze_rod"]),
+  shapeless("재료", "eye_of_ender", 1, ["ender_pearl", "blaze_powder"]),
+  shaped("건축", "brewing_stand", 1, [" B ", "CCC"], { B: "blaze_rod", C: "cobblestone" }),
+  /* 바다 */
+  shaped("건축", "prismarine", 1, ["##", "##"], { "#": "prismarine_shard" }),
+  shaped("건축", "prismarine_bricks", 1, ["###", "###", "###"], { "#": "prismarine_shard" }),
+  shaped("건축", "dark_prismarine", 1, ["###", "#D#", "###"], { "#": "prismarine_shard", D: "black_dye" }),
+  shaped("건축", "sea_lantern", 1, ["#C#", "CCC", "#C#"], { "#": "prismarine_shard", C: "prismarine_crystals" }),
+  /* 일터 */
+  shaped("일터", "composter", 1, ["# #", "# #", "###"], { "#": "#slabs" }),
+  shaped("일터", "lectern", 1, ["SSS", " B ", " S "], { S: "#slabs", B: "bookshelf" }),
+  shaped("일터", "blast_furnace", 1, ["III", "IFI", "SSS"], { I: "iron_ingot", F: "furnace", S: "smooth_stone" }),
+  shaped("일터", "smoker", 1, [" L ", "LFL", " L "], { L: "#logs", F: "furnace" }),
+  shaped("일터", "grindstone", 1, ["|S|", "P P"], { "|": "stick", S: "smooth_stone_slab", P: "#planks" }),
+  shaped("일터", "loom", 1, ["SS", "PP"], { S: "string", P: "#planks" }),
+  shaped("일터", "stonecutter", 1, [" I ", "SSS"], { I: "iron_ingot", S: "stone" }),
+  shaped("일터", "cauldron", 1, ["I I", "I I", "III"], { I: "iron_ingot" }),
 
   shaped("기본", "stick", 4, ["#", "#"], { "#": "#planks" }),
   shaped("기본", "crafting_table", 1, ["##", "##"], { "#": "#planks" }),
@@ -227,6 +262,9 @@ export const SMELTING: Record<string, string> = {
   cobblestone: "stone",
   stone: "smooth_stone",
   cobbled_deepslate: "deepslate",
+  netherrack: "nether_brick",
+  nether_quartz_ore: "quartz",
+  wet_sponge: "sponge",
   clay_ball: "brick",
   porkchop: "cooked_porkchop",
   beef: "cooked_beef",

@@ -985,6 +985,370 @@ Object.assign(GEN, {
   },
 });
 
+/* ───────────── 네더 · 엔드 · 레드스톤 · 바다 · 일터 ───────────── */
+
+function torchTile(head: RGB, glow: RGB, stick: RGB = [120, 90, 50]) {
+  const p = blank();
+  for (let y = 6; y < 16; y++) {
+    set(p, 7, y, stick);
+    set(p, 8, y, shade(stick, 0.8));
+  }
+  for (let y = 3; y < 6; y++) {
+    set(p, 7, y, y === 4 ? glow : head);
+    set(p, 8, y, head);
+  }
+  return p;
+}
+function dust(level: number) {
+  const p = blank();
+  const c: RGB = level === 0 ? [90, 10, 6] : [120 + level * 45, 10 + level * 8, 6];
+  const r = mulberry32(400 + level);
+  for (let i = 0; i < T; i++) {
+    for (const o of [7, 8]) {
+      if (r() < 0.85) set(p, i, o, shade(c, 0.85 + r() * 0.3));
+      if (r() < 0.85) set(p, o, i, shade(c, 0.85 + r() * 0.3));
+    }
+  }
+  for (let y = 6; y < 10; y++) for (let x = 6; x < 10; x++) set(p, x, y, shade(c, 1.05));
+  return p;
+}
+function railBase(power: boolean | null, curve = false) {
+  const p = blank();
+  const r = mulberry32(curve ? 321 : 322);
+  for (let y = 1; y < T; y += 4) for (let x = 1; x < 15; x++) set(p, x, y, shade([118, 88, 52], 0.85 + r() * 0.2));
+  const rail: RGB = power === null ? [170, 170, 176] : [226, 186, 60];
+  if (curve) {
+    // 남(+y 아래) 과 동(+x 오른쪽)을 잇는 굽은 길
+    for (let a = 0; a <= 24; a++) {
+      const t = (a / 24) * (Math.PI / 2);
+      for (const rr of [3, 4, 12, 13]) set(p, Math.round(15.5 - Math.cos(t) * rr), Math.round(15.5 - Math.sin(t) * rr), rr === 4 || rr === 12 ? rail : [110, 110, 116]);
+    }
+    return p;
+  }
+  for (let y = 0; y < T; y++) for (const x of [2, 3, 12, 13]) set(p, x, y, x === 3 || x === 12 ? rail : [110, 110, 116]);
+  if (power !== null) for (let y = 0; y < T; y += 3) for (const x of [6, 9]) set(p, x, y, power ? [255, 60, 40] : [100, 20, 14]);
+  return p;
+}
+function prism(seed: number, dark = false) {
+  const base: RGB = dark ? [52, 92, 76] : [98, 160, 146];
+  const p = rock(base, seed, [shade(base, 0.8), [120, 190, 170], [70, 120, 130]], 0.25);
+  return p;
+}
+function sponge(wet: boolean) {
+  const base: RGB = wet ? [168, 160, 60] : [206, 196, 76];
+  const p = rock(base, wet ? 341 : 342, [shade(base, 0.78)], 0.1);
+  const r = mulberry32(wet ? 343 : 344);
+  for (let i = 0; i < 20; i++) {
+    const x = Math.floor(r() * 15);
+    const y = Math.floor(r() * 15);
+    set(p, x, y, shade(base, 0.55));
+    set(p, x + 1, y, shade(base, 0.65));
+  }
+  return p;
+}
+function pistonTop(sticky: boolean) {
+  const p = planks([162, 130, 78], 350);
+  frame(p, [110, 84, 50]);
+  if (sticky) for (let y = 2; y < 14; y++) for (let x = 2; x < 14; x++) set(p, x, y, shade([120, 170, 90], 0.85 + ((x * 7 + y * 3) % 5) * 0.05));
+  return p;
+}
+function stoneFace(seed: number) {
+  return rock([122, 122, 122], seed, [[100, 100, 100], [140, 140, 140]], 0.15);
+}
+function eyeTile() {
+  const p = blank();
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) set(p, x, y, (x - 7.5) ** 2 + (y - 7.5) ** 2 < 30 ? [36, 112, 84] : [26, 70, 60]);
+  for (let y = 5; y < 11; y++) for (let x = 6; x < 10; x++) set(p, x, y, [10, 24, 20]);
+  return p;
+}
+
+Object.assign(GEN, {
+  nether_portal: () => {
+    const p = blank();
+    const r = mulberry32(360);
+    for (let y = 0; y < T; y++)
+      for (let x = 0; x < T; x++) {
+        const w = Math.sin((x + y * 0.6) * 0.8 + Math.sin(y * 0.7) * 2) * 0.5 + 0.5;
+        set(p, x, y, [110 + w * 90 + r() * 20, 20 + w * 40, 190 + w * 60], 200);
+      }
+    return p;
+  },
+  soul_sand: () => {
+    const p = rock([84, 64, 50], 361, [[64, 48, 38], [104, 82, 64]], 0.3);
+    for (const [x, y] of [[3, 4], [10, 3], [6, 10], [12, 11]] as const) {
+      set(p, x, y, [44, 32, 26]);
+      set(p, x + 2, y, [44, 32, 26]);
+      set(p, x + 1, y + 2, [44, 32, 26]);
+    }
+    return p;
+  },
+  nether_quartz_ore: () => {
+    const p = GEN.netherrack!();
+    const r = mulberry32(362);
+    for (let i = 0; i < 7; i++) {
+      const x = 2 + Math.floor(r() * 11);
+      const y = 2 + Math.floor(r() * 11);
+      set(p, x, y, [236, 230, 222]);
+      set(p, x + 1, y, [214, 206, 196]);
+      set(p, x, y + 1, [250, 246, 240]);
+    }
+    return p;
+  },
+  nether_bricks: () => brickWall([46, 22, 26], [22, 10, 12], 4, 8, 363),
+  nether_wart_stage0: () => {
+    const p = blank();
+    for (const [x, y] of [[5, 13], [6, 12], [10, 13], [9, 12], [7, 14]] as const) set(p, x, y, [150, 30, 30]);
+    return p;
+  },
+  nether_wart_stage1: () => {
+    const p = blank();
+    for (let y = 9; y < 16; y++) for (const x of [4, 7, 11]) set(p, x + (y % 2), y, [140, 28, 26]);
+    for (const x of [4, 7, 11]) set(p, x, 8, [180, 50, 40]);
+    return p;
+  },
+  nether_wart_stage2: () => {
+    const p = blank();
+    const r = mulberry32(364);
+    for (let y = 4; y < 16; y++) for (const x of [3, 7, 11]) set(p, x + Math.floor(r() * 2), y, [130, 24, 24]);
+    for (const [x, y] of [[2, 3], [4, 4], [7, 2], [8, 4], [11, 3], [13, 5], [5, 7], [10, 7]] as const) {
+      set(p, x, y, [190, 50, 44]);
+      set(p, x + 1, y, [160, 34, 30]);
+    }
+    return p;
+  },
+  end_stone: () => rock([222, 222, 158], 365, [[200, 200, 140], [236, 236, 180], [180, 176, 120]], 0.25),
+  end_stone_bricks: () => brickWall([224, 226, 170], [180, 178, 128], 8, 16, 366),
+  end_portal_frame_side: () => {
+    const p = rock([60, 92, 74], 367, [[44, 72, 58]], 0.2);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < T; x++) set(p, x, y, [0, 0, 0], 0);
+    for (let y = 9; y < T; y++) for (let x = 0; x < T; x++) set(p, x, y, shade([222, 222, 158], 0.9 + ((x * 3 + y) % 4) * 0.04));
+    return p;
+  },
+  end_portal_frame_top: () => {
+    const p = rock([60, 92, 74], 368, [[44, 72, 58], [90, 130, 104]], 0.2);
+    for (let y = 4; y < 12; y++) for (let x = 4; x < 12; x++) set(p, x, y, [24, 40, 34]);
+    return p;
+  },
+  end_portal_frame_eye: eyeTile,
+  end_portal_frame_eye_side: () => rock([32, 90, 70], 369, [[20, 60, 50]], 0.3),
+  end_portal: () => {
+    const p = blank();
+    const r = mulberry32(370);
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) set(p, x, y, [8 + r() * 10, 14 + r() * 14, 22 + r() * 16]);
+    for (let i = 0; i < 14; i++) set(p, Math.floor(r() * T), Math.floor(r() * T), r() < 0.5 ? [120, 220, 200] : [200, 240, 255]);
+    return p;
+  },
+  dragon_egg: () => rock([22, 10, 30], 371, [[60, 20, 80], [40, 10, 56]], 0.25),
+  purpur_block: () => {
+    const p = rock([168, 122, 168], 372, [[150, 104, 150], [186, 142, 186]], 0.2);
+    frame(p, [130, 92, 130]);
+    for (let i = 0; i < T; i++) set(p, i, 7, [140, 98, 140]);
+    return p;
+  },
+  redstone_dust_0: () => dust(0),
+  redstone_dust_1: () => dust(1),
+  redstone_dust_2: () => dust(2),
+  redstone_dust_3: () => dust(3),
+  redstone_torch: () => torchTile([200, 20, 10], [255, 90, 60]),
+  redstone_torch_off: () => torchTile([80, 14, 10], [100, 20, 14]),
+  redstone_torch_tip: () => rock([230, 40, 20], 373, [[255, 120, 90]], 0.3),
+  redstone_torch_off_tip: () => rock([90, 20, 14], 374, [[70, 14, 10]], 0.3),
+  lever_handle: () => rock([120, 90, 50], 375, [[96, 70, 40]], 0.3),
+  repeater: () => {
+    const p = island("smooth_stone");
+    for (let y = 2; y < 14; y++) set(p, 8, y, [120, 14, 10]);
+    for (let i = 0; i < 4; i++) {
+      set(p, 8 - i, 2 + i, [120, 14, 10]);
+      set(p, 8 + i, 2 + i, [120, 14, 10]);
+    }
+    return p;
+  },
+  repeater_on: () => {
+    const p = island("smooth_stone");
+    for (let y = 2; y < 14; y++) set(p, 8, y, [250, 50, 30]);
+    for (let i = 0; i < 4; i++) {
+      set(p, 8 - i, 2 + i, [250, 50, 30]);
+      set(p, 8 + i, 2 + i, [250, 50, 30]);
+    }
+    return p;
+  },
+  piston_side: () => {
+    const p = stoneFace(376);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < T; x++) set(p, x, y, shade([162, 130, 78], 0.9 + ((x * 5 + y) % 3) * 0.05));
+    for (let y = 4; y < T; y++) for (const x of [7, 8]) set(p, x, y, [110, 110, 110]);
+    return p;
+  },
+  piston_top: () => pistonTop(false),
+  piston_top_sticky: () => pistonTop(true),
+  piston_inner: () => {
+    const p = stoneFace(377);
+    for (let y = 6; y < 10; y++) for (let x = 6; x < 10; x++) set(p, x, y, [162, 130, 78]);
+    return p;
+  },
+  piston_bottom: () => {
+    const p = stoneFace(378);
+    frame(p, [90, 90, 90]);
+    return p;
+  },
+  redstone_lamp: () => {
+    const p = rock([108, 64, 38], 379, [[84, 48, 28], [130, 80, 50]], 0.3);
+    frame(p, [70, 40, 24]);
+    return p;
+  },
+  iron_door_top: () => {
+    const p = rock([206, 206, 206], 380, [[180, 180, 180]], 0.1);
+    frame(p, [150, 150, 150]);
+    for (const x0 of [3, 9]) for (let y = 3; y < 9; y++) for (let x = x0; x < x0 + 4; x++) set(p, x, y, [0, 0, 0], 0);
+    return p;
+  },
+  iron_door_bottom: () => {
+    const p = rock([206, 206, 206], 381, [[180, 180, 180]], 0.1);
+    frame(p, [150, 150, 150]);
+    for (let y = 3; y < 13; y += 3) for (let x = 3; x < 13; x++) set(p, x, y, [170, 170, 170]);
+    return p;
+  },
+  iron_trapdoor: () => {
+    const p = rock([206, 206, 206], 382, [[180, 180, 180]], 0.1);
+    frame(p, [150, 150, 150]);
+    return p;
+  },
+  iron_door_item: () => {
+    const p = blank();
+    for (let y = 1; y < 15; y++) for (let x = 4; x < 12; x++) set(p, x, y, x === 4 || x === 11 || y === 1 || y === 14 ? [150, 150, 150] : [210, 210, 210]);
+    for (let y = 3; y < 6; y++) for (let x = 6; x < 10; x++) set(p, x, y, [90, 90, 90]);
+    return p;
+  },
+  powered_rail: () => railBase(false),
+  powered_rail_on: () => railBase(true),
+  rail_corner: () => railBase(null, true),
+  prismarine: () => prism(383),
+  prismarine_bricks: () => {
+    const p = brickWall([100, 170, 150], [60, 110, 100], 4, 8, 384, false);
+    return p;
+  },
+  dark_prismarine: () => {
+    const p = prism(385, true);
+    frame(p, [36, 66, 54]);
+    for (let i = 0; i < T; i++) set(p, i, 7, [36, 66, 54]);
+    return p;
+  },
+  sea_lantern: () => {
+    const p = blank();
+    const r = mulberry32(386);
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) set(p, x, y, shade([210, 230, 222], 0.9 + r() * 0.15));
+    frame(p, [150, 190, 176]);
+    for (let i = 3; i < 13; i++) {
+      set(p, i, i, [250, 255, 250]);
+      set(p, 15 - i, i, [250, 255, 250]);
+    }
+    return p;
+  },
+  sponge: () => sponge(false),
+  wet_sponge: () => sponge(true),
+  composter_side: () => {
+    const p = planks([140, 100, 56], 387);
+    frame(p, [96, 66, 36]);
+    return p;
+  },
+  composter_top: () => {
+    const p = planks([140, 100, 56], 388);
+    for (let y = 2; y < 14; y++) for (let x = 2; x < 14; x++) set(p, x, y, shade([90, 70, 40], 0.8 + ((x * 3 + y * 7) % 5) * 0.06));
+    return p;
+  },
+  composter_bottom: () => planks([140, 100, 56], 389),
+  lectern_side: () => tableTop([162, 130, 78], 390),
+  lectern_top: () => {
+    const p = tableTop([162, 130, 78], 391);
+    for (let y = 3; y < 13; y++) for (let x = 3; x < 13; x++) set(p, x, y, x === 8 ? [110, 80, 50] : [240, 232, 210]);
+    return p;
+  },
+  lectern_front: () => {
+    const p = planks([150, 118, 70], 392);
+    for (let y = 0; y < T; y++) for (const x of [0, 15]) set(p, x, y, [100, 76, 44]);
+    return p;
+  },
+  blast_furnace_side: () => {
+    const p = rock([100, 100, 104], 393, [[80, 80, 84]], 0.2);
+    frame(p, [70, 70, 74]);
+    return p;
+  },
+  blast_furnace_top: () => polished([110, 110, 114], 394),
+  blast_furnace_front: () => {
+    const p = rock([100, 100, 104], 395, [[80, 80, 84]], 0.2);
+    for (let y = 8; y < 14; y++) for (let x = 3; x < 13; x++) set(p, x, y, x % 3 === 0 ? [90, 90, 96] : [30, 30, 34]);
+    frame(p, [70, 70, 74]);
+    return p;
+  },
+  smoker_side: () => {
+    const p = planks([110, 84, 56], 396);
+    for (let y = 10; y < T; y++) for (let x = 0; x < T; x++) set(p, x, y, shade([80, 80, 80], 0.9 + ((x + y) % 3) * 0.05));
+    return p;
+  },
+  smoker_top: () => polished([96, 92, 90], 397),
+  smoker_front: () => {
+    const p = GEN.smoker_side!();
+    for (let y = 4; y < 11; y++) for (let x = 3; x < 13; x++) set(p, x, y, [36, 30, 28]);
+    return p;
+  },
+  grindstone_side: () => rock([150, 150, 150], 398, [[130, 130, 130], [170, 170, 170]], 0.2),
+  grindstone_round: () => {
+    const p = rock([150, 150, 150], 399, [[130, 130, 130]], 0.2);
+    for (let a = 0; a < 40; a++) set(p, Math.round(7.5 + Math.cos((a / 40) * Math.PI * 2) * 6), Math.round(7.5 + Math.sin((a / 40) * Math.PI * 2) * 6), [110, 110, 110]);
+    return p;
+  },
+  grindstone_leg: () => planks([110, 80, 46], 400),
+  brewing_stand: () => {
+    const p = blank();
+    for (let y = 2; y < T; y++) set(p, 7, y, [200, 170, 70]);
+    for (let y = 2; y < T; y++) set(p, 8, y, [160, 130, 50]);
+    return p;
+  },
+  brewing_stand_base: () => rock([110, 110, 110], 401, [[90, 90, 90]], 0.2),
+  loom_side: () => planks([200, 160, 110], 402),
+  loom_top: () => {
+    const p = planks([200, 160, 110], 403);
+    for (let x = 2; x < 14; x++) set(p, x, 7, [230, 230, 230]);
+    return p;
+  },
+  loom_front: () => {
+    const p = planks([200, 160, 110], 404);
+    for (let y = 2; y < 12; y++) for (let x = 3; x < 13; x++) set(p, x, y, (x + y) % 2 ? [230, 230, 226] : [180, 60, 50]);
+    return p;
+  },
+  stonecutter_side: () => {
+    const p = rock([120, 120, 120], 405, [[100, 100, 100]], 0.15);
+    for (let y = 0; y < 7; y++) for (let x = 0; x < T; x++) set(p, x, y, [0, 0, 0], 0);
+    for (let x = 0; x < T; x++) set(p, x, 7, [150, 110, 60]);
+    return p;
+  },
+  stonecutter_top: () => {
+    const p = polished([130, 130, 130], 406);
+    for (let x = 1; x < 15; x++) set(p, x, 7, [60, 60, 60]);
+    return p;
+  },
+  stonecutter_bottom: () => polished([110, 110, 110], 407),
+  stonecutter_saw: () => {
+    const p = blank();
+    for (let y = 9; y < 16; y++) for (let x = 1; x < 15; x++) set(p, x, y, (x + y) % 2 ? [200, 200, 204] : [160, 160, 166]);
+    return p;
+  },
+  cauldron_side: () => {
+    const p = rock([60, 60, 64], 408, [[44, 44, 48], [76, 76, 80]], 0.2);
+    for (let y = 12; y < T; y++) for (let x = 4; x < 12; x++) set(p, x, y, [0, 0, 0], 0);
+    return p;
+  },
+  cauldron_top: () => {
+    const p = rock([60, 60, 64], 409, [[44, 44, 48]], 0.2);
+    for (let y = 2; y < 14; y++) for (let x = 2; x < 14; x++) set(p, x, y, [0, 0, 0], 0);
+    return p;
+  },
+  cauldron_bottom: () => rock([50, 50, 54], 410, [[40, 40, 44]], 0.2),
+  cauldron_inner: () => rock([40, 40, 44], 411, [[30, 30, 34]], 0.2),
+  quartz_block_side: () => rock([236, 230, 222], 412, [[226, 220, 212], [246, 242, 236]], 0.2),
+  quartz_block_top: () => polished([236, 230, 222], 413),
+  stonebrick_infested: () => island("stonebrick"),
+});
+
 const WOOL_WHITE = () => gray(island("wool_white"), 1.05);
 for (const [c, , hex] of COLORS) {
   const col = rgb(hex);
@@ -1849,8 +2213,117 @@ def("cake", CAKE, { "1": OUT, a: [250, 250, 250], r: [220, 30, 40], w: [240, 220
 def("golden_apple", APPLE, { ...p3([[255, 250, 170], [248, 210, 60], [190, 130, 20]]), d: [100, 70, 40], e: [80, 170, 50] });
 def("milk_bucket", BUCKET, { ...p3(MAT_PAL.iron!), w: [250, 250, 250] });
 
+/* 코드로 그리는 아이템 그림 */
+function orb(c: RGB, hi: RGB, r = 5.5) {
+  const p = blank();
+  for (let y = 0; y < T; y++)
+    for (let x = 0; x < T; x++) {
+      const d = Math.hypot(x - 7.5, y - 7.5);
+      if (d > r) continue;
+      const lit = Math.hypot(x - 6, y - 6) < r * 0.45;
+      set(p, x, y, d > r - 1 ? shade(c, 0.6) : lit ? hi : c);
+    }
+  return p;
+}
+function rodSprite(c: RGB, hi: RGB) {
+  const p = blank();
+  for (let i = 2; i < 14; i++) {
+    set(p, i, 15 - i, c);
+    set(p, i + 1, 15 - i, hi);
+    set(p, i, 14 - i, shade(c, 0.7));
+  }
+  return p;
+}
+function shard(c: RGB, seed: number) {
+  const p = blank();
+  const r = mulberry32(seed);
+  for (let y = 3; y < 13; y++) {
+    const w = 1 + Math.floor((y < 8 ? y - 3 : 13 - y) * 0.9);
+    for (let x = 8 - w; x <= 8 + w; x++) set(p, x + (y > 8 ? 1 : 0), y, shade(c, 0.75 + r() * 0.45));
+  }
+  return p;
+}
+const SPRITE_GEN: Record<string, () => Pixels> = {
+  quartz: () => shard([236, 230, 222], 501),
+  prismarine_shard: () => shard([100, 170, 150], 502),
+  prismarine_crystals: () => {
+    const p = blank();
+    const r = mulberry32(503);
+    for (let i = 0; i < 14; i++) {
+      const x = 3 + Math.floor(r() * 10);
+      const y = 3 + Math.floor(r() * 10);
+      set(p, x, y, [200, 240, 220]);
+      set(p, x + 1, y, [150, 210, 190]);
+      set(p, x, y + 1, [120, 180, 170]);
+    }
+    return p;
+  },
+  ender_pearl: () => orb([20, 90, 80], [80, 200, 170]),
+  eye_of_ender: () => {
+    const p = orb([60, 130, 90], [140, 210, 150]);
+    for (let y = 5; y < 11; y++) set(p, 7, y, [10, 20, 16]);
+    for (let y = 6; y < 10; y++) set(p, 8, y, [10, 20, 16]);
+    return p;
+  },
+  blaze_rod: () => rodSprite([230, 160, 30], [255, 230, 110]),
+  blaze_powder: () => {
+    const p = blank();
+    const r = mulberry32(504);
+    for (let i = 0; i < 40; i++) {
+      const a = r() * Math.PI * 2;
+      const d = Math.sqrt(r()) * 5;
+      set(p, Math.round(7.5 + Math.cos(a) * d), Math.round(9 + Math.sin(a) * d * 0.7), r() < 0.5 ? [255, 190, 40] : [230, 120, 20]);
+    }
+    return p;
+  },
+  ghast_tear: () => {
+    const p = blank();
+    for (let y = 3; y < 14; y++) {
+      const w = y < 8 ? Math.floor((y - 3) / 2) : Math.max(0, 3 - Math.floor((y - 8) / 2));
+      for (let x = 8 - w; x <= 8 + w; x++) set(p, x, y, x < 8 ? [250, 250, 255] : [200, 220, 230]);
+    }
+    return p;
+  },
+  nether_brick: () => {
+    const p = blank();
+    for (let y = 5; y < 11; y++) for (let x = 2; x < 14; x++) set(p, x, y, y === 5 ? [90, 40, 44] : y === 10 ? [30, 12, 16] : [60, 26, 30]);
+    return p;
+  },
+  minecart: () => {
+    const p = blank();
+    for (let y = 5; y < 12; y++) for (let x = 1; x < 15; x++) set(p, x, y, y === 5 || x === 1 || x === 14 ? [80, 80, 86] : y > 9 ? [120, 120, 126] : [150, 150, 156]);
+    for (let y = 6; y < 9; y++) for (let x = 3; x < 13; x++) set(p, x, y, [50, 50, 56]);
+    for (const cx of [4, 11]) for (let y = 12; y < 15; y++) for (let x = cx - 1; x <= cx + 1; x++) set(p, x, y, [40, 40, 44]);
+    return p;
+  },
+  crossbow: () => {
+    const p = blank();
+    for (let i = 3; i < 15; i++) set(p, i, 15 - i, [110, 80, 46]);
+    for (let i = 0; i < 9; i++) {
+      set(p, 2 + i, 6 - Math.floor(i / 3) + i, [70, 70, 76]);
+    }
+    for (let i = 2; i < 12; i++) set(p, i, 2 + Math.floor((i - 2) * 0.2), [130, 130, 136]);
+    for (let i = 2; i < 12; i++) set(p, 13 - Math.floor((i - 2) * 0.2), i, [130, 130, 136]);
+    for (let i = 3; i < 12; i++) set(p, i, i, [230, 230, 230]);
+    return p;
+  },
+  lever: () => {
+    const p = blank();
+    for (let y = 11; y < 15; y++) for (let x = 4; x < 12; x++) set(p, x, y, [120, 120, 120]);
+    for (let i = 0; i < 8; i++) set(p, 6 + Math.floor(i / 2), 10 - i, [120, 90, 50]);
+    return p;
+  },
+  stone_button: () => {
+    const p = blank();
+    for (let y = 6; y < 10; y++) for (let x = 5; x < 11; x++) set(p, x, y, y === 6 ? [160, 160, 160] : [126, 126, 126]);
+    return p;
+  },
+};
+
 /** 아이템 스프라이트 픽셀 (16×16). 없으면 null */
 export function spritePixels(key: string): Pixels | null {
+  const g = SPRITE_GEN[key];
+  if (g) return g();
   const s = SPR[key];
   if (!s) return null;
   const p = blank();

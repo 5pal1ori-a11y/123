@@ -28,7 +28,16 @@ export type Shape =
   | "bed"
   | "rail"
   | "plate"
-  | "lantern";
+  | "lantern"
+  /** 차원문 · 레드스톤 · 고정 상자 모양 */
+  | "portal"
+  | "wire"
+  | "lever"
+  | "button"
+  | "repeater"
+  | "piston"
+  | "endportal"
+  | "model";
 export type Tint = "grass" | "foliage" | null;
 export type Drop = { item: string; min: number; max: number; chance?: number };
 
@@ -64,7 +73,7 @@ export type BlockDef = {
   /** 원목처럼 축을 meta 에 저장 */
   axis?: boolean;
   /** 아래에 받칠 블록이 필요 */
-  needsSupport?: "ground" | "sand" | "farmland" | "any";
+  needsSupport?: "ground" | "sand" | "farmland" | "soul" | "any";
   liquid?: "water" | "lava";
   /** 우클릭으로 여는 화면 */
   gui?: "crafting" | "furnace" | "chest" | "enchanting";
@@ -74,6 +83,12 @@ export type BlockDef = {
   base?: string;
   /** 거미줄처럼 지나갈 때 느려짐 (배수) */
   slow?: number;
+  /** shape "model" 의 고정 상자들 (1/16 단위) */
+  boxes?: number[][];
+  /** 주민 직업을 정하는 일터 블록 */
+  job?: string;
+  /** 부술 때 나오는 아이템 키가 다를 때 (켜진 조명 → 조명) */
+  item?: string;
 };
 
 export type TreeKind = "oak" | "birch" | "spruce" | "acacia" | "jungle";
@@ -479,7 +494,7 @@ const SPECS: Spec[] = [
   },
   { key: "note_block", name: "소리 블록", faces: all("note_block"), hardness: 0.8, tool: "axe" },
   { key: "jukebox", name: "주크박스", faces: column("jukebox_side", "jukebox_top"), hardness: 2, tool: "axe" },
-  { key: "redstone_lamp", name: "레드스톤 조명", faces: all("redstone_lamp_on"), hardness: 0.3, light: 15 },  /* ───── 여기부터 구조물 · 기능 블록 (끝에만 추가) ───── */
+  { key: "redstone_lamp", name: "레드스톤 조명", faces: all("redstone_lamp"), hardness: 0.3 },  /* ───── 여기부터 구조물 · 기능 블록 (끝에만 추가) ───── */
   ...(
     [
       ["oak", "참나무"],
@@ -575,6 +590,163 @@ const SPECS: Spec[] = [
   stone("stone_pressure_plate", "돌 압력판", { faces: all("stone"), shape: "plate", solid: false, opaque: false, hardness: 0.5, needsSupport: "any" }),
   stone("lantern", "랜턴", { faces: all("lantern_item"), shape: "lantern", solid: false, opaque: false, cutout: true, hardness: 3.5, light: 15, needsSupport: "any" }),
   { key: "bell", name: "종", faces: all("bell_item"), shape: "lantern", opaque: false, hardness: 5, tool: "pickaxe" },
+  /* ───── 네더 · 엔드 ───── */
+  { key: "nether_portal", name: "네더 차원문", shape: "portal", solid: false, opaque: false, cutout: true, hardness: -1, light: 11, drops: [] },
+  { key: "soul_sand", name: "영혼 모래", hardness: 0.5, tool: "shovel" },
+  ore("nether_quartz_ore", "네더 석영 광석", 0, { item: "quartz", min: 1, max: 1 }),
+  stone("nether_bricks", "네더 벽돌", { hardness: 2 }),
+  stone("nether_brick_fence", "네더 벽돌 울타리", { base: "nether_bricks", shape: "fence", opaque: false, hardness: 2 }),
+  stone("nether_brick_stairs", "네더 벽돌 계단", { base: "nether_bricks", shape: "stairs", opaque: false, hardness: 2, facing: true }),
+  {
+    key: "nether_wart",
+    name: "네더 사마귀",
+    faces: all("nether_wart_stage2"),
+    shape: "crop",
+    solid: false,
+    opaque: false,
+    hardness: 0,
+    needsSupport: "soul",
+  },
+  stone("end_stone", "엔드 돌", { hardness: 3 }),
+  {
+    key: "end_portal_frame",
+    name: "엔드 차원문 틀",
+    faces: column("end_portal_frame_side", "end_portal_frame_top", "end_stone"),
+    shape: "model",
+    opaque: false,
+    hardness: -1,
+    light: 1,
+    facing: true,
+    drops: [],
+    boxes: [[0, 0, 0, 16, 13, 16]],
+  },
+  { key: "end_portal", name: "엔드 차원문", shape: "endportal", solid: false, opaque: false, hardness: -1, light: 15, drops: [] },
+  stone("end_stone_bricks", "엔드 돌 벽돌", { hardness: 3 }),
+  {
+    key: "dragon_egg",
+    name: "드래곤 알",
+    shape: "model",
+    opaque: false,
+    hardness: 3,
+    light: 1,
+    gravity: true,
+    boxes: [
+      [6, 15, 6, 10, 16, 10],
+      [5, 14, 5, 11, 15, 11],
+      [4, 13, 4, 12, 14, 12],
+      [3, 11, 3, 13, 13, 13],
+      [2, 8, 2, 14, 11, 14],
+      [1, 3, 1, 15, 8, 15],
+      [2, 1, 2, 14, 3, 14],
+      [3, 0, 3, 13, 1, 13],
+    ],
+  },
+  stone("purpur_block", "퍼퍼 블록"),
+  /* ───── 레드스톤 ───── */
+  { key: "redstone_wire", name: "레드스톤 가루", faces: all("redstone_dust_0"), shape: "wire", solid: false, opaque: false, cutout: true, hardness: 0, needsSupport: "any", item: "redstone" },
+  { key: "redstone_torch", name: "레드스톤 횃불", shape: "torch", solid: false, opaque: false, hardness: 0, light: 7, needsSupport: "any" },
+  { key: "redstone_torch_off", name: "레드스톤 횃불", shape: "torch", solid: false, opaque: false, hardness: 0, needsSupport: "any", item: "redstone_torch" },
+  { key: "lever", name: "레버", faces: all("cobblestone"), shape: "lever", solid: false, opaque: false, hardness: 0.5, needsSupport: "any" },
+  { key: "stone_button", name: "돌 버튼", faces: all("stone"), shape: "button", solid: false, opaque: false, hardness: 0.5, needsSupport: "any" },
+  { key: "repeater", name: "레드스톤 중계기", faces: all("repeater"), shape: "repeater", opaque: false, hardness: 0, facing: true, needsSupport: "any" },
+  stone("piston", "피스톤", { faces: all("piston_side"), shape: "piston", opaque: false, hardness: 1.5, needsTool: false }),
+  stone("sticky_piston", "끈끈이 피스톤", { faces: all("piston_side"), shape: "piston", opaque: false, hardness: 1.5, needsTool: false }),
+  stone("piston_head", "피스톤 머리", { faces: all("piston_side"), shape: "piston", opaque: false, hardness: 1.5, needsTool: false, drops: [] }),
+  { key: "lit_redstone_lamp", name: "레드스톤 조명", faces: all("redstone_lamp_on"), hardness: 0.3, light: 15, item: "redstone_lamp" },
+  stone("iron_door", "철문", { faces: all("iron_door_item"), shape: "door", opaque: false, cutout: true, hardness: 5, facing: true }),
+  { key: "powered_rail", name: "전동 레일", faces: all("powered_rail"), shape: "rail", solid: false, opaque: false, cutout: true, hardness: 0.7, tool: "pickaxe", needsSupport: "any" },
+  /* ───── 바다 ───── */
+  stone("prismarine", "프리즈머린"),
+  stone("prismarine_bricks", "프리즈머린 벽돌"),
+  stone("dark_prismarine", "어두운 프리즈머린"),
+  { key: "sea_lantern", name: "바다 랜턴", hardness: 0.3, light: 15, drops: [{ item: "prismarine_crystals", min: 2, max: 3 }] },
+  { key: "sponge", name: "스펀지", hardness: 0.6, tool: "hoe" },
+  { key: "wet_sponge", name: "젖은 스펀지", hardness: 0.6, tool: "hoe" },
+  /* ───── 일터 블록 ───── */
+  { key: "composter", name: "퇴비통", faces: column("composter_side", "composter_top", "composter_bottom"), hardness: 0.6, tool: "axe", job: "farmer" },
+  {
+    key: "lectern",
+    name: "독서대",
+    faces: column("lectern_side", "lectern_top", "oak_planks"),
+    shape: "model",
+    opaque: false,
+    hardness: 2.5,
+    tool: "axe",
+    facing: true,
+    job: "librarian",
+    boxes: [
+      [0, 0, 0, 16, 2, 16],
+      [4, 2, 4, 12, 13, 12],
+      [0, 13, 0, 16, 16, 16],
+    ],
+  },
+  stone("blast_furnace", "용광로", { faces: ["blast_furnace_side", "blast_furnace_side", "blast_furnace_top", "blast_furnace_top", "blast_furnace_front", "blast_furnace_side"], hardness: 3.5, facing: true, job: "armorer", gui: "furnace" }),
+  { key: "smoker", name: "훈연기", faces: ["smoker_side", "smoker_side", "smoker_top", "smoker_top", "smoker_front", "smoker_side"], hardness: 3.5, tool: "pickaxe", facing: true, job: "butcher", gui: "furnace" },
+  stone("grindstone", "숫돌", {
+    faces: all("grindstone_side"),
+    shape: "model",
+    opaque: false,
+    hardness: 2,
+    facing: true,
+    job: "weaponsmith",
+    boxes: [
+      [4, 4, 2, 12, 16, 14],
+      [0, 0, 6, 2, 13, 10],
+      [14, 0, 6, 16, 13, 10],
+      [2, 7, 7, 4, 10, 9],
+      [12, 7, 7, 14, 10, 9],
+    ],
+  }),
+  stone("brewing_stand", "양조기", {
+    faces: column("brewing_stand", "brewing_stand_base"),
+    shape: "model",
+    opaque: false,
+    cutout: true,
+    hardness: 0.5,
+    light: 1,
+    job: "cleric",
+    boxes: [
+      [7, 0, 7, 9, 14, 9],
+      [2, 0, 2, 7, 2, 7],
+      [9, 0, 9, 14, 2, 14],
+      [2, 0, 9, 7, 2, 14],
+      [3, 2, 3, 6, 7, 6],
+      [10, 2, 10, 13, 7, 13],
+      [3, 2, 10, 6, 7, 13],
+    ],
+  }),
+  { key: "loom", name: "베틀", faces: ["loom_side", "loom_side", "loom_top", "oak_planks", "loom_front", "loom_side"], hardness: 2.5, tool: "axe", facing: true, job: "shepherd" },
+  stone("stonecutter", "석재 절단기", {
+    faces: column("stonecutter_side", "stonecutter_top", "stonecutter_bottom"),
+    shape: "model",
+    opaque: false,
+    hardness: 3.5,
+    job: "mason",
+    boxes: [
+      [0, 0, 0, 16, 9, 16],
+      [1, 9, 7, 15, 16, 9],
+    ],
+  }),
+  stone("cauldron", "가마솥", {
+    faces: column("cauldron_side", "cauldron_top", "cauldron_bottom"),
+    shape: "model",
+    opaque: false,
+    hardness: 2,
+    job: "leatherworker",
+    boxes: [
+      [0, 3, 0, 16, 4, 16],
+      [0, 3, 0, 2, 16, 16],
+      [14, 3, 0, 16, 16, 16],
+      [2, 3, 0, 14, 16, 2],
+      [2, 3, 14, 14, 16, 16],
+      [0, 0, 0, 4, 3, 4],
+      [12, 0, 0, 16, 3, 4],
+      [0, 0, 12, 4, 3, 16],
+      [12, 0, 12, 16, 3, 16],
+    ],
+  }),
+  stone("quartz_block", "석영 블록", { hardness: 0.8, faces: column("quartz_block_side", "quartz_block_top") }),
+  { key: "infested_stone_bricks", name: "벌레 먹은 석재 벽돌", faces: all("stonebrick_infested"), hardness: 0.75, drops: [] },
 ];
 
 export const BLOCKS: BlockDef[] = SPECS.map((s, id) => ({
@@ -647,6 +819,32 @@ export const B = {
   rail: bid("rail"),
   path: bid("dirt_path"),
   plate: bid("stone_pressure_plate"),
+  netherPortal: bid("nether_portal"),
+  netherrack: bid("netherrack"),
+  soulSand: bid("soul_sand"),
+  glowstone: bid("glowstone"),
+  endStone: bid("end_stone"),
+  frame: bid("end_portal_frame"),
+  endPortal: bid("end_portal"),
+  wire: bid("redstone_wire"),
+  rTorch: bid("redstone_torch"),
+  rTorchOff: bid("redstone_torch_off"),
+  lever: bid("lever"),
+  button: bid("stone_button"),
+  repeater: bid("repeater"),
+  piston: bid("piston"),
+  sticky: bid("sticky_piston"),
+  pistonHead: bid("piston_head"),
+  lamp: bid("redstone_lamp"),
+  litLamp: bid("lit_redstone_lamp"),
+  ironDoor: bid("iron_door"),
+  poweredRail: bid("powered_rail"),
+  redstoneBlock: bid("redstone_block"),
+  sponge: bid("sponge"),
+  wetSponge: bid("wet_sponge"),
+  infested: bid("infested_stone_bricks"),
+  dragonEgg: bid("dragon_egg"),
+  netherWart: bid("nether_wart"),
 } as const;
 
 export const ORE_KEYS = ["coal", "iron", "copper", "gold", "redstone", "lapis", "diamond", "emerald"] as const;

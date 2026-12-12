@@ -7,6 +7,7 @@
 import { B, bid, ORE_INFO, type OreKey, type TreeKind } from "./blocks";
 import { hash3, mulberry32, Simplex } from "./noise";
 import { Structures, type LootTable } from "./structures";
+import { dimOf, EndGen, NetherGen } from "./dims";
 
 export const CS = 16;
 export const H = 128;
@@ -67,7 +68,26 @@ export const BIOMES: BiomeInfo[] = [
 const BIOME_ID = new Map(BIOMES.map((b, i) => [b.key, i]));
 export const biomeId = (k: BiomeKey) => BIOME_ID.get(k)!;
 
-export type MobKind = "pig" | "cow" | "sheep" | "chicken" | "zombie" | "skeleton" | "creeper" | "spider" | "villager";
+export type MobKind =
+  | "pig"
+  | "cow"
+  | "sheep"
+  | "chicken"
+  | "zombie"
+  | "skeleton"
+  | "creeper"
+  | "spider"
+  | "villager"
+  | "zombified_piglin"
+  | "ghast"
+  | "blaze"
+  | "enderman"
+  | "ender_dragon"
+  | "end_crystal"
+  | "silverfish"
+  | "guardian"
+  | "iron_golem"
+  | "pillager";
 
 export type ChunkData = {
   cx: number;
@@ -244,6 +264,8 @@ export class WorldGen {
   private nEntrance: Simplex;
   private nPatch: Simplex;
   readonly structures: Structures;
+  readonly nether: NetherGen;
+  readonly end: EndGen;
 
   constructor(seed: number) {
     this.seed = seed >>> 0;
@@ -261,6 +283,8 @@ export class WorldGen {
     this.nEntrance = s(11);
     this.nPatch = s(12);
     this.structures = new Structures(this);
+    this.nether = new NetherGen(this.seed);
+    this.end = new EndGen(this.seed);
   }
 
   /** 기둥 하나의 높이 · 생물군계 */
@@ -349,6 +373,9 @@ export class WorldGen {
   }
 
   generate(cx: number, cz: number): ChunkData {
+    const dim = dimOf(cx * CS);
+    if (dim === "nether") return this.nether.generate(cx, cz);
+    if (dim === "end") return this.end.generate(cx, cz);
     const blocks = new Uint8Array(CS * CS * H);
     const meta = new Uint8Array(CS * CS * H);
     const biomes = new Uint8Array(CS * CS);

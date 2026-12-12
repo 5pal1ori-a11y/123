@@ -1043,6 +1043,14 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
 
       {/* HUD */}
       {engine && hud && !gui ? <div className="vx-cross" /> : null}
+      {engine && hud?.boss ? (
+        <div className="vx-boss">
+          <span>{hud.boss.name}</span>
+          <div className="vx-boss-bar">
+            <i style={{ width: `${hud.boss.frac * 100}%` }} />
+          </div>
+        </div>
+      ) : null}
       {engine && hud ? (
         <div className="vx-hud">
           {heldName && Date.now() - heldName.at < 2200 ? <div className="vx-held-name">{heldName.text}</div> : null}
@@ -1096,7 +1104,9 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
           </p>
           <p>블록: {Math.floor(hud.pos[0])} {Math.floor(hud.pos[1])} {Math.floor(hud.pos[2])}</p>
           <p>방향: {hud.facing}</p>
-          <p>생물 군계: {hud.biome}</p>
+          <p>
+            차원: {hud.dim} · 생물 군계: {hud.biome}
+          </p>
           <p>밝기: {hud.light}</p>
           <p>
             시간: {Math.floor(((hud.time * 24 + 6) % 24))}시 · 개체 {hud.mobs}
@@ -1503,18 +1513,23 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
               ) : null}
               {gui.kind === "trade" ? (
                 <div className="vx-gui-top is-trade">
-                  <h4>주민 · {gui.job}</h4>
+                  <h4>
+                    주민 · {gui.job} · {gui.level} <small>(경험치 {gui.xp})</small>
+                  </h4>
                   <div className="vx-trades">
-                    {gui.offers.map((o, i) => {
-                      const ok = [o.give, o.give2].every((n) => !n || engine.inv.count(n.id) >= n.count);
+                    {gui.offers.map((o) => {
+                      const sold = o.uses >= o.max;
+                      const ok = !o.locked && !sold && [o.give, o.give2].every((n) => !n || engine.inv.count(n.id) >= n.count);
                       return (
                         <button
-                          key={i}
+                          key={o.i}
                           type="button"
-                          className={`vx-trade ${ok ? "is-ok" : "is-no"}`}
-                          title={`${itemName(o.give.id)} ${o.give.count}개${o.give2 ? ` + ${itemName(o.give2.id)} ${o.give2.count}개` : ""} → ${itemName(o.get.id)} ${o.get.count}개`}
+                          disabled={o.locked}
+                          className={`vx-trade ${ok ? "is-ok" : "is-no"}${o.locked ? " is-locked" : ""}${sold ? " is-sold" : ""}`}
+                          title={`${itemName(o.give.id)} ${o.give.count}개${o.give2 ? ` + ${itemName(o.give2.id)} ${o.give2.count}개` : ""} → ${itemName(o.get.id)} ${o.get.count}개 · ${o.locked ? "등급이 오르면 열려요" : sold ? "품절" : `남은 거래 ${o.max - o.uses}번`}`}
                           onClick={() => {
-                            if (!engine.trade(o)) flash("재료가 모자라요");
+                            const err = engine.trade(o);
+                            if (err) flash(err);
                             bump();
                           }}
                         >
@@ -1533,11 +1548,12 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
                             <img src={itemIcon(o.get.id)} alt="" />
                             {o.get.count > 1 ? <b>{o.get.count}</b> : null}
                           </span>
+                          <span className="vx-trade-uses">{o.locked ? "🔒" : sold ? "품절" : `${o.max - o.uses}/${o.max}`}</span>
                         </button>
                       );
                     })}
                   </div>
-                  <p className="vx-note">누르면 바로 거래해요. 에메랄드는 광석 · 구조물 상자에서 얻을 수 있어요.</p>
+                  <p className="vx-note">누르면 바로 거래해요. 거래할수록 주민 등급이 올라 새 거래가 열리고, 품절된 거래는 하루에 두 번 다시 채워져요.</p>
                 </div>
               ) : null}
               <h4>인벤토리</h4>

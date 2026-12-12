@@ -253,8 +253,75 @@ class Sfx {
         this.tone({ dur: 0.07, type: "square", f: 1100 * p, f2: 1400 * p, g: 0.09 * g, lp: 3000 });
         this.tone({ t: 0.1, dur: 0.07, type: "square", f: 1000 * p, f2: 1300 * p, g: 0.08 * g, lp: 3000 });
         break;
+      case "zombified_piglin":
+        this.tone({ dur: 0.5, type: "sawtooth", f: 180 * p, f2: 120 * p, g: 0.2 * g, a: 0.05, lp: 700 });
+        this.tone({ t: 0.1, dur: 0.15, type: "square", f: 380 * p, f2: 300 * p, g: 0.08 * g, lp: 1200 });
+        break;
+      case "ghast":
+        this.tone({ dur: 1.2, type: "sine", f: 520 * p, f2: 380 * p, g: 0.18 * g, a: 0.2 });
+        this.tone({ dur: 1.2, type: "sine", f: 780 * p, f2: 560 * p, g: 0.08 * g, a: 0.2 });
+        break;
+      case "blaze":
+        this.burst({ dur: 0.9, type: "bandpass", f: 500 * p, f2: 300 * p, q: 1.5, g: 0.25 * g, a: 0.2 });
+        this.tone({ dur: 0.9, type: "sawtooth", f: 90 * p, g: 0.08 * g, a: 0.2, lp: 400 });
+        break;
+      case "enderman":
+        this.tone({ dur: 0.5, type: "sawtooth", f: 140 * p, f2: 60 * p, g: 0.15 * g, a: 0.05, lp: 500 });
+        this.burst({ dur: 0.4, type: "bandpass", f: 600 * p, f2: 200 * p, q: 3, g: 0.15 * g });
+        break;
+      case "ender_dragon":
+        this.tone({ dur: 1.6, type: "sawtooth", f: 70 * p, f2: 45 * p, g: 0.35 * g, a: 0.15, lp: 500 });
+        this.burst({ dur: 1.4, type: "lowpass", f: 400, f2: 150, g: 0.4 * g, a: 0.2 });
+        break;
+      case "guardian":
+        this.tone({ dur: 0.6, type: "sine", f: 340 * p, f2: 280 * p, g: 0.12 * g, a: 0.1 });
+        break;
+      case "iron_golem":
+        this.burst({ dur: 0.3, type: "lowpass", f: 300, g: 0.25 * g, a: 0.03 });
+        break;
+      case "pillager":
+        this.tone({ dur: 0.25, type: "sawtooth", f: 210 * p, f2: 170 * p, g: 0.12 * g, lp: 900 });
+        this.tone({ t: 0.24, dur: 0.25, type: "sawtooth", f: 190 * p, f2: 150 * p, g: 0.12 * g, lp: 900 });
+        break;
+      case "silverfish":
+        this.burst({ dur: 0.2, type: "bandpass", f: 3400 * p, q: 6, g: 0.18 * g });
+        break;
       default:
     }
+  }
+
+  /** 피스톤 밀기 · 당기기 */
+  piston(out: boolean, vol = 1) {
+    if (!this.ready() || vol <= 0.02 || !this.throttle("piston", 60)) return;
+    this.burst({ dur: 0.15, type: "lowpass", f: out ? 700 : 500, f2: out ? 300 : 200, g: 0.4 * vol, a: 0.004 });
+    this.tone({ dur: 0.1, type: "square", f: out ? 120 : 90, f2: 60, g: 0.15 * vol, lp: 600 });
+  }
+
+  /** 차원문 웅웅 · 순간 이동 */
+  portal(vol = 0.5) {
+    if (!this.ready() || !this.throttle("portal", 900)) return;
+    this.tone({ dur: 1.8, type: "sine", f: 110, f2: 160, g: 0.12 * vol, a: 0.4 });
+    this.tone({ dur: 1.8, type: "sine", f: 165, f2: 120, g: 0.08 * vol, a: 0.4 });
+  }
+  teleport() {
+    if (!this.ready() || !this.throttle("tp", 200)) return;
+    this.tone({ dur: 0.35, type: "sine", f: 300, f2: 1200, g: 0.2 });
+    this.burst({ dur: 0.3, type: "bandpass", f: 1500, f2: 400, q: 2, g: 0.25 });
+  }
+  /** 가스트 · 블레이즈 화염구 */
+  fireball(vol = 1) {
+    if (!this.ready() || vol <= 0.02 || !this.throttle("fireball", 80)) return;
+    this.burst({ dur: 0.35, type: "lowpass", f: 1200, f2: 300, g: 0.35 * vol, a: 0.01 });
+  }
+  /** 수호자 광선 충전 */
+  beam(vol = 1) {
+    if (!this.ready() || vol <= 0.02 || !this.throttle("beam", 1500)) return;
+    this.tone({ dur: 1.8, type: "sine", f: 200, f2: 900, g: 0.08 * vol, a: 0.2 });
+  }
+  /** 광산 수레 덜컹 */
+  rail(vol = 1) {
+    if (!this.ready() || vol <= 0.02 || !this.throttle("rail", 300)) return;
+    this.burst({ dur: 0.12, type: "bandpass", f: 1800, q: 3, g: 0.12 * vol });
   }
 
   fuse(vol = 1) {

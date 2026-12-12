@@ -33,8 +33,42 @@ function add(def: ItemDef) {
   ITEMS.set(def.key, def);
 }
 
-const NOT_ITEMS = new Set(["air", "water", "lava", "lit_furnace", "wheat", "farmland", "grass_block_snow"]);
-const SPRITE_BLOCKS = new Set(["torch", "ladder", "rail", "lantern", "bell", "glass_pane", "iron_bars", "oak_door", "spruce_door", "red_bed", "white_bed"]);
+const NOT_ITEMS = new Set([
+  "air",
+  "water",
+  "lava",
+  "lit_furnace",
+  "wheat",
+  "farmland",
+  "grass_block_snow",
+  "nether_portal",
+  "end_portal",
+  "redstone_wire",
+  "redstone_torch_off",
+  "piston_head",
+  "lit_redstone_lamp",
+]);
+const SPRITE_BLOCKS = new Set([
+  "torch",
+  "ladder",
+  "rail",
+  "lantern",
+  "bell",
+  "glass_pane",
+  "iron_bars",
+  "oak_door",
+  "spruce_door",
+  "red_bed",
+  "white_bed",
+  "redstone_torch",
+  "lever",
+  "stone_button",
+  "repeater",
+  "powered_rail",
+  "iron_door",
+  "nether_wart",
+  "brewing_stand",
+]);
 
 const BLOCK_FUEL: Record<string, number> = {
   crafting_table: 15,
@@ -114,6 +148,17 @@ simple("clock", "시계");
 simple("flint_and_steel", "부싯돌과 부시", { stack: 1, durability: 64 });
 simple("shield", "방패", { stack: 1, durability: 336, fuel: 15 });
 simple("egg", "달걀", { stack: 16 });
+simple("quartz", "네더 석영");
+simple("nether_brick", "네더 벽돌");
+simple("blaze_rod", "블레이즈 막대", { fuel: 120 });
+simple("blaze_powder", "블레이즈 가루");
+simple("ender_pearl", "엔더 진주", { stack: 16 });
+simple("eye_of_ender", "엔더의 눈");
+simple("ghast_tear", "가스트의 눈물");
+simple("prismarine_shard", "프리즈머린 조각");
+simple("prismarine_crystals", "프리즈머린 수정");
+simple("minecart", "광산 수레", { stack: 1 });
+simple("crossbow", "쇠뇌", { stack: 1, durability: 465 });
 for (const [c, ko] of COLORS) simple(`${c}_dye`, `${ko} 염료`);
 
 const food = (key: string, name: string, hunger: number, saturation: number, stack = 64) =>
@@ -196,6 +241,9 @@ for (const mat of Object.keys(ARMOR_MAT) as (keyof typeof ARMOR_MAT)[]) {
     });
   });
 }
+
+/* 레드스톤 가루는 들고 우클릭하면 레드스톤 선이 된다 */
+ITEMS.get("redstone")!.block = blockByKey("redstone_wire")!.id;
 
 export function item(key: string): ItemDef | undefined {
   return ITEMS.get(key);

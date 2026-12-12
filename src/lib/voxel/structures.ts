@@ -22,7 +22,15 @@ export type LootTable =
   | "mineshaft"
   | "igloo"
   | "ruined_portal"
-  | "swamp_hut";
+  | "swamp_hut"
+  | "nether_fortress"
+  | "stronghold_corridor"
+  | "stronghold_library"
+  | "shipwreck_supply"
+  | "shipwreck_treasure"
+  | "underwater_ruin"
+  | "pillager_outpost"
+  | "ocean_monument";
 
 type LootEntry = [item: string, weight: number, min: number, max: number];
 const LOOT: Record<LootTable, { rolls: [number, number]; entries: LootEntry[] }> = {
@@ -181,6 +189,105 @@ const LOOT: Record<LootTable, { rolls: [number, number]; entries: LootEntry[] }>
       ["bone", 10, 1, 4],
     ],
   },
+  nether_fortress: {
+    rolls: [2, 4],
+    entries: [
+      ["diamond", 5, 1, 3],
+      ["iron_ingot", 5, 1, 5],
+      ["gold_ingot", 15, 1, 3],
+      ["golden_sword", 5, 1, 1],
+      ["golden_chestplate", 5, 1, 1],
+      ["flint_and_steel", 5, 1, 1],
+      ["nether_wart", 5, 3, 7],
+      ["obsidian", 2, 2, 4],
+      ["iron_horse_armor", 5, 1, 1],
+    ],
+  },
+  stronghold_corridor: {
+    rolls: [2, 3],
+    entries: [
+      ["ender_pearl", 10, 1, 1],
+      ["diamond", 3, 1, 3],
+      ["iron_ingot", 10, 1, 5],
+      ["gold_ingot", 5, 1, 3],
+      ["redstone", 5, 4, 9],
+      ["bread", 15, 1, 3],
+      ["apple", 15, 1, 3],
+      ["iron_pickaxe", 5, 1, 1],
+      ["iron_sword", 5, 1, 1],
+      ["iron_chestplate", 5, 1, 1],
+      ["iron_helmet", 5, 1, 1],
+      ["golden_apple", 1, 1, 1],
+    ],
+  },
+  stronghold_library: {
+    rolls: [2, 10],
+    entries: [
+      ["book", 20, 1, 3],
+      ["paper", 20, 2, 7],
+      ["compass", 1, 1, 1],
+      ["emerald", 2, 1, 2],
+    ],
+  },
+  shipwreck_supply: {
+    rolls: [3, 10],
+    entries: [
+      ["paper", 8, 1, 12],
+      ["potato", 7, 2, 6],
+      ["coal", 6, 2, 8],
+      ["wheat", 7, 8, 21],
+      ["rotten_flesh", 5, 5, 24],
+      ["gunpowder", 3, 1, 5],
+      ["pumpkin", 2, 1, 3],
+      ["leather_helmet", 3, 1, 1],
+      ["leather_boots", 3, 1, 1],
+      ["bamboo", 2, 1, 3],
+    ],
+  },
+  shipwreck_treasure: {
+    rolls: [3, 6],
+    entries: [
+      ["iron_ingot", 90, 1, 5],
+      ["gold_ingot", 10, 1, 5],
+      ["emerald", 40, 1, 5],
+      ["diamond", 5, 1, 1],
+      ["lapis_lazuli", 20, 1, 10],
+      ["gold_nugget", 50, 1, 10],
+      ["iron_nugget", 50, 1, 10],
+    ],
+  },
+  underwater_ruin: {
+    rolls: [2, 8],
+    entries: [
+      ["coal", 10, 1, 4],
+      ["wheat", 10, 2, 3],
+      ["stone_axe", 2, 1, 1],
+      ["rotten_flesh", 5, 1, 1],
+      ["emerald", 1, 1, 1],
+      ["gold_nugget", 5, 1, 3],
+      ["golden_helmet", 1, 1, 1],
+      ["leather_chestplate", 1, 1, 1],
+    ],
+  },
+  pillager_outpost: {
+    rolls: [2, 4],
+    entries: [
+      ["crossbow", 1, 1, 1],
+      ["wheat", 7, 3, 5],
+      ["potato", 5, 2, 5],
+      ["carrot", 5, 3, 5],
+      ["dark_oak_log", 10, 2, 3],
+      ["string", 4, 1, 6],
+      ["arrow", 4, 2, 7],
+      ["tripwire_hook", 3, 1, 3],
+      ["iron_ingot", 3, 1, 3],
+      ["emerald", 1, 1, 3],
+    ],
+  },
+  ocean_monument: {
+    rolls: [1, 1],
+    entries: [["gold_block", 1, 1, 1]],
+  },
 };
 
 /** 표를 굴려 27칸 상자 내용을 만든다 (빈칸에 흩어 놓음) */
@@ -202,7 +309,7 @@ export function rollLoot(table: LootTable, rnd: () => number, valid: (id: string
 }
 
 /** 몬스터 생성기 meta → 몹 */
-export const SPAWNER_MOBS: MobKind[] = ["zombie", "skeleton", "spider"];
+export const SPAWNER_MOBS: MobKind[] = ["zombie", "skeleton", "spider", "silverfish", "blaze"];
 
 /* ───────────── 지은 결과 ───────────── */
 
@@ -213,7 +320,7 @@ export type StructureOut = {
 };
 
 /** 구조물 하나를 지으며 블록을 청크별로 모은다 */
-class Build {
+export class Build {
   readonly cells = new Map<string, number[]>();
   readonly loot = new Map<string, StructureOut["loot"]>();
   readonly spawners = new Map<string, StructureOut["spawners"]>();
@@ -251,7 +358,7 @@ class Build {
 }
 
 /** 지역 좌표계 (lx, ly, lz) 로 짓고 회전해 월드에 놓는다. 앞(문 쪽)은 지역 −z */
-class Piece {
+export class Piece {
   constructor(
     readonly b: Build,
     readonly ox: number,
@@ -411,7 +518,27 @@ const ID = {
   smithing: bid("smithing_table"),
   barrel: bid("barrel"),
   pumpkin: bid("pumpkin"),
-  composterLike: bid("hay_block"),
+  composterLike: bid("composter"),
+  lectern: bid("lectern"),
+  blastFurnace: bid("blast_furnace"),
+  smoker: bid("smoker"),
+  grindstone: bid("grindstone"),
+  brewing: bid("brewing_stand"),
+  loom: bid("loom"),
+  stonecutter: bid("stonecutter"),
+  cauldron: bid("cauldron"),
+  frame: bid("end_portal_frame"),
+  infested: bid("infested_stone_bricks"),
+  ironDoor: bid("iron_door"),
+  button: bid("stone_button"),
+  prismarine: bid("prismarine"),
+  prismBricks: bid("prismarine_bricks"),
+  darkPrism: bid("dark_prismarine"),
+  seaLantern: bid("sea_lantern"),
+  wetSponge: bid("wet_sponge"),
+  sand: B.sand,
+  gravel: B.gravel,
+  birchPlanks: bid("birch_planks"),
   fletching: bid("fletching_table"),
   cartography: bid("cartography_table"),
   dandelion: bid("dandelion"),
@@ -500,7 +627,20 @@ const VILLAGE_BIOMES: Partial<Record<BiomeKey, keyof typeof PALETTES>> = {
 
 /* ───────────── 배치 규칙 ───────────── */
 
-type Kind = "village" | "pyramid" | "igloo" | "swamp_hut" | "ruined_portal" | "well" | "mineshaft" | "jungle_temple";
+type Kind =
+  | "village"
+  | "pyramid"
+  | "igloo"
+  | "swamp_hut"
+  | "ruined_portal"
+  | "well"
+  | "mineshaft"
+  | "jungle_temple"
+  | "stronghold"
+  | "monument"
+  | "shipwreck"
+  | "ocean_ruin"
+  | "outpost";
 /** [격자 크기(청크), 시작점이 움직일 수 있는 범위(청크), 소금] — 마인크래프트 spacing/separation 을 따른다 */
 const RULES: Record<Kind, [number, number, number]> = {
   village: [26, 18, 10387312],
@@ -511,12 +651,31 @@ const RULES: Record<Kind, [number, number, number]> = {
   ruined_portal: [22, 15, 34222645],
   well: [10, 8, 40552],
   mineshaft: [9, 7, 2047],
+  stronghold: [64, 40, 0x5717],
+  monument: [32, 27, 10387313],
+  shipwreck: [24, 20, 165745295],
+  ocean_ruin: [20, 12, 14357621],
+  outpost: [32, 24, 165745296],
 };
 
 /** 위에 나무가 자라면 안 되는 구조물 */
-const TREE_FREE: Kind[] = ["village", "pyramid", "jungle_temple", "igloo", "swamp_hut", "well"];
+const TREE_FREE: Kind[] = ["village", "pyramid", "jungle_temple", "igloo", "swamp_hut", "well", "outpost"];
 /** 구조물이 걸칠 수 있는 최대 반경 (블록) */
-const REACH: Record<Kind, number> = { village: 104, pyramid: 16, jungle_temple: 12, igloo: 12, swamp_hut: 10, ruined_portal: 12, well: 6, mineshaft: 92 };
+const REACH: Record<Kind, number> = {
+  village: 104,
+  pyramid: 16,
+  jungle_temple: 12,
+  igloo: 12,
+  swamp_hut: 10,
+  ruined_portal: 12,
+  well: 6,
+  mineshaft: 92,
+  stronghold: 56,
+  monument: 32,
+  shipwreck: 14,
+  ocean_ruin: 10,
+  outpost: 20,
+};
 
 export class Structures {
   private cache = new Map<string, Build | null>();
@@ -594,7 +753,60 @@ export class Structures {
         return biome === "desert" && col.h > SEA && r() < 0.35 ? this.well(x, z) : null;
       case "mineshaft":
         return r() < 0.45 ? this.mineshaft(x, z, r) : null;
+      case "stronghold":
+        return this.stronghold(x, z, r);
+      case "monument": {
+        if (biome !== "deep_ocean") return null;
+        for (const [dx, dz] of [
+          [-29, -29],
+          [29, -29],
+          [-29, 29],
+          [29, 29],
+        ] as const)
+          if (this.ground(x + dx, z + dz) > SEA - 10) return null;
+        return this.monument(x, z, r);
+      }
+      case "shipwreck":
+        return (biome.includes("ocean") && col.h < SEA - 4) || (biome === "beach" && r() < 0.4) ? this.shipwreck(x, z, r) : null;
+      case "ocean_ruin":
+        return biome.includes("ocean") && col.h < SEA - 3 ? this.oceanRuin(x, z, r, col.temp > 0.2) : null;
+      case "outpost": {
+        if (!["plains", "desert", "savanna", "taiga", "snowy_plains", "sunflower_plains", "snowy_taiga"].includes(biome) || col.h <= SEA) return null;
+        if (this.villageNear(x, z)) return null;
+        return this.outpost(x, z, r);
+      }
     }
+  }
+
+  private villageNear(x: number, z: number) {
+    const sp = RULES.village[0];
+    const cx = Math.floor(x / CS / sp);
+    const cz = Math.floor(z / CS / sp);
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const s = this.start("village", cx + dx, cz + dz);
+        if (Math.hypot(s.x - x, s.z - z) < 200 && this.built("village", cx + dx, cz + dz)) return true;
+      }
+    return false;
+  }
+
+  /** 엔더의 눈이 날아갈 가장 가까운 요새의 차원문 방 */
+  nearestStronghold(x: number, z: number): [number, number] {
+    const sp = RULES.stronghold[0];
+    const rx = Math.floor(x / CS / sp);
+    const rz = Math.floor(z / CS / sp);
+    let best: [number, number] = [0, 0];
+    let bd = Infinity;
+    for (let dz = -2; dz <= 2; dz++)
+      for (let dx = -2; dx <= 2; dx++) {
+        const s = this.start("stronghold", rx + dx, rz + dz);
+        const d = Math.hypot(s.x - x, s.z - z);
+        if (d < bd) {
+          bd = d;
+          best = [s.x, s.z];
+        }
+      }
+    return best;
   }
 
   /** 이 청크와 겹칠 수 있는 구조물들 */
@@ -896,6 +1108,7 @@ export class Structures {
     this.roof(p, W, D, 3, pal);
     p.bed(1, 1, 2, r() < 0.5 ? ID.redBed : ID.whiteBed, 0);
     p.set(3, 1, 3, ID.craftingTable);
+    this.workstation(p, 1, 1, 3, r);
     this.interiorLight(p, 3, 1, 1);
   }
 
@@ -909,6 +1122,7 @@ export class Structures {
     p.chest(1, 1, 5, 0, pal.table);
     p.face(5, 1, 5, ID.furnace, 0);
     p.set(3, 1, 5, ID.craftingTable);
+    this.workstation(p, 5, 1, 1, r);
     this.interiorLight(p, 3, 1, 3);
     if (r() < 0.5) p.set(1, 1, 1, ID.whiteCarpet + 0);
   }
@@ -929,6 +1143,7 @@ export class Structures {
     p.face(7, 1, D - 2, ID.furnace, 0);
     p.set(7, 1, 2, ID.bookshelf);
     p.set(7, 2, 2, ID.bookshelf);
+    this.workstation(p, 2, 1, 2, r);
     this.interiorLight(p, 4, 1, 3);
     this.interiorLight(p, 4, 5, 4);
   }
@@ -953,9 +1168,10 @@ export class Structures {
     p.set(2, 0, D - 3, ID.lava);
     p.set(1, 1, D - 3, ID.ironBars);
     p.set(2, 1, D - 3, ID.ironBars);
-    p.face(3, 1, D - 2, ID.furnace, 0);
+    p.face(3, 1, D - 2, ID.blastFurnace, 0);
     p.face(3, 2, D - 2, ID.furnace, 0);
     p.set(1, 1, 1, ID.smithing);
+    p.face(2, 1, 1, ID.grindstone, 0);
     p.chest(5, 1, 3, 1, "village_smith");
     p.door(5, 1, 4, pal.door, 1);
     p.bed(5, 1, D - 2, ID.redBed, 2);
@@ -975,6 +1191,7 @@ export class Structures {
     for (let lz = 2; lz < D - 2; lz++) p.set(1, 1, lz, ID.bookshelf);
     p.set(W - 2, 1, 2, ID.craftingTable);
     p.set(W - 2, 1, 3, ID.cartography);
+    p.face(W - 2, 1, 4, ID.lectern, 3);
     p.bed(W - 3, 1, 5, ID.redBed, 2);
     this.interiorLight(p, 4, 1, 2);
     this.interiorLight(p, 2, 1, D - 3);
@@ -1056,6 +1273,15 @@ export class Structures {
     }
     for (let lz = 0; lz <= 3; lz++) for (let lx = 0; lx <= 3; lx++) p.set(lx, 4, lz, ID.cobbleSlab);
     p.set(5, 1, 1, ID.bell);
+    const [gx, gy, gz] = p.world(5, 1, 4);
+    b.animal(gx, gy, gz, "iron_golem");
+  }
+
+  /** 집 안 일터 블록 하나 (주민 직업이 여기서 정해진다) */
+  private workstation(p: Piece, lx: number, ly: number, lz: number, r: () => number) {
+    const list = [ID.smoker, ID.loom, ID.stonecutter, ID.cauldron, ID.brewing, ID.fletching, ID.barrel, ID.composterLike, ID.lectern, ID.cartography];
+    const id = list[Math.floor(r() * list.length)]!;
+    p.face(lx, ly, lz, id, 0);
   }
 
   /* ───────────── 사막 피라미드 ───────────── */
@@ -1439,6 +1665,312 @@ export class Structures {
   }
 
   /* ───────────── 던전 (청크 안에서만) ───────────── */
+
+  /* ───────────── 요새 (엔드 차원문) ───────────── */
+
+  private stronghold(x: number, z: number, r: () => number): Build {
+    const b = new Build();
+    const Y = 18 + Math.floor(r() * 12);
+    const p = Piece.centered(b, x, Y, z, Math.floor(r() * 4), 0, 0);
+    const brick = () => {
+      const v = r();
+      return v < 0.6 ? ID.stoneBricks : v < 0.8 ? ID.mossyBricks : v < 0.95 ? ID.crackedBricks : ID.infested;
+    };
+    /** 벽돌 껍데기 + 안은 비운 상자 */
+    const shell = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+      for (let y = y0; y <= y1; y++)
+        for (let lz = z0; lz <= z1; lz++)
+          for (let lx = x0; lx <= x1; lx++) {
+            const edge = lx === x0 || lx === x1 || lz === z0 || lz === z1 || y === y0 || y === y1;
+            p.set(lx, y, lz, edge ? brick() : 0);
+          }
+    };
+    const open = (x0: number, z0: number, x1: number, z1: number, h = 3) => {
+      for (let y = 1; y <= h; y++) for (let lz = z0; lz <= z1; lz++) for (let lx = x0; lx <= x1; lx++) p.set(lx, y, lz, 0);
+    };
+
+    /* 차원문 방 */
+    shell(-6, 0, -9, 6, 8, 9);
+    for (let lz = 0; lz <= 7; lz++) for (let lx = -3; lx <= 3; lx++) p.set(lx, 1, lz, ID.stoneBricks);
+    for (let lz = 2; lz <= 4; lz++) for (let lx = -1; lx <= 1; lx++) p.set(lx, 1, lz, ID.lava);
+    for (let lx = -1; lx <= 1; lx++) p.face(lx, 1, -1, ID.brickStairs, 1);
+    for (let lx = -3; lx <= 3; lx++) if (Math.abs(lx) > 1) p.set(lx, 1, -1, ID.stoneBricks);
+    const eye = () => (r() < 0.1 ? 4 : 0);
+    for (let lz = 2; lz <= 4; lz++) {
+      p.face(-2, 2, lz, ID.frame, 2, eye());
+      p.face(2, 2, lz, ID.frame, 3, eye());
+    }
+    for (let lx = -1; lx <= 1; lx++) {
+      p.face(lx, 2, 1, ID.frame, 0, eye());
+      p.face(lx, 2, 5, ID.frame, 1, eye());
+    }
+    // 양옆 용암 웅덩이 · 철창 창문
+    for (const lx of [-5, 5]) for (let lz = 4; lz <= 7; lz++) p.set(lx, 0, lz, ID.lava);
+    for (const lx of [-6, 6]) for (let lz = -6; lz <= 6; lz += 3) for (let y = 3; y <= 4; y++) p.set(lx, y, lz, ID.ironBars);
+    b.spawner(...p.world(0, 1, -5), 3);
+    open(-1, -9, 1, -9);
+
+    /* 긴 복도 */
+    shell(-2, 0, -42, 2, 4, -10);
+    open(-1, -10, 1, -9);
+    for (let lz = -40; lz <= -12; lz += 7) p.set(-1, 2, lz, ID.torch, ladderMeta(p, 3));
+    for (let lz = -40; lz <= -12; lz++) if (r() < 0.05) p.set(r() < 0.5 ? -1 : 1, 1, lz, ID.cobweb);
+    /* 갈림길 */
+    shell(-25, 0, -27, -3, 4, -23);
+    shell(3, 0, -27, 25, 4, -23);
+    open(-3, -26, 3, -24);
+    open(-24, -26, -3, -24);
+    open(3, -26, 24, -24);
+
+    /* 서재 (+x) */
+    shell(25, 0, -34, 39, 9, -16);
+    open(25, -26, 25, -24);
+    for (let lz = -33; lz <= -17; lz++)
+      for (let lx = 26; lx <= 38; lx++) {
+        const wallSide = lx === 26 || lx === 38 || lz === -33 || lz === -17;
+        if (!wallSide) continue;
+        if (lx === 26 && lz >= -26 && lz <= -24) continue;
+        for (let y = 1; y <= 4; y++) p.set(lx, y, lz, ID.bookshelf);
+      }
+    for (const lz of [-30, -26, -22, -19]) for (let lx = 29; lx <= 35; lx++) for (let y = 1; y <= 3; y++) p.set(lx, y, lz, lx === 32 ? 0 : ID.bookshelf);
+    for (let lz = -32; lz <= -18; lz++) for (let lx = 27; lx <= 37; lx++) if (r() < 0.04) p.set(lx, 4 + Math.floor(r() * 4), lz, ID.cobweb);
+    p.chest(37, 1, -18, 3, "stronghold_library");
+    if (r() < 0.6) p.chest(37, 1, -32, 3, "stronghold_library");
+    for (const lz of [-30, -22]) p.set(31, 4, lz, ID.lantern);
+
+    /* 창고 (−x) : 철문 + 버튼 */
+    shell(-33, 0, -29, -25, 5, -21);
+    open(-25, -25, -25, -25, 2);
+    p.door(-25, 1, -25, ID.ironDoor, 2);
+    p.set(-24, 2, -24, ID.button, p.dir(2));
+    p.set(-26, 2, -26, ID.button, p.dir(3));
+    p.chest(-32, 1, -28, 2, "stronghold_corridor");
+    p.chest(-32, 1, -22, 2, "stronghold_corridor");
+    p.set(-29, 2, -28, ID.torch, ladderMeta(p, 1));
+
+    /* 감옥 (−z 끝) */
+    shell(-6, 0, -52, 6, 6, -43);
+    open(-1, -43, 1, -42);
+    for (let y = 1; y <= 3; y++)
+      for (let lz = -51; lz <= -48; lz++) {
+        p.set(-2, y, lz, ID.stoneBricks);
+        p.set(2, y, lz, ID.stoneBricks);
+      }
+    for (let lx = -5; lx <= 5; lx++) if (Math.abs(lx) !== 2) for (let y = 1; y <= 3; y++) p.set(lx, y, -48, ID.ironBars);
+    p.door(-4, 1, -48, ID.ironDoor, 0);
+    p.door(4, 1, -48, ID.ironDoor, 0);
+    p.set(0, 3, -44, ID.torch, ladderMeta(p, 0));
+    return b;
+  }
+
+  /* ───────────── 해저 유적 ───────────── */
+
+  private monument(x: number, z: number, r: () => number): Build {
+    const b = new Build();
+    const Y = SEA - 24;
+    const set = (dx: number, y: number, dz: number, id: number) => b.set(x + dx, Y + y, z + dz, id);
+    // 터 고르기: 물로 채우고 바닥 받침
+    for (let dz = -29; dz <= 29; dz++)
+      for (let dx = -29; dx <= 29; dx++) {
+        const g = this.ground(x + dx, z + dz);
+        for (let y = Y + 1; y <= SEA; y++) b.set(x + dx, y, z + dz, ID.water);
+        set(dx, 0, dz, ID.prismBricks);
+        if ((dx % 7 === 0 && dz % 7 === 0) || Math.abs(dx) === 29 || Math.abs(dz) === 29) for (let y = Math.min(g, Y); y < Y; y++) b.set(x + dx, y, z + dz, ID.prismarine);
+      }
+    /** 속이 물로 찬 상자 껍데기 */
+    const shell = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, top = true) => {
+      for (let y = y0; y <= y1; y++)
+        for (let dz = z0; dz <= z1; dz++)
+          for (let dx = x0; dx <= x1; dx++) {
+            const side = dx === x0 || dx === x1 || dz === z0 || dz === z1;
+            const roof = y === y1 && top;
+            if (!side && !roof) continue;
+            const corner = (dx === x0 || dx === x1) && (dz === z0 || dz === z1);
+            let id = y === y1 || y === y0 ? ID.darkPrism : ID.prismBricks;
+            if (corner && y === y1) id = ID.seaLantern;
+            else if (side && !roof && y === y0 + 3 && (dx + dz) % 6 === 0) id = ID.seaLantern;
+            else if (side && !roof && r() < 0.25) id = ID.prismarine;
+            set(dx, y, dz, id);
+          }
+    };
+    shell(-22, 1, -22, 22, 8, 22);
+    shell(-14, 9, -14, 14, 15, 14);
+    shell(-7, 16, -7, 7, 21, 7);
+    // 위층으로 뚫린 구멍
+    for (let dz = -12; dz <= 12; dz++) for (let dx = -12; dx <= 12; dx++) set(dx, 8, dz, ID.water);
+    for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) set(dx, 15, dz, ID.water);
+    // 양 날개 탑
+    for (const side of [-1, 1]) {
+      shell(side < 0 ? -29 : 23, 1, -14, side < 0 ? -23 : 29, 12, 14);
+      for (let dz = -2; dz <= 2; dz++) for (let y = 2; y <= 5; y++) set(side * 22, y, dz, ID.water);
+    }
+    // 정문
+    for (let dx = -2; dx <= 2; dx++) for (let y = 1; y <= 5; y++) set(dx, y, -22, ID.water);
+    for (const dx of [-3, 3]) for (let y = 1; y <= 7; y++) for (let dz = -27; dz <= -22; dz++) set(dx, y, dz, y === 7 ? ID.seaLantern : ID.prismBricks);
+    for (let dx = -3; dx <= 3; dx++) for (let dz = -27; dz <= -22; dz++) set(dx, 7, dz, ID.darkPrism);
+    // 안쪽 칸막이
+    for (const dz of [-8, 8])
+      for (let dx = -21; dx <= 21; dx++) {
+        if (Math.abs(dx) < 3 || Math.abs(dx) % 9 === 0) continue;
+        for (let y = 1; y <= 4; y++) set(dx, y, dz, ID.prismBricks);
+      }
+    // 금 블록 8개를 감싼 핵
+    for (let dz = -3; dz <= 2; dz++)
+      for (let dx = -3; dx <= 2; dx++)
+        for (let y = 1; y <= 5; y++) {
+          const edge = dx === -3 || dx === 2 || dz === -3 || dz === 2 || y === 1 || y === 5;
+          set(dx, y, dz, edge ? ID.darkPrism : ID.water);
+        }
+    for (let dz = -1; dz <= 0; dz++) for (let dx = -1; dx <= 0; dx++) for (let y = 2; y <= 3; y++) set(dx, y, dz, ID.goldBlock);
+    for (let y = 2; y <= 3; y++) set(-1, y, -3, ID.water);
+    // 스펀지 방 천장
+    for (let i = 0; i < 10; i++) set(-12 + Math.floor(r() * 24), 14, -12 + Math.floor(r() * 24), ID.wetSponge);
+    // 수호자
+    for (let i = 0; i < 7; i++) {
+      const a = r() * Math.PI * 2;
+      const d = 6 + r() * 20;
+      b.animal(x + Math.round(Math.cos(a) * d), Y + 2 + Math.floor(r() * 12), z + Math.round(Math.sin(a) * d), "guardian");
+    }
+    return b;
+  }
+
+  /* ───────────── 난파선 ───────────── */
+
+  private shipwreck(x: number, z: number, r: () => number): Build {
+    const b = new Build();
+    const g = this.ground(x, z);
+    const beached = g > SEA;
+    const p = Piece.centered(b, x, g - 1, z, Math.floor(r() * 4), 0, 8);
+    const plank = r() < 0.5 ? ID.sprucePlanks : ID.oakPlanks;
+    const log = plank === ID.sprucePlanks ? ID.spruceLog : ID.oakLog;
+    const empty = (wy: number) => (wy <= SEA && !beached ? ID.water : 0);
+    const put = (lx: number, ly: number, lz: number, id: number) => {
+      if (id !== 0 && r() < 0.12) id = empty(p.oy + ly);
+      p.set(lx, ly, lz, id);
+    };
+    for (let lz = 0; lz <= 17; lz++) {
+      const narrow = lz < 3 ? 3 - lz : lz > 15 ? lz - 15 : 0;
+      const half = 3 - Math.min(2, narrow);
+      for (let ly = 0; ly <= 4; ly++) {
+        const w = ly === 0 ? Math.max(0, half - 2) : ly === 1 ? half - 1 : half;
+        for (let lx = -half; lx <= half; lx++) {
+          if (Math.abs(lx) > w) continue;
+          const hull = ly === 0 || Math.abs(lx) === w || lz === 0 || lz === 17;
+          if (ly === 4) put(lx, ly, lz, Math.abs(lx) === w ? log : r() < 0.7 ? plank : empty(p.oy + ly));
+          else if (hull) put(lx, ly, lz, plank);
+          else p.set(lx, ly, lz, empty(p.oy + ly));
+        }
+      }
+    }
+    // 선실
+    for (let lz = 12; lz <= 16; lz++)
+      for (let lx = -2; lx <= 2; lx++)
+        for (let ly = 5; ly <= 8; ly++) {
+          const wall = Math.abs(lx) === 2 || lz === 12 || lz === 16 || ly === 8;
+          if (lz === 12 && lx === 0 && ly <= 6) p.set(lx, ly, lz, empty(p.oy + ly));
+          else if (wall) put(lx, ly, lz, plank);
+          else p.set(lx, ly, lz, empty(p.oy + ly));
+        }
+    // 돛대
+    const mast = 5 + Math.floor(r() * 8);
+    for (let ly = 5; ly < 5 + mast; ly++) p.set(0, ly, 7, log, p.axis(0));
+    p.chest(0, 1, 4, 0, "shipwreck_supply");
+    p.chest(0, 5, 15, 0, "shipwreck_treasure");
+    if (r() < 0.5) p.chest(-1, 1, 10, 3, "shipwreck_supply");
+    return b;
+  }
+
+  /* ───────────── 바다 폐허 ───────────── */
+
+  private oceanRuin(x: number, z: number, r: () => number, warm: boolean): Build {
+    const b = new Build();
+    const big = r() < 0.3;
+    const n = big ? 9 : 5;
+    const g = this.ground(x, z);
+    const p = Piece.centered(b, x, g, z, Math.floor(r() * 4), Math.floor(n / 2), Math.floor(n / 2));
+    const stone = () => {
+      if (warm) return r() < 0.5 ? ID.sandstone : r() < 0.5 ? ID.cutSandstone : ID.chiseledSandstone;
+      const v = r();
+      return v < 0.5 ? ID.stoneBricks : v < 0.75 ? ID.mossyBricks : ID.crackedBricks;
+    };
+    for (let lz = 0; lz < n; lz++)
+      for (let lx = 0; lx < n; lx++) {
+        p.set(lx, 0, lz, r() < 0.8 ? stone() : warm ? ID.sand : ID.gravel);
+        const wall = lx === 0 || lz === 0 || lx === n - 1 || lz === n - 1;
+        const h = wall ? 1 + Math.floor(r() * (big ? 5 : 3)) : 0;
+        for (let y = 1; y <= h; y++) if (r() < 0.8) p.set(lx, y, lz, stone());
+        if (!wall) for (let y = 1; y <= 4; y++) p.set(lx, y, lz, p.oy + y <= SEA ? ID.water : 0);
+      }
+    p.chest(1, 1, 1, 0, "underwater_ruin");
+    return b;
+  }
+
+  /* ───────────── 약탈자 전초기지 ───────────── */
+
+  private outpost(x: number, z: number, r: () => number): Build {
+    const b = new Build();
+    const g = this.ground(x, z);
+    const p = Piece.centered(b, x, g, z, Math.floor(r() * 4), 0, 0);
+    const wall = ID.birchPlanks;
+    for (let lz = -5; lz <= 5; lz++)
+      for (let lx = -5; lx <= 5; lx++) {
+        const [wx, wz] = p.at(lx, lz);
+        const h = this.ground(wx, wz);
+        for (let y = h; y < g; y++) b.set(wx, y, wz, ID.cobble);
+        for (let y = g + 1; y <= g + 24; y++) b.set(wx, y, wz, 0);
+      }
+    for (let lz = -4; lz <= 4; lz++) for (let lx = -4; lx <= 4; lx++) p.set(lx, 0, lz, ID.cobble);
+    for (let y = 1; y <= 17; y++)
+      for (let lz = -3; lz <= 3; lz++)
+        for (let lx = -3; lx <= 3; lx++) {
+          const corner = Math.abs(lx) === 3 && Math.abs(lz) === 3;
+          const side = Math.abs(lx) === 3 || Math.abs(lz) === 3;
+          if (corner) p.set(lx, y, lz, ID.spruceLog);
+          else if (side) {
+            const win = (y % 6 === 3 || y % 6 === 4) && (lx === 0 || lz === 0);
+            const door = lz === -3 && lx === 0 && y <= 2;
+            p.set(lx, y, lz, win || door ? 0 : y === 1 ? ID.cobble : wall);
+          } else if (y % 6 === 0) p.set(lx, y, lz, lx === 2 && lz === 2 ? 0 : ID.sprucePlanks);
+        }
+    for (let y = 1; y <= 18; y++) p.set(2, y, 2, ID.ladder, ladderMeta(p, 0));
+    // 꼭대기 망루
+    for (let lz = -5; lz <= 5; lz++)
+      for (let lx = -5; lx <= 5; lx++) {
+        if (!(lx === 2 && lz === 2)) p.set(lx, 18, lz, ID.sprucePlanks);
+        const edge = Math.abs(lx) === 5 || Math.abs(lz) === 5;
+        if (edge) p.set(lx, 19, lz, ID.spruceFence);
+        if (Math.abs(lx) === 4 && Math.abs(lz) === 4) for (let y = 19; y <= 22; y++) p.set(lx, y, lz, ID.spruceLog);
+      }
+    for (let lz = -5; lz <= 5; lz++) for (let lx = -5; lx <= 5; lx++) p.set(lx, 23, lz, ID.spruceSlab);
+    p.chest(-3, 19, 3, 1, "pillager_outpost");
+    p.set(0, 19, -4, ID.torch, 0);
+    for (const [lx, ly, lz] of [
+      [0, 19, 0],
+      [-2, 19, -2],
+      [4, 1, -7],
+      [-5, 1, -8],
+      [6, 1, 3],
+    ] as const) {
+      const [wx, wy, wz] = p.world(lx, ly, lz);
+      b.animal(wx, wy, wz, "pillager");
+    }
+    // 철 골렘 우리
+    if (r() < 0.6) {
+      const ox = 11;
+      for (let lz = -2; lz <= 2; lz++)
+        for (let lx = ox - 2; lx <= ox + 2; lx++) {
+          const [wx, wz] = p.at(lx, lz);
+          const h = this.ground(wx, wz);
+          for (let y = h + 1; y <= h + 4; y++) b.set(wx, y, wz, 0);
+          const edge = Math.abs(lx - ox) === 2 || Math.abs(lz) === 2;
+          if (edge) for (let y = h + 1; y <= h + 3; y++) b.set(wx, y, wz, ID.spruceFence);
+          b.set(wx, h + 4, wz, ID.spruceSlab);
+        }
+      const [wx, wz] = p.at(ox, 0);
+      b.animal(wx, this.ground(wx, wz) + 1, wz, "iron_golem");
+    }
+    return b;
+  }
 
   private dungeons(blocks: Uint8Array, meta: Uint8Array, cx: number, cz: number, out: StructureOut) {
     const rnd = mulberry32((this.gen.seed ^ Math.imul(cx, 0x2f6b) ^ Math.imul(cz, 0x1a3d) ^ 0xd0d) >>> 0);

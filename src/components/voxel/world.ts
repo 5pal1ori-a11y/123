@@ -695,8 +695,8 @@ export class VoxelWorld {
       }
     };
 
-    const torch = (b: Buf, x: number, y: number, z: number, meta: number, lt: [number, number]) => {
-      const tile = this.tile("torch");
+    const torch = (b: Buf, x: number, y: number, z: number, meta: number, lt: [number, number], name = "torch") => {
+      const tile = this.tile(name);
       const u0 = tu[tile * 4]!;
       const v0 = tu[tile * 4 + 1]!;
       const du = (tu[tile * 4 + 2]! - u0) / 16;
@@ -759,9 +759,9 @@ export class VoxelWorld {
       const list = shapeBoxes(def, meta, (dx, dz) => ids[L(x + dx, y, z + dz)]!);
       if (!list) return;
       const lt = boxLight(x, y, z);
-      for (const bx of list) boxQuads(b, x, y, z, bx, def, meta, lt);
+      list.forEach((bx, i) => boxQuads(b, x, y, z, bx, def, meta, lt, i));
     };
-    const boxQuads = (b: Buf, x: number, y: number, z: number, bx: Box, def: BlockDef, meta: number, lt: [number, number]) => {
+    const boxQuads = (b: Buf, x: number, y: number, z: number, bx: Box, def: BlockDef, meta: number, lt: [number, number], bi = 0) => {
       const lo = [bx[0] / 16, bx[1] / 16, bx[2] / 16];
       const hi = [bx[3] / 16, bx[4] / 16, bx[5] / 16];
       for (let f = 0; f < 6; f++) {
@@ -781,7 +781,7 @@ export class VoxelWorld {
             lit = [Math.max(lt[0], nl[0]), Math.max(lt[1], nl[1])];
           } else if (ny2 < 0) continue;
         }
-        const { tile: tname, rot } = shapeTile(def, meta, f);
+        const { tile: tname, rot } = shapeTile(def, meta, f, bi);
         const tile = this.tile(tname);
         const u0 = tu[tile * 4]!;
         const v0 = tu[tile * 4 + 1]!;
@@ -859,7 +859,7 @@ export class VoxelWorld {
             ]);
           } else if (shape === "crop") {
             const lt = lightOf(x, y, z);
-            const tile = this.tile(`wheat_stage${Math.min(7, meta)}`);
+            const tile = this.tile(def.key === "nether_wart" ? `nether_wart_stage${[0, 1, 1, 2][meta & 3]}` : `wheat_stage${Math.min(7, meta)}`);
             crossQuads(buf, x, y - 1 / 16, z, tile, [1, 1, 1], lt, 0.6, [
               [0.25, 0, 0.25, 1],
               [0.75, 1, 0.75, 0],
@@ -867,7 +867,7 @@ export class VoxelWorld {
               [1, 0.25, 0, 0.25],
             ]);
           } else if (shape === "torch") {
-            torch(buf, x, y, z, meta, lightOf(x, y, z));
+            torch(buf, x, y, z, meta, lightOf(x, y, z), def.key === "torch" ? "torch" : def.key);
           } else if (shape === "ladder") {
             const w = 1 / 16;
             const pair: [number, number, number, number] = [

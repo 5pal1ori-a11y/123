@@ -2,7 +2,9 @@
 
 import type { Stack } from "./items";
 
-export type Offer = { give: Stack; give2?: Stack; get: Stack };
+export type Offer = { give: Stack; give2?: Stack; get: Stack; max?: number };
+/** 거래 화면에 보이는 한 줄: 남은 횟수 · 잠김 */
+export type OfferView = Offer & { i: number; uses: number; max: number; level: number; locked: boolean };
 export type Profession = { key: string; name: string; offers: Offer[] };
 
 const s = (id: string, count = 1): Stack => ({ id, count });
@@ -137,7 +139,82 @@ export const PROFESSIONS: Profession[] = [
   },
 ];
 
-/** 주민마다 같은 직업이 나오도록 아이디로 고른다 */
+PROFESSIONS.push(
+  {
+    key: "cartographer",
+    name: "지도 제작자",
+    offers: [
+      { give: s("paper", 24), get: E(1) },
+      { give: s("glass_pane", 11), get: E(1) },
+      { give: E(7), get: s("compass", 1) },
+      { give: E(1), get: s("paper", 8) },
+      { give: E(8), get: s("eye_of_ender", 1), max: 3 },
+    ],
+  },
+  {
+    key: "fisherman",
+    name: "어부",
+    offers: [
+      { give: s("string", 20), get: E(1) },
+      { give: s("coal", 10), get: E(1) },
+      { give: E(1), get: s("cooked_chicken", 6) },
+      { give: E(2), get: s("bucket", 1) },
+      { give: E(1), get: s("sponge", 1), max: 4 },
+    ],
+  },
+  {
+    key: "leatherworker",
+    name: "가죽 세공인",
+    offers: [
+      { give: s("leather", 6), get: E(1) },
+      { give: E(3), get: s("leather_leggings", 1) },
+      { give: E(7), get: s("leather_chestplate", 1) },
+      { give: s("flint", 26), get: E(1) },
+      { give: E(5), get: s("leather_helmet", 1) },
+      { give: E(4), get: s("leather_boots", 1) },
+    ],
+  },
+);
+for (const p of PROFESSIONS) {
+  if (p.key === "cleric") p.offers.push({ give: E(5), get: s("ender_pearl", 1), max: 4 }, { give: s("blaze_rod", 2), get: E(1) });
+  if (p.key === "armorer") p.offers.push({ give: E(4), get: s("bell", 1) });
+  if (p.key === "mason") p.offers.push({ give: s("quartz", 12), get: E(1) }, { give: E(1), get: s("quartz_block", 1) });
+}
+
+/** 일터 블록 → 직업 */
+export const JOB_BLOCKS: Record<string, string> = {
+  composter: "farmer",
+  lectern: "librarian",
+  blast_furnace: "armorer",
+  grindstone: "weaponsmith",
+  smithing_table: "toolsmith",
+  smoker: "butcher",
+  fletching_table: "fletcher",
+  brewing_stand: "cleric",
+  loom: "shepherd",
+  stonecutter: "mason",
+  cartography_table: "cartographer",
+  barrel: "fisherman",
+  cauldron: "leatherworker",
+};
+
+export const UNEMPLOYED: Profession = { key: "none", name: "무직", offers: [] };
+export const professionByKey = (k: string) => PROFESSIONS.find((p) => p.key === k) ?? UNEMPLOYED;
+
+/** 주민 등급: 초보자 · 견습생 · 숙련공 · 전문가 · 달인 (경험치 기준) */
+export const LEVEL_NAMES = ["초보자", "견습생", "숙련공", "전문가", "달인"];
+export const LEVEL_XP = [0, 10, 70, 150, 250];
+/** 거래 한 번에 주민이 얻는 경험치 (거래 등급별) */
+export const TRADE_XP = [2, 5, 10, 15, 30];
+/** 거래 번호 → 그 거래가 열리는 등급 (0~4). 등급마다 두 개씩 열린다 */
+export const offerLevel = (i: number) => Math.min(4, Math.floor(i / 2));
+export const levelOf = (xp: number) => {
+  let l = 0;
+  while (l < 4 && xp >= LEVEL_XP[l + 1]!) l++;
+  return l;
+};
+
+/** 주민마다 같은 직업이 나오도록 아이디로 고른다 (일터를 못 찾았을 때) */
 export function professionOf(seed: number): Profession {
   return PROFESSIONS[Math.abs(seed) % PROFESSIONS.length]!;
 }

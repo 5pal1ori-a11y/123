@@ -10,7 +10,13 @@
  *  - 문: 방향 | 4 열림 | 8 윗칸 | 16 경첩 오른쪽
  *  - 다락문: 방향 | 4 열림 | 8 위쪽에 붙음
  *  - 침대: 방향 | 4 머리 칸
- *  - 레일: 0 남북 · 1 동서
+ *  - 레일: 0 남북 · 1 동서 · 2~5 오르막(+x −x −z +z) · 6~9 굽은 길 | 16 전동 레일 켜짐
+ *  - 차원문: 1 x 방향으로 펼침 · 2 z 방향
+ *  - 레드스톤 가루: 신호 세기 0~15
+ *  - 레버 · 버튼: 붙은 면 0~3 벽(앞 방향) · 4 바닥 · 5 천장 | 8 켜짐
+ *  - 중계기: 방향 | 지연(0~3)<<2 | 16 켜짐 (방향은 입력 쪽, 출력은 반대)
+ *  - 피스톤: 방향 0~5 (+z −z +x −x +y −y) | 8 밀어냄 (머리는 | 8 끈끈이)
+ *  - 엔드 차원문 틀: 방향 | 4 엔더의 눈
  */
 
 import { BLOCKS, type BlockDef } from "./blocks";
@@ -25,11 +31,76 @@ export const FRONT: readonly (readonly [number, number])[] = [
   [-1, 0],
 ];
 
-export const BOX_SHAPES = new Set(["slab", "stairs", "fence", "pane", "gate", "door", "trapdoor", "bed", "rail", "plate", "lantern"]);
+export const BOX_SHAPES = new Set([
+  "slab",
+  "stairs",
+  "fence",
+  "pane",
+  "gate",
+  "door",
+  "trapdoor",
+  "bed",
+  "rail",
+  "plate",
+  "lantern",
+  "portal",
+  "wire",
+  "lever",
+  "button",
+  "repeater",
+  "piston",
+  "endportal",
+  "model",
+]);
 export const isBoxShape = (id: number) => BOX_SHAPES.has(BLOCKS[id]?.shape ?? "none");
 
 /** 반 블록 · 계단처럼 꽉 막혀 빛 · 충돌에서 단단한 것 */
-export const COLLIDE_SHAPES = new Set(["slab", "stairs", "fence", "pane", "gate", "door", "trapdoor", "bed", "lantern"]);
+export const COLLIDE_SHAPES = new Set(["slab", "stairs", "fence", "pane", "gate", "door", "trapdoor", "bed", "lantern", "repeater", "piston", "model"]);
+
+/** 6방향 (피스톤): +z −z +x −x +y −y */
+export const DIR6: readonly (readonly [number, number, number])[] = [
+  [0, 0, 1],
+  [0, 0, -1],
+  [1, 0, 0],
+  [-1, 0, 0],
+  [0, 1, 0],
+  [0, -1, 0],
+];
+/** 6방향 → 면 번호 (+x −x +y −y +z −z) */
+export const FACE_OF_DIR6 = [4, 5, 0, 1, 2, 3];
+
+/** 6방향 중 d 쪽으로 t 두께인 판 */
+function slab6(d: number, t: number): Box {
+  const [x, y, z] = DIR6[d]!;
+  const lo = x + y + z > 0 ? 16 - t : 0;
+  const hi = x + y + z > 0 ? 16 : t;
+  if (x) return [lo, 0, 0, hi, 16, 16];
+  if (y) return [0, lo, 0, 16, hi, 16];
+  return [0, 0, lo, 16, 16, hi];
+}
+/** d 축을 따라 a~b, 단면은 c~e 인 막대 */
+function rod6(d: number, a: number, b: number, c: number, e: number): Box {
+  const [x, y, z] = DIR6[d]!;
+  const pos = x + y + z > 0;
+  const lo = pos ? a : 16 - b;
+  const hi = pos ? b : 16 - a;
+  if (x) return [lo, c, c, hi, e, e];
+  if (y) return [c, lo, c, e, hi, e];
+  return [c, c, lo, e, e, hi];
+}
+
+/** 바닥에 붙은 모양 (앞 +z) 을 레버 · 버튼이 붙은 면으로 돌린다 */
+function attach(b: Box, at: number): Box {
+  const [x0, y0, z0, x1, y1, z1] = b;
+  if (at === 4) return b;
+  if (at === 5) return [x0, 16 - y1, z0, x1, 16 - y0, z1];
+  // 벽: 바닥에서의 높이(y) → 벽에서 떨어진 거리, z → 높이
+  const [fx, fz] = FRONT[at & 3]!;
+  if (fz === 1) return [x0, z0, y0, x1, z1, y1];
+  if (fz === -1) return [16 - x1, z0, 16 - y1, 16 - x0, z1, 16 - y0];
+  if (fx === 1) return [y0, z0, 16 - x1, y1, z1, 16 - x0];
+  return [16 - y1, z0, x0, 16 - y0, z1, x1];
+}
 
 const FULL: Box = [0, 0, 0, 16, 16, 16];
 
@@ -166,8 +237,60 @@ export function shapeBoxes(def: BlockDef, meta: number, nb: Neighbor | null, col
     }
     case "bed":
       return [[0, 3, 0, 16, 9, 16], ...(collision ? [] : bedLegs(dir, !!(meta & 4)))];
-    case "rail":
+    case "rail": {
+      if (collision) return [];
+      const r = meta & 15;
+      if (r >= 2 && r <= 5) {
+        // 오르막은 계단처럼 네 조각으로 그린다
+        const out: Box[] = [];
+        for (let i = 0; i < 4; i++) {
+          const y0 = i * 4;
+          if (r === 2) out.push([i * 4, y0, 0, i * 4 + 4, y0 + 1, 16]);
+          else if (r === 3) out.push([12 - i * 4, y0, 0, 16 - i * 4, y0 + 1, 16]);
+          else if (r === 4) out.push([0, y0, 12 - i * 4, 16, y0 + 1, 16 - i * 4]);
+          else out.push([0, y0, i * 4, 16, y0 + 1, i * 4 + 4]);
+        }
+        return out;
+      }
+      return [[0, 0, 0, 16, 1, 16]];
+    }
+    case "portal":
+      return [(meta & 3) === 2 ? [6, 0, 0, 10, 16, 16] : [0, 0, 6, 16, 16, 10]];
+    case "endportal":
+      return collision ? [] : [[0, 11, 0, 16, 12, 16]];
+    case "wire":
       return collision ? [] : [[0, 0, 0, 16, 1, 16]];
+    case "lever": {
+      if (collision) return [];
+      const at = meta & 7;
+      const on = meta & 8;
+      return [attach([5, 0, 4, 11, 3, 12], at), attach(on ? [7, 3, 9, 9, 10, 11] : [7, 3, 5, 9, 10, 7], at)];
+    }
+    case "button":
+      if (collision) return [];
+      return [attach([5, 0, 6, 11, meta & 8 ? 1 : 2, 10], meta & 7)];
+    case "repeater": {
+      if (collision) return [[0, 0, 0, 16, 2, 16]];
+      const [fx, fz] = FRONT[dir]!;
+      // 입력 쪽(앞) 횃불은 지연에 따라 움직이고, 출력 쪽 횃불은 고정
+      const delay = (meta >> 2) & 3;
+      const at = (d: number): Box => {
+        const cx = 8 + fx * d;
+        const cz = 8 + fz * d;
+        return [cx - 1, 2, cz - 1, cx + 1, 7, cz + 1];
+      };
+      return [[0, 0, 0, 16, 2, 16], at(-5), at(1 + delay * 2)];
+    }
+    case "piston": {
+      const d = meta & 7;
+      if (d > 5) return [FULL];
+      if (def.key === "piston_head") return [slab6(d, 4), rod6(d ^ 1, 4, 16, 6, 10)].map(clip);
+      if (!(meta & 8)) return [FULL];
+      return [slab6(d ^ 1, 12)];
+    }
+    case "model":
+      if (def.key === "end_portal_frame" && meta & 4 && !collision) return [[0, 0, 0, 16, 13, 16], [4, 13, 4, 12, 16, 12]];
+      return (def.boxes ?? [[0, 0, 0, 16, 16, 16]]) as unknown as Box[];
     case "plate":
       return collision ? [] : [[1, 0, 1, 15, 1, 15]];
     case "lantern":
@@ -184,6 +307,12 @@ export function shapeBoxes(def: BlockDef, meta: number, nb: Neighbor | null, col
     default:
       return null;
   }
+}
+
+/** 칸 밖으로 나간 상자는 잘라 낸다 */
+function clip(b: Box): Box {
+  const c = (v: number) => Math.max(0, Math.min(16, v));
+  return [c(b[0]), c(b[1]), c(b[2]), c(b[3]), c(b[4]), c(b[5])];
 }
 
 /** 침대 다리 — 머리 칸은 머리쪽 두 모서리, 발 칸은 발쪽 두 모서리 */
@@ -206,8 +335,48 @@ function bedLegs(dir: number, head: boolean): Box[] {
 }
 
 /** 상자 모양 블록의 면 텍스처 이름과 윗면 회전 (0~3) */
-export function shapeTile(def: BlockDef, meta: number, face: number): { tile: string; rot: number } {
+export function shapeTile(def: BlockDef, meta: number, face: number, box = 0): { tile: string; rot: number } {
   const dir = meta & 3;
+  switch (def.shape) {
+    case "rail":
+      if (def.key === "powered_rail") return { tile: meta & 16 ? "powered_rail_on" : "powered_rail", rot: (meta & 15) === 1 || (meta & 15) === 2 || (meta & 15) === 3 ? 1 : 0 };
+      if ((meta & 15) >= 6) return { tile: "rail_corner", rot: (meta & 15) - 6 };
+      return { tile: "rail", rot: (meta & 15) === 1 || (meta & 15) === 2 || (meta & 15) === 3 ? 1 : 0 };
+    case "wire":
+      return { tile: `redstone_dust_${Math.min(3, Math.ceil((meta & 15) / 5))}`, rot: 0 };
+    case "repeater":
+      if (box === 0) return { tile: face === 2 ? (meta & 16 ? "repeater_on" : "repeater") : "smooth_stone", rot: face === 2 ? BED_ROT[dir]! : 0 };
+      return { tile: meta & 16 ? "redstone_torch_tip" : "redstone_torch_off_tip", rot: 0 };
+    case "lever":
+      return { tile: box === 0 ? "cobblestone" : "lever_handle", rot: 0 };
+    case "piston": {
+      const d = meta & 7;
+      const front = FACE_OF_DIR6[d];
+      const back = FACE_OF_DIR6[d ^ 1];
+      const sticky = def.key === "sticky_piston" || (def.key === "piston_head" && meta & 8);
+      if (def.key === "piston_head") {
+        if (box === 0 && face === front) return { tile: sticky ? "piston_top_sticky" : "piston_top", rot: 0 };
+        return { tile: box === 0 ? "piston_top" : "piston_side", rot: 0 };
+      }
+      if (face === front) return { tile: meta & 8 ? "piston_inner" : sticky ? "piston_top_sticky" : "piston_top", rot: 0 };
+      if (face === back) return { tile: "piston_bottom", rot: 0 };
+      return { tile: "piston_side", rot: 0 };
+    }
+    case "portal":
+      return { tile: "nether_portal", rot: 0 };
+    case "endportal":
+      return { tile: "end_portal", rot: 0 };
+    case "model":
+      if (def.key === "end_portal_frame" && box === 1) return { tile: face === 2 ? "end_portal_frame_eye" : "end_portal_frame_eye_side", rot: 0 };
+      if (def.key === "lectern" && face === 2) return { tile: "lectern_top", rot: BED_ROT[dir]! };
+      if (def.key === "lectern" && box === 1) return { tile: "lectern_front", rot: 0 };
+      if (def.key === "grindstone" && box === 0) return { tile: face === 2 || face === 3 ? "grindstone_round" : "grindstone_side", rot: 0 };
+      if (def.key === "grindstone") return { tile: "grindstone_leg", rot: 0 };
+      if (def.key === "stonecutter" && box === 1) return { tile: "stonecutter_saw", rot: 0 };
+      if (def.key === "cauldron" && box === 0) return { tile: "cauldron_inner", rot: 0 };
+      if (def.key === "brewing_stand" && box > 0) return { tile: box < 4 ? "brewing_stand_base" : "glass", rot: 0 };
+      break;
+  }
   if (def.shape === "door") {
     const w = def.key.replace("_door", "");
     return { tile: face === 2 || face === 3 ? `${w}_trapdoor` : meta & 8 ? `${w}_door_top` : `${w}_door_bottom`, rot: 0 };
@@ -219,7 +388,6 @@ export function shapeTile(def: BlockDef, meta: number, face: number): { tile: st
     if (face === 3) return { tile: "oak_planks", rot: 0 };
     return { tile: `${c}_bed_side`, rot: 0 };
   }
-  if (def.shape === "rail") return { tile: "rail", rot: meta & 1 ? 1 : 0 };
   if (def.key === "lantern") return { tile: face === 2 || face === 3 ? "lantern_top" : "lantern_side", rot: 0 };
   if (def.key === "bell") return { tile: "bell_body", rot: 0 };
   return { tile: def.faces[face]!, rot: 0 };
@@ -242,4 +410,29 @@ export const SHAPE_TILES = [
   "lantern_top",
   "lantern_side",
   "bell_body",
+  "rail_corner",
+  "powered_rail_on",
+  "redstone_dust_0",
+  "redstone_dust_1",
+  "redstone_dust_2",
+  "redstone_dust_3",
+  "repeater_on",
+  "redstone_torch_tip",
+  "redstone_torch_off_tip",
+  "lever_handle",
+  "piston_top",
+  "piston_top_sticky",
+  "piston_inner",
+  "piston_bottom",
+  "end_portal_frame_eye",
+  "end_portal_frame_eye_side",
+  "lectern_front",
+  "grindstone_round",
+  "grindstone_leg",
+  "stonecutter_saw",
+  "cauldron_inner",
+  "brewing_stand_base",
+  "nether_wart_stage0",
+  "nether_wart_stage1",
+  "nether_wart_stage2",
 ];

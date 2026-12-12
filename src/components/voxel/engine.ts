@@ -5,9 +5,11 @@ import { enchantCosts, enchLevel, rollEnchants } from "@/lib/voxel/enchant";
 import { MINE_D, MINE_H, MINE_SPAWN, MINE_W, MineGen } from "@/lib/voxel/mine";
 import { mulberry32 } from "@/lib/voxel/noise";
 import { SMELT_SECONDS, SMELT_XP, SMELTING } from "@/lib/voxel/recipes";
-import { COLLIDE_SHAPES, FRONT, shapeBoxes } from "@/lib/voxel/shapes";
+import { COLLIDE_SHAPES, DIR6, FRONT, shapeBoxes } from "@/lib/voxel/shapes";
 import { rollLoot, SPAWNER_MOBS, type LootTable } from "@/lib/voxel/structures";
-import { professionOf, type Offer, type Profession } from "@/lib/voxel/trades";
+import { JOB_BLOCKS, LEVEL_NAMES, levelOf, offerLevel, professionByKey, TRADE_XP, type OfferView } from "@/lib/voxel/trades";
+import { DIM_BORDER, DIM_NAME, dimOf, END_OX, NETHER_OX, toNether, toOverworld, WORLD_BORDER, type Dim } from "@/lib/voxel/dims";
+import { Redstone } from "./redstone";
 import { tilePixels, T } from "@/lib/voxel/textures";
 import { CS, H, idx, isLeaf, treeShape, WorldGen, type ChunkData, type MobKind } from "@/lib/voxel/worldgen";
 import { buildFirstPersonArm, buildSteve, makeSkinTexture, poseSteve, type SteveLimbs } from "@/components/world/steve-model";
@@ -50,6 +52,10 @@ export type HudState = {
   /** 나침반 · 시계를 들면 보이는 글 */
   heldInfo: string | null;
   blocking: boolean;
+  /** 지금 있는 차원 */
+  dim: string;
+  /** 보스 체력 막대 (엔더 드래곤) */
+  boss: { name: string; frac: number } | null;
 };
 
 export type GuiOpen =
@@ -58,7 +64,7 @@ export type GuiOpen =
   | { kind: "furnace"; key: string }
   | { kind: "chest"; key: string }
   | { kind: "enchanting"; key: string }
-  | { kind: "trade"; mob: number; job: string; offers: Offer[] };
+  | { kind: "trade"; mob: number; job: string; level: string; xp: number; offers: OfferView[] };
 
 export type Furnace = { input: Stack | null; fuel: Stack | null; output: Stack | null; burn: number; burnMax: number; cook: number };
 
@@ -113,7 +119,16 @@ type SaveData = {
   xp?: number;
   /** 리스폰 지점이 침대인지 */
   bed?: boolean;
+  /** 광산 수레 위치 */
+  carts?: number[][];
+  /** 주민 직업 · 경험치 · 거래 횟수 */
+  villagers?: Record<string, VillagerState>;
 };
+
+type VillagerState = { job: string; xp: number; uses: number[]; restock: number; ws?: string };
+type Cart = { pos: THREE.Vector3; vel: THREE.Vector3; mesh: THREE.Group; mats: THREE.MeshBasicMaterial[]; hurt: number };
+type Fireball = { pos: THREE.Vector3; vel: THREE.Vector3; small: boolean; mesh: THREE.Mesh; life: number; fromPlayer?: boolean };
+type Thrown = { kind: "pearl" | "eye"; pos: THREE.Vector3; vel: THREE.Vector3; mesh: THREE.Mesh; life: number; target?: THREE.Vector3 };
 
 type Drop = { pos: THREE.Vector3; vel: THREE.Vector3; stack: Stack; age: number; obj: THREE.Mesh; mats: THREE.MeshBasicMaterial[]; spin: number };
 type Orb = { pos: THREE.Vector3; vel: THREE.Vector3; value: number; age: number; sprite: THREE.Sprite };
@@ -275,6 +290,21 @@ export class VoxelEngine {
   private hitWall = false;
   private eggT = new WeakMap<Mob, number>();
   private noteMeta = new Map<string, number>();
+  /* 레드스톤 · 광산 수레 · 차원 */
+  private rs!: Redstone;
+  private pressedPlates = new Set<string>();
+  private carts: Cart[] = [];
+  private riding: Cart | null = null;
+  private fireballs: Fireball[] = [];
+  private thrown: Thrown[] = [];
+  private portalT = 0;
+  private portalCool = 0;
+  private villagerState = new Map<string, VillagerState>();
+  /** 흐른 게임 시간 (초) — 주민 재입고 */
+  private worldTime = 0;
+  private beams = new Map<Mob, THREE.Line>();
+  private dragonGone = false;
+  private baseMinLight = 0;
 
   /* 블록 부수기 */
   private breakCell: [number, number, number] | null = null;
@@ -371,6 +401,7 @@ export class VoxelEngine {
     this.scene.add(this.ambient);
 
     this.mats = makeMaterials(getAtlas());
+    this.baseMinLight = this.mats.uniforms.uMinLight.value;
     this.shadowStub = createShadowStub(this.renderer);
     this.mats.uniforms.uShadowMap.value = this.shadowStub.depthTexture;
     if (this.mode !== "mine") {
@@ -389,6 +420,15 @@ export class VoxelEngine {
       this.world = new VoxelWorld(this.gen, group, this.mats, 0);
     }
 
+    this.rs = new Redstone({
+      get: (x, y, z) => this.world.get(x, y, z),
+      getMeta: (x, y, z) => this.world.getMeta(x, y, z),
+      set: (x, y, z, id, meta) => {
+        if (this.world.chunkAt(x, z)) this.world.set(x, y, z, id, meta);
+      },
+      actuate: (x, y, z, on) => this.actuate(x, y, z, on),
+      plateDown: (x, y, z) => this.pressedPlates.has(`${x},${y},${z}`),
+    });
     if (saved) this.applySave(saved);
     else if (this.multi) this.joinMulti(this.multi);
     else this.newGame();
@@ -527,6 +567,8 @@ export class VoxelEngine {
       furnaces: Object.fromEntries(this.furnaces),
       xp: this.xpTotal,
       bed: this.bedSpawn,
+      carts: this.carts.map((c) => [c.pos.x, c.pos.y, c.pos.z]),
+      villagers: Object.fromEntries(this.villagerState),
     };
     try {
       localStorage.setItem(this.saveKey(), JSON.stringify(data));
@@ -571,7 +613,10 @@ export class VoxelEngine {
     for (const [k, v] of Object.entries(d.furnaces ?? {})) this.furnaces.set(k, v);
     this.setXp(d.xp ?? 0);
     this.fallStart = this.pos.y;
+    for (const [k, v] of Object.entries(d.villagers ?? {})) this.villagerState.set(k, v);
+    for (const c of d.carts ?? []) if (c.length === 3) this.pendingCarts.push(c as [number, number, number]);
   }
+  private pendingCarts: [number, number, number][] = [];
 
   /* ───────────── 멀티 야생 ───────────── */
 
@@ -1053,8 +1098,17 @@ export class VoxelEngine {
   private attack() {
     if (this.dead) return;
     this.swingT = 0.3;
+    if (this.deflectFireball()) return;
     const hit = this.targetBlock();
     const mob = this.targetMob(3);
+    const cart = this.targetCart(3);
+    if (cart && (!hit || cart.dist < hit.dist) && (!mob || cart.dist < mob.dist)) {
+      cart.cart.hurt += 1;
+      cart.cart.vel.addScaledVector(this.lookDir().setY(0).normalize(), 2);
+      sfx.attack(false);
+      if (cart.cart.hurt >= 1.6) this.removeCart(cart.cart, this.mode === "wild");
+      return;
+    }
     if (mob && (!hit || mob.dist < hit.dist)) {
       const held = this.inv.held();
       const info = held ? item(held.id) : undefined;
@@ -1082,13 +1136,33 @@ export class VoxelEngine {
     }
   }
 
-  private hurtMob(m: Mob, dmg: number, dir: THREE.Vector3, knock = 1, looting = 0) {
+  private hurtMob(m: Mob, dmg: number, dir: THREE.Vector3, knock = 1, looting = 0, byPlayer = true) {
     if (m.hurtT > 0 || m.deadT > 0) return;
+    if (m.kind === "end_crystal") {
+      // 엔드 수정은 맞으면 크게 터진다
+      m.hp = 0;
+      m.deadT = 0.85;
+      m.model.root.visible = false;
+      this.beam(m, null, m.pos, 0);
+      this.explode(m.pos.x, m.pos.y + 0.5, m.pos.z, 6);
+      const dragon = this.mobs.find((d) => d.kind === "ender_dragon" && d.deadT <= 0);
+      if (dragon && dragon.pos.distanceTo(m.pos) < 40) this.hurtMob(dragon, 10, new THREE.Vector3(), 0, 0, false);
+      return;
+    }
+    if (m.kind === "enderman" && byPlayer && dmg > 0.05 && Math.random() < 0.3 && this.endermanWarp(m)) return;
     m.hp -= dmg;
     m.hurtT = 0.5;
-    m.fleeT = m.spec.hostile ? 0 : 5;
+    m.fleeT = m.spec.hostile || m.spec.neutral ? 0 : 5;
+    if (m.spec.neutral && byPlayer && dmg > 0.05) {
+      m.anger = 30;
+      m.foe = null;
+      // 좀비 피글린은 주변 무리까지 화가 난다
+      if (m.kind === "zombified_piglin")
+        for (const o of this.mobs) if (o.kind === "zombified_piglin" && o.pos.distanceTo(m.pos) < 20) o.anger = 30;
+    }
+    if (m.spec.heavy) knock = 0;
     const flat = Math.hypot(dir.x, dir.z);
-    if (flat > 1e-4) {
+    if (flat > 1e-4 && knock > 0) {
       m.vel.x = m.vel.x / 2 + (dir.x / flat) * KNOCK_H * knock;
       m.vel.z = m.vel.z / 2 + (dir.z / flat) * KNOCK_H * knock;
       if (m.onGround) m.vel.y = Math.min(KNOCK_V, m.vel.y / 2 + KNOCK_V);
@@ -1104,8 +1178,29 @@ export class VoxelEngine {
         const id = m.kind === "sheep" && d.item === "white_wool" ? `${m.woolColor ?? "white"}_wool` : d.item;
         if (n > 0) this.spawnDrop({ id: m.burnT > 0 && item(`cooked_${id}`) ? `cooked_${id}` : id, count: n }, m.pos.x, m.pos.y + 0.5, m.pos.z);
       }
-      if (this.mode === "wild") this.spawnOrbs(m.spec.hostile ? 5 : 1 + Math.floor(Math.random() * 3), m.pos.x, m.pos.y + 0.5, m.pos.z);
+      if (this.mode === "wild" && m.kind !== "ender_dragon") this.spawnOrbs(m.spec.xp ?? (m.spec.hostile ? 5 : 1 + Math.floor(Math.random() * 3)), m.pos.x, m.pos.y + 0.5, m.pos.z);
+      if (m.kind === "ender_dragon") this.dragonDied(m);
+      this.beam(m, null, m.pos, 0);
     }
+  }
+
+  /** 엔더맨 순간 이동 (맞거나 물에 닿으면) */
+  private endermanWarp(m: Mob) {
+    for (let i = 0; i < 16; i++) {
+      const x = Math.floor(m.pos.x + (Math.random() - 0.5) * 32);
+      const z = Math.floor(m.pos.z + (Math.random() - 0.5) * 32);
+      if (!this.world.chunkAt(x, z)) continue;
+      for (let y = Math.floor(m.pos.y) + 8; y > Math.floor(m.pos.y) - 8; y--) {
+        if (!solidAt(this.world.get(x, y - 1, z)) || this.world.get(x, y, z) || this.world.get(x, y + 1, z) || this.world.get(x, y + 2, z)) continue;
+        this.particles.burst(B.endPortal, Math.floor(m.pos.x), Math.floor(m.pos.y + 1), Math.floor(m.pos.z), 1);
+        m.pos.set(x + 0.5, y, z + 0.5);
+        m.vel.set(0, 0, 0);
+        m.fallStart = y;
+        sfx.teleport();
+        return true;
+      }
+    }
+    return false;
   }
 
   private breakTime(def: BlockDef, held: Stack | null) {
@@ -1197,6 +1292,18 @@ export class VoxelEngine {
     const held = byPlayer ? this.inv.held() : null;
     const meta = this.world.getMeta(x, y, z);
     this.world.set(x, y, z, 0);
+    if (id === B.pistonHead) {
+      const [dx, dy, dz] = DIR6[meta & 7]!;
+      const b = this.world.get(x - dx, y - dy, z - dz);
+      if ((b === B.piston || b === B.sticky) && this.world.getMeta(x - dx, y - dy, z - dz) & 8) this.breakBlock(x - dx, y - dy, z - dz, false);
+    } else if ((id === B.piston || id === B.sticky) && meta & 8) {
+      const [dx, dy, dz] = DIR6[meta & 7]!;
+      if (this.world.get(x + dx, y + dy, z + dz) === B.pistonHead) {
+        this.world.set(x + dx, y + dy, z + dz, 0);
+        this.afterChange(x + dx, y + dy, z + dz);
+      }
+    }
+    if (id === B.infested && this.mode === "wild" && !(byPlayer && enchLevel(this.inv.held(), "silk_touch"))) this.addMob("silverfish", x + 0.5, y, z + 0.5, false);
     const partner = this.partnerOf(x, y, z, def, meta);
     if (partner && this.world.get(partner[0], partner[1], partner[2]) === id) {
       this.world.set(partner[0], partner[1], partner[2], 0);
@@ -1249,7 +1356,9 @@ export class VoxelEngine {
   private dropsOf(def: BlockDef, meta: number, held: Stack | null): Stack[] {
     const tool = held ? item(held.id)?.tool : undefined;
     if (tool?.kind === "shears" && (isLeaf(def.id) || def.key === "short_grass" || def.key === "fern")) return [{ id: def.key, count: 1 }];
-    if (enchLevel(held, "silk_touch") && item(def.key) && def.shape !== "crop") return [{ id: def.key, count: 1 }];
+    if (enchLevel(held, "silk_touch") && item(def.item ?? def.key) && def.shape !== "crop" && def.id !== B.infested) return [{ id: def.item ?? def.key, count: 1 }];
+    if (def.id === B.netherWart) return [{ id: "nether_wart", count: (meta & 3) >= 3 ? 2 + Math.floor(Math.random() * (3 + enchLevel(held, "fortune"))) : 1 }];
+    if (def.id === B.infested) return [];
     const fortune = enchLevel(held, "fortune");
     if (fortune && oreOf(def.id) && def.drops?.length) {
       // 행운: 마인크래프트처럼 개수에 (0 ~ 레벨+1) 배를 곱하되 최소 1배
@@ -1264,7 +1373,7 @@ export class VoxelEngine {
       return [{ id: "wheat_seeds", count: 1 }];
     }
     if (isLeaf(def.id) && meta & 1 && !def.drops) return [];
-    if (!def.drops) return item(def.key) ? [{ id: def.key, count: 1 }] : [];
+    if (!def.drops) return item(def.item ?? def.key) ? [{ id: def.item ?? def.key, count: 1 }] : [];
     const out: Stack[] = [];
     for (const d of def.drops) {
       if (d.chance !== undefined && Math.random() >= d.chance) continue;
@@ -1276,9 +1385,26 @@ export class VoxelEngine {
 
   /** 블록이 바뀐 뒤: 받침 · 모래 떨어짐 · 물 흐름 */
   private afterChange(x: number, y: number, z: number) {
+    this.rs.dirty(x, y, z);
     const up = this.world.get(x, y + 1, z);
     const upDef = BLOCKS[up]!;
-    const wallMounted = upDef.shape === "ladder" || (upDef.shape === "torch" && this.world.getMeta(x, y + 1, z) >= 1);
+    const upMeta = this.world.getMeta(x, y + 1, z);
+    const wallMounted =
+      upDef.shape === "ladder" || (upDef.shape === "torch" && upMeta >= 1) || ((upDef.shape === "lever" || upDef.shape === "button") && (upMeta & 7) !== 4);
+    /* 레버 · 버튼: 붙어 있던 블록이 없어지면 떨어진다 */
+    for (const [dx, dy, dz] of DIR6) {
+      const ax = x + dx;
+      const ay = y + dy;
+      const az = z + dz;
+      const aid = this.world.get(ax, ay, az);
+      if (aid !== B.lever && aid !== B.button) continue;
+      const base = this.attachedTo(ax, ay, az);
+      if (base && base[0] === x && base[1] === y && base[2] === z && !solidAt(this.world.get(x, y, z))) this.breakBlock(ax, ay, az, false);
+    }
+    /* 차원문 틀이 깨지면 차원문이 사라진다 */
+    const selfId = this.world.get(x, y, z);
+    if (selfId !== B.obsidian && selfId !== B.netherPortal)
+      for (const [dx, dy, dz] of DIR6) if (this.world.get(x + dx, y + dy, z + dz) === B.netherPortal) this.collapsePortal(x + dx, y + dy, z + dz);
     if (up && upDef.needsSupport && !wallMounted && !this.supports(x, y, z, upDef)) this.breakBlock(x, y + 1, z, false);
     if (up && upDef.gravity && !solidAt(this.world.get(x, y, z))) this.fall(x, y + 1, z);
     const self = this.world.get(x, y, z);
@@ -1290,7 +1416,7 @@ export class VoxelEngine {
       [-1, 0, 4],
     ] as const) {
       const id = this.world.get(x + dx, y, z + dz);
-      if ((id === B.torch || id === B.ladder) && this.world.getMeta(x + dx, y, z + dz) === m && !solidAt(this.world.get(x, y, z))) this.breakBlock(x + dx, y, z + dz, false);
+      if ((id === B.torch || id === B.ladder || id === B.rTorch || id === B.rTorchOff) && this.world.getMeta(x + dx, y, z + dz) === m && !solidAt(this.world.get(x, y, z))) this.breakBlock(x + dx, y, z + dz, false);
     }
     for (const [dx, dy, dz] of [
       [0, 0, 0],
@@ -1308,6 +1434,7 @@ export class VoxelEngine {
     const below = this.world.get(x, y, z);
     if (def.needsSupport === "farmland") return below === B.farmland;
     if (def.needsSupport === "sand") return below === B.sand || below === B.grass || below === B.dirt || below === def.id;
+    if (def.needsSupport === "soul") return below === B.soulSand;
     if (def.needsSupport === "ground") return below === B.grass || below === B.dirt || below === B.farmland || below === B.grassSnow || below === def.id;
     return solidAt(below);
   }
@@ -1341,7 +1468,7 @@ export class VoxelEngine {
   /** 우클릭을 누르고 있는 동안 쓰는 것 (활 · 음식 · 우유 · 방패) */
   private holdUse(s: Stack | null) {
     if (!s) return false;
-    if (s.id === "bow") return this.inv.count("arrow") > 0;
+    if (s.id === "bow" || s.id === "crossbow") return this.inv.count("arrow") > 0;
     if (s.id === "shield" || s.id === "milk_bucket") return true;
     return Boolean(item(s.id)?.food) && (this.food < 20 || s.id === "golden_apple");
   }
@@ -1358,14 +1485,19 @@ export class VoxelEngine {
 
   private releaseUse() {
     const held = this.handStack(this.useOff);
-    if (held?.id === "bow" && this.bowT > 0.1) {
-      const charge = Math.min(1, this.bowT);
+    if ((held?.id === "bow" || held?.id === "crossbow") && this.bowT > 0.1) {
+      const cross = held.id === "crossbow";
+      if (cross && this.bowT < 1.25) {
+        this.bowT = 0;
+        return;
+      }
+      const charge = cross ? 1 : Math.min(1, this.bowT);
       if (this.inv.count("arrow") > 0) {
         if (!enchLevel(held, "infinity")) this.inv.take("arrow", 1);
         const e = this.eyePos();
         const d = this.lookDir();
         const power = enchLevel(held, "power");
-        this.shootArrow(e.addScaledVector(d, 0.5), d.multiplyScalar(48 * charge), true, Math.ceil(6 * charge * (power ? 1 + 0.25 * (power + 1) : 1)));
+        this.shootArrow(e.addScaledVector(d, 0.5), d.multiplyScalar((cross ? 60 : 48) * charge), true, cross ? 9 : Math.ceil(6 * charge * (power ? 1 + 0.25 * (power + 1) : 1)));
         sfx.bow();
         if (this.inv.damageHeld(1, this.useOff)) this.events.message("활이 부서졌어요");
         this.events.inv();
@@ -1394,7 +1526,7 @@ export class VoxelEngine {
       this.blockingOff = this.useOff;
       return;
     }
-    if (hand?.id === "bow" && this.holdUse(hand)) {
+    if ((hand?.id === "bow" || hand?.id === "crossbow") && this.holdUse(hand)) {
       this.bowT += dt;
       return;
     }
@@ -1444,12 +1576,36 @@ export class VoxelEngine {
       this.events.inv();
       return true;
     };
+    const cart = this.targetCart(3);
+    if (!off && cart && !this.riding && (!hit || cart.dist < hit.dist) && (!mob || cart.dist < mob.dist)) {
+      this.riding = cart.cart;
+      this.swingT = 0.3;
+      this.events.message("광산 수레에 탔습니다 · 웅크리면 내려요");
+      return true;
+    }
+    if (held?.id === "ender_pearl" && this.useCooldown <= 0.25) {
+      this.throwThing("pearl");
+      this.inv.consumeHeld(1, off);
+      this.useCooldown = 1;
+      return done();
+    }
+    if (held?.id === "eye_of_ender" && (!hit || hit.id !== B.frame)) {
+      if (this.dim() !== "overworld" || !this.gen) return false;
+      this.throwThing("eye");
+      this.inv.consumeHeld(1, off);
+      return done();
+    }
     if (mob && (!hit || mob.dist < hit.dist)) {
       const m = mob.mob;
       if (m.kind === "villager" && !off) {
-        const job = this.jobOf(m);
-        this.openGui({ kind: "trade", mob: m.id, job: job.name, offers: job.offers });
+        const g = this.tradeGui(m);
         sfx.mobSay("villager", 1);
+        if (!g) {
+          this.events.message("이 주민은 아직 직업이 없어요 · 근처에 일터 블록(퇴비통 · 독서대 · 용광로 …)을 두세요");
+          return true;
+        }
+        this.tradeTarget = m;
+        this.openGui(g);
         return true;
       }
       if (held?.id === "shears" && m.kind === "sheep" && !m.sheared) {
@@ -1514,6 +1670,7 @@ export class VoxelEngine {
     const nz = hit.z + fz;
 
     if (held.id === "flint_and_steel") {
+      if (hit.id === B.obsidian || this.world.get(nx, ny - 1, nz) === B.obsidian) this.lightPortal(nx, ny, nz);
       if (hit.id === B.tnt) {
         this.world.set(hit.x, hit.y, hit.z, 0);
         this.afterChange(hit.x, hit.y, hit.z);
@@ -1542,6 +1699,12 @@ export class VoxelEngine {
       const target = def.replaceable && !def.liquid ? [hit.x, hit.y, hit.z] : [nx, ny, nz];
       const cur = this.world.get(target[0]!, target[1]!, target[2]!);
       if (cur && !BLOCKS[cur]!.replaceable) return false;
+      if (held.id === "water_bucket" && this.dim() === "nether") {
+        sfx.ignite();
+        this.particles.burst(B.snowBlock, target[0]!, target[1]!, target[2]!, 1);
+        this.setHand(off, { id: "bucket", count: 1 });
+        return done();
+      }
       this.world.set(target[0]!, target[1]!, target[2]!, held.id === "water_bucket" ? B.water : B.lava, 0);
       sfx.splash(0.6);
       this.afterChange(target[0]!, target[1]!, target[2]!);
@@ -1557,6 +1720,20 @@ export class VoxelEngine {
     if (info?.tool?.kind === "hoe" && (hit.id === B.grass || hit.id === B.dirt) && fy === 1 && !this.world.get(hit.x, hit.y + 1, hit.z)) {
       this.world.set(hit.x, hit.y, hit.z, B.farmland);
       this.inv.damageHeld(1, off);
+      return done();
+    }
+    if (held.id === "minecart" && this.railAt(hit.x, hit.y, hit.z)) {
+      this.makeCart(hit.x + 0.5, hit.y, hit.z + 0.5);
+      this.inv.consumeHeld(1, off);
+      return done();
+    }
+    if (held.id === "eye_of_ender" && hit.id === B.frame) {
+      const m = this.world.getMeta(hit.x, hit.y, hit.z);
+      if (m & 4) return false;
+      this.world.set(hit.x, hit.y, hit.z, B.frame, m | 4);
+      sfx.portal(0.5);
+      this.inv.consumeHeld(1, off);
+      this.fillFrames(hit.x, hit.y, hit.z);
       return done();
     }
     if (held.id === "bone_meal") {
@@ -1598,7 +1775,10 @@ export class VoxelEngine {
     if (cur && !BLOCKS[cur]!.replaceable) return false;
     const place = BLOCKS[info.block]!;
     let meta = 0;
-    if (place.needsSupport) {
+    if (place.shape === "lever" || place.shape === "button") {
+      meta = fy === 1 ? 4 : fy === -1 ? 5 : fz === 1 ? 0 : fz === -1 ? 1 : fx === 1 ? 2 : 3;
+      if (!solidAt(this.world.get(px - fx, py - fy, pz - fz))) return false;
+    } else if (place.needsSupport) {
       if (place.shape === "torch" || place.shape === "ladder") {
         if (fy === 1 && place.shape === "torch") meta = 0;
         else if (fy !== 0) return false;
@@ -1621,6 +1801,15 @@ export class VoxelEngine {
       meta = [0, 2, 1, 3][q]!;
     }
     if (place.axis) meta = fx !== 0 ? 1 : fz !== 0 ? 2 : 0;
+    if (place.shape === "piston") {
+      // 피스톤 얼굴은 플레이어 쪽을 본다 (위 · 아래 포함)
+      const l = this.lookDir();
+      const ax = Math.abs(l.x);
+      const ay = Math.abs(l.y);
+      const az = Math.abs(l.z);
+      meta = ay > 0.7 && ay >= ax && ay >= az ? (l.y > 0 ? 5 : 4) : ax > az ? (l.x > 0 ? 3 : 2) : l.z > 0 ? 1 : 0;
+    }
+    if (place.id === B.frame) meta = (meta & 3);
     const frac = fy === 1 ? 0 : fy === -1 ? 1 : hitFrac - (py - hit.y);
     if (place.shape === "slab") meta = fy === -1 || (fy === 0 && frac > 0.5) ? 1 : 0;
     if (place.shape === "stairs" && (fy === -1 || (fy === 0 && frac > 0.5))) meta |= 4;
@@ -1664,33 +1853,25 @@ export class VoxelEngine {
       this.world.set(sx, sy, sz, place.id, sm);
     }
     sfx.block(soundOf(place), "place");
+    if (place.shape === "rail") {
+      this.shapeRail(px, py, pz, meta);
+      for (const [dx, dz] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const)
+        for (const dy of [0, 1, -1])
+          if (this.railAt(px + dx, py + dy, pz + dz) && this.railLinks(px + dx, py + dy, pz + dz).length <= 2) {
+            this.shapeRail(px + dx, py + dy, pz + dz, this.world.getMeta(px + dx, py + dy, pz + dz) & 15);
+            break;
+          }
+    }
+    if (place.id === B.sponge) this.soak(px, py, pz);
+    if (place.key === "pumpkin" || place.key === "jack_o_lantern") this.checkGolem(px, py, pz);
     this.afterChange(px, py, pz);
     this.inv.consumeHeld(1, off);
     return done();
-  }
-
-  private jobs = new WeakMap<Mob, Profession>();
-  /** 주민 직업: 처음 생긴 자리로 정해 다시 불러와도 같다 */
-  private jobOf(m: Mob) {
-    let j = this.jobs.get(m);
-    if (!j) {
-      j = professionOf(Math.floor(m.spawnX ?? m.pos.x) * 31 + Math.floor(m.spawnZ ?? m.pos.z) * 17);
-      this.jobs.set(m, j);
-    }
-    return j;
-  }
-
-  /** 주민과 거래 한 번. 재료가 모자라면 false */
-  trade(offer: Offer) {
-    const need = [offer.give, offer.give2].filter(Boolean) as Stack[];
-    if (need.some((n) => this.inv.count(n.id) < n.count)) return false;
-    for (const n of need) this.inv.take(n.id, n.count);
-    const left = this.inv.add({ ...offer.get });
-    if (left) this.spawnDrop({ id: offer.get.id, count: left }, this.pos.x, this.pos.y + 1, this.pos.z);
-    if (this.mode === "wild") this.spawnOrbs(3 + Math.floor(Math.random() * 4), this.pos.x, this.pos.y + 1, this.pos.z);
-    sfx.mobSay("villager", 1);
-    this.events.inv();
-    return true;
   }
 
   /** 두 칸짜리 블록(문 · 침대)의 다른 칸 */
@@ -1706,6 +1887,28 @@ export class VoxelEngine {
   /** 손에 든 것과 상관없이 우클릭으로 동작하는 블록. 했으면 true */
   private interact(x: number, y: number, z: number, def: BlockDef) {
     const meta = this.world.getMeta(x, y, z);
+    if (def.id === B.ironDoor) return false;
+    if (def.id === B.lever) {
+      this.world.set(x, y, z, B.lever, meta ^ 8);
+      sfx.click();
+      this.rs.dirty(x, y, z);
+      const base = this.attachedTo(x, y, z);
+      if (base) this.rs.dirty(base[0], base[1], base[2]);
+      return true;
+    }
+    if (def.id === B.button) {
+      this.rs.pressButton(x, y, z);
+      const base = this.attachedTo(x, y, z);
+      if (base) this.rs.dirty(base[0], base[1], base[2]);
+      sfx.click();
+      return true;
+    }
+    if (def.id === B.repeater) {
+      const d = (((meta >> 2) & 3) + 1) & 3;
+      this.world.set(x, y, z, B.repeater, (meta & ~12) | (d << 2));
+      sfx.click();
+      return true;
+    }
     if (def.shape === "door" || def.shape === "gate" || def.shape === "trapdoor") {
       const next = meta ^ 4;
       if (def.shape === "gate" && next & 4) {
@@ -1733,6 +1936,14 @@ export class VoxelEngine {
   /** 침대: 리스폰 지점을 정하고, 밤이면 아침까지 잔다 */
   private sleep(x: number, y: number, z: number) {
     if (this.mode !== "wild") return;
+    if (this.dim() !== "overworld") {
+      const meta = this.world.getMeta(x, y, z);
+      const p = this.partnerOf(x, y, z, BLOCKS[this.world.get(x, y, z)]!, meta);
+      this.world.set(x, y, z, 0);
+      if (p) this.world.set(p[0], p[1], p[2], 0);
+      this.explode(x + 0.5, y + 0.5, z + 0.5, 5);
+      return;
+    }
     this.spawn.set(x + 0.5, y + 1, z + 0.5);
     this.bedSpawn = true;
     const night = Math.sin(this.time * Math.PI * 2) < -0.04;
@@ -1759,6 +1970,22 @@ export class VoxelEngine {
     const y = Math.floor(this.pos.y + 0.05);
     const z = Math.floor(this.pos.z);
     const on = this.world.get(x, y, z) === B.plate;
+    const pk = `${x},${y},${z}`;
+    if (on && !this.pressedPlates.has(pk)) {
+      for (const k of this.pressedPlates) {
+        const [a, b, c] = k.split(",").map(Number) as [number, number, number];
+        this.rs.dirty(a, b, c);
+      }
+      this.pressedPlates.clear();
+      this.pressedPlates.add(pk);
+      this.rs.dirty(x, y, z);
+    } else if (!on && this.pressedPlates.size) {
+      for (const k of this.pressedPlates) {
+        const [a, b, c] = k.split(",").map(Number) as [number, number, number];
+        this.rs.dirty(a, b, c);
+      }
+      this.pressedPlates.clear();
+    }
     if (on && !this.onPlate) {
       sfx.click();
       for (let dy = -4; dy <= -1; dy++)
@@ -2263,13 +2490,19 @@ export class VoxelEngine {
     const player = this.pos;
     for (let i = this.mobs.length - 1; i >= 0; i--) {
       const m = this.mobs[i]!;
+      if ((m.kind === "ender_dragon" || m.kind === "end_crystal") && m.deadT <= 0) {
+        if (m.kind === "ender_dragon") this.updateDragon(m, dt);
+        else m.hurtT = Math.max(0, m.hurtT - dt);
+        animateMob(m, dt, 1, this.time * DAY_SECONDS);
+        continue;
+      }
       const chunk = this.world.chunkAt(m.pos.x, m.pos.z);
       if (!chunk) {
         this.removeMob(i);
         continue;
       }
       const dist = m.pos.distanceTo(player);
-      if (m.spec.hostile && dist > 80) {
+      if (m.spec.hostile && !m.persistent && dist > 80) {
         this.removeMob(i);
         continue;
       }
@@ -2295,10 +2528,12 @@ export class VoxelEngine {
       const inWater = BLOCKS[feet]!.liquid === "water";
       const inLava = BLOCKS[feet]!.liquid === "lava";
 
-      if (m.spec.burns && daylight > 0.7 && sky >= 15 && !inWater) {
+      if (m.spec.burns && daylight > 0.7 && sky >= 15 && !inWater && dimOf(m.pos.x) === "overworld") {
         m.burnT = 2;
       }
-      if (inLava) m.burnT = 6;
+      if (m.spec.fireproof) m.burnT = 0;
+      else if (inLava) m.burnT = 6;
+      if (m.kind === "enderman" && inWater && Math.random() < dt * 3) this.endermanWarp(m);
       if (m.burnT > 0) {
         m.burnT -= dt;
         if (Math.floor((m.burnT + dt) * 1) !== Math.floor(m.burnT * 1)) {
@@ -2313,19 +2548,112 @@ export class VoxelEngine {
       }
 
       let wantX = 0;
+      let wantY = 0;
       let wantZ = 0;
       let speed = m.spec.speed;
       const toPlayer = new THREE.Vector3(player.x - m.pos.x, 0, player.z - m.pos.z);
       const flat = toPlayer.length();
-      const angry =
-        m.spec.hostile && !this.dead && this.mode === "wild" && dist < 18 && (m.kind !== "spider" || daylight < 0.5 || sky * daylight < 9 || m.hp < m.spec.hp);
       const eye = m.pos.clone().setY(m.pos.y + m.spec.h * 0.85);
+      if (m.anger) m.anger = Math.max(0, m.anger - dt);
+      /* 엔더맨: 머리를 똑바로 쳐다보면 화난다 */
+      if (m.kind === "enderman" && !m.anger && !this.dead && dist < 64) {
+        const head = m.pos.clone().setY(m.pos.y + 2.6).sub(this.eyePos());
+        const hd = head.length();
+        if (head.normalize().dot(this.lookDir()) > 1 - 0.025 / Math.max(1, hd / 4) && this.canSee(this.eyePos(), m.pos.clone().setY(m.pos.y + 2.6))) {
+          m.anger = 30;
+          sfx.mobSay("enderman", 1);
+        }
+      }
+      /* 철 골렘: 주변 몬스터와 싸운다 */
+      let foe: Mob | null = null;
+      if (m.kind === "iron_golem" && !m.anger) {
+        if (!m.foe || m.foe.deadT > 0 || m.foe.pos.distanceTo(m.pos) > 20) {
+          m.foe = null;
+          let bd = 16;
+          for (const o of this.mobs)
+            if (o.spec.hostile && o.kind !== "creeper" && o.deadT <= 0 && o.pos.distanceTo(m.pos) < bd) {
+              bd = o.pos.distanceTo(m.pos);
+              m.foe = o;
+            }
+        }
+        foe = m.foe ?? null;
+      }
+      const range = m.kind === "ghast" ? 64 : m.spec.neutral ? 40 : m.kind === "guardian" ? 16 : 18;
+      const angry =
+        (m.spec.neutral ? (m.anger ?? 0) > 0 : m.spec.hostile) &&
+        !this.dead &&
+        this.mode === "wild" &&
+        dist < range &&
+        (m.kind !== "spider" || daylight < 0.5 || sky * daylight < 9 || m.hp < m.spec.hp);
       const sees = angry && this.canSee(eye, this.eyePos());
+      if (m.kind === "guardian" && !(angry && sees)) {
+        m.shootT = 0;
+        this.beam(m, null, m.pos, 0);
+      }
 
-      if (angry && sees) {
+      if (foe && !(angry && sees)) {
+        const to = new THREE.Vector3(foe.pos.x - m.pos.x, 0, foe.pos.z - m.pos.z);
+        const fd = to.length();
+        to.normalize();
+        wantX = to.x;
+        wantZ = to.z;
+        m.yaw = Math.atan2(to.x, to.z);
+        if (fd < 1.2 + foe.spec.w / 2 && m.attackT <= 0) {
+          m.attackT = 1.25;
+          this.hurtMob(foe, 7 + Math.random() * 14, to, 0.6, 0, false);
+          foe.vel.y = 8;
+        }
+      } else if (angry && sees) {
         m.target = null;
         toPlayer.normalize();
-        if (m.kind === "skeleton") {
+        if (m.kind === "ghast") {
+          if (flat > 20) {
+            wantX = toPlayer.x;
+            wantZ = toPlayer.z;
+          }
+          wantY = Math.max(-1, Math.min(1, (player.y + 6 - m.pos.y) / 4));
+          m.yaw = Math.atan2(toPlayer.x, toPlayer.z);
+          if (m.attackT <= 0) {
+            m.attackT = 3;
+            const dir = this.eyePos().sub(eye).normalize();
+            this.shootFireball(eye.clone().addScaledVector(dir, 2.6), dir.multiplyScalar(14), false);
+            sfx.fireball(this.volAt(m.pos));
+          }
+        } else if (m.kind === "blaze") {
+          if (flat > 8) {
+            wantX = toPlayer.x;
+            wantZ = toPlayer.z;
+          } else if (flat < 4) {
+            wantX = -toPlayer.x;
+            wantZ = -toPlayer.z;
+          }
+          wantY = Math.max(-1, Math.min(1, player.y + 2 - m.pos.y));
+          m.yaw = Math.atan2(toPlayer.x, toPlayer.z);
+          if (m.attackT <= 0 && flat < 24) {
+            m.attackT = 3.5;
+            for (let k = 0; k < 3; k++) {
+              const dir = this.eyePos().sub(eye).normalize();
+              dir.x += (Math.random() - 0.5) * 0.15;
+              dir.z += (Math.random() - 0.5) * 0.15;
+              this.shootFireball(eye.clone().addScaledVector(dir, 0.8 + k * 0.4), dir.normalize().multiplyScalar(16), true);
+            }
+            sfx.fireball(this.volAt(m.pos) * 0.6);
+          }
+        } else if (m.kind === "guardian") {
+          if (flat > 8) {
+            wantX = toPlayer.x;
+            wantZ = toPlayer.z;
+          }
+          wantY = Math.max(-1, Math.min(1, player.y + 0.5 - m.pos.y));
+          m.yaw = Math.atan2(toPlayer.x, toPlayer.z);
+          m.shootT = (m.shootT ?? 0) + dt;
+          this.beam(m, eye, this.eyePos().setY(this.eyePos().y - 0.3), m.shootT > 1.6 ? 0xffe08a : 0x8ae0ff);
+          if (m.shootT >= 2) {
+            m.shootT = 0;
+            sfx.beam(this.volAt(m.pos));
+            this.damage(6, "수호자의 레이저에 맞았습니다");
+          }
+        } else if (m.kind === "skeleton" || m.kind === "pillager") {
           if (flat < 5) {
             wantX = -toPlayer.x;
             wantZ = -toPlayer.z;
@@ -2340,7 +2668,9 @@ export class VoxelEngine {
             m.attackT = 1.6 + Math.random() * 0.8;
             const target = this.eyePos().add(new THREE.Vector3(0, -0.3 + flat * 0.025, 0));
             const dir = target.sub(eye).normalize();
-            this.shootArrow(eye.clone().addScaledVector(dir, 0.6), dir.multiplyScalar(26), false, 2 + Math.floor(Math.random() * 3));
+            const xb = m.kind === "pillager";
+            if (xb) m.attackT = 2.5;
+            this.shootArrow(eye.clone().addScaledVector(dir, 0.6), dir.multiplyScalar(xb ? 32 : 26), false, (xb ? 3 : 2) + Math.floor(Math.random() * 3));
           }
           m.yaw = Math.atan2(toPlayer.x, toPlayer.z);
         } else if (m.kind === "creeper") {
@@ -2369,7 +2699,9 @@ export class VoxelEngine {
           if (flat < reach && Math.abs(player.y - m.pos.y) < 1.6 && m.attackT <= 0) {
             m.attackT = 1;
             this.damage(m.spec.damage, `${m.spec.name}에게 죽었습니다`, toPlayer);
+            if (m.kind === "iron_golem") this.vel.y += 9;
           }
+          if (m.kind === "enderman" && flat > 12 && Math.random() < dt * 0.5) this.endermanWarp(m);
           if (m.kind === "spider" && flat < 4 && flat > 2 && m.onGround && Math.random() < dt * 2) {
             m.vel.y = 6;
             m.vel.x += toPlayer.x * 4;
@@ -2403,13 +2735,20 @@ export class VoxelEngine {
           }
         }
         if (wantX || wantZ) m.yaw = lerpAngle(m.yaw, Math.atan2(wantX, wantZ), Math.min(1, dt * 6));
+        if (m.kind === "ghast") wantY = Math.sin(this.time * 400 + m.id) * 0.3;
+        else if (m.kind === "blaze") wantY = -0.4;
+        else if (m.kind === "guardian") wantY = Math.sin(this.time * 300 + m.id) * 0.4;
       }
 
       /* 물리 */
-      const accel = m.onGround ? 10 : 2;
+      const swimming = m.spec.swim && inWater;
+      const accel = m.onGround || m.spec.fly || swimming ? 10 : 2;
       m.vel.x += (wantX * speed - m.vel.x) * Math.min(1, accel * dt);
       m.vel.z += (wantZ * speed - m.vel.z) * Math.min(1, accel * dt);
-      if (inWater || inLava) {
+      if (m.spec.fly || swimming) {
+        m.vel.y += (wantY * speed - m.vel.y) * Math.min(1, 3 * dt);
+        m.fallStart = m.pos.y;
+      } else if (inWater || inLava) {
         m.vel.y = Math.min(m.vel.y + 18 * dt, 2.2);
         m.fallStart = m.pos.y;
       } else m.vel.y -= GRAVITY * dt * (m.kind === "chicken" && m.vel.y < 0 ? 0.25 : 1);
@@ -2439,7 +2778,7 @@ export class VoxelEngine {
           m.pos.y = o && o.top <= m.pos.y + 0.01 ? o.top : Math.floor(ny) + 1;
           if (!m.onGround) {
             const fall = m.fallStart - m.pos.y;
-            if (fall > 3 && m.kind !== "chicken") {
+            if (fall > 3 && m.kind !== "chicken" && !m.spec.fly) {
               m.hp -= Math.floor(fall - 3);
               m.hurtT = 0.3;
               if (m.hp <= 0) this.hurtMob(m, 0.01, new THREE.Vector3());
@@ -2450,7 +2789,7 @@ export class VoxelEngine {
         }
         m.vel.y = 0;
       }
-      if (blocked && m.onGround && (wantX || wantZ)) m.vel.y = JUMP_V;
+      if (blocked && m.onGround && (wantX || wantZ) && !m.spec.fly && !swimming) m.vel.y = JUMP_V;
       if (m.pos.y < -20) {
         this.removeMob(i);
         continue;
@@ -2469,9 +2808,14 @@ export class VoxelEngine {
     this.spawnT -= dt;
     if (this.spawnT > 0 || this.mode !== "wild") return;
     this.spawnT = 1;
-    const hostile = this.mobs.filter((m) => m.spec.hostile).length;
+    const hostile = this.mobs.filter((m) => m.spec.hostile || m.spec.neutral).length;
     if (hostile >= 16) return;
     const daylight = this.daylight();
+    const dim = this.dim();
+    if (dim !== "overworld") {
+      this.spawnOtherDim(dim);
+      return;
+    }
     for (let attempt = 0; attempt < 4; attempt++) {
       const a = Math.random() * Math.PI * 2;
       const r = 24 + Math.random() * 24;
@@ -2486,9 +2830,49 @@ export class VoxelEngine {
         if (blk > 0 || sky * daylight > 7 * (15 / 15) * (daylight > 0.5 ? 0.5 : 1)) break;
         if (sky * daylight > 7) break;
         const roll = Math.random();
-        const kind: MobKind = roll < 0.3 ? "zombie" : roll < 0.55 ? "skeleton" : roll < 0.8 ? "creeper" : "spider";
+        const kind: MobKind = roll < 0.3 ? "zombie" : roll < 0.53 ? "skeleton" : roll < 0.76 ? "creeper" : roll < 0.96 ? "spider" : "enderman";
+        if (kind === "enderman" && (this.world.get(x, y + 2, z) || this.mobs.some((m) => m.kind === "enderman"))) break;
         if (kind === "spider" && (this.world.get(x + 1, y, z) || this.world.get(x - 1, y, z))) break;
         this.addMob(kind, x + 0.5, y, z + 0.5, false);
+        return;
+      }
+    }
+  }
+
+  /** 네더 · 엔드 몹 생성 (빛과 상관없이) */
+  private spawnOtherDim(dim: Dim) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 20 + Math.random() * 28;
+      const x = Math.floor(this.pos.x + Math.cos(a) * r);
+      const z = Math.floor(this.pos.z + Math.sin(a) * r);
+      if (!this.world.chunkAt(x, z)) continue;
+      const y0 = Math.floor(this.pos.y) + Math.floor((Math.random() - 0.3) * 30);
+      for (let y = Math.min(H - 6, y0 + 10); y > Math.max(2, y0 - 20); y--) {
+        if (this.world.get(x, y, z) || this.world.get(x, y + 1, z)) continue;
+        const below = this.world.get(x, y - 1, z);
+        if (!solidAt(below) || below === B.bedrock) continue;
+        if (dim === "end") {
+          if (this.world.get(x, y + 2, z) || this.mobs.filter((m) => m.kind === "enderman").length >= 8) break;
+          this.addMob("enderman", x + 0.5, y, z + 0.5, false);
+          return;
+        }
+        const fortress = BLOCKS[below]!.key.startsWith("nether_brick");
+        const roll = Math.random();
+        let kind: MobKind;
+        if (fortress) kind = roll < 0.45 ? "blaze" : roll < 0.8 ? "skeleton" : "zombified_piglin";
+        else if (roll < 0.12) {
+          // 가스트는 넓은 빈 곳에만
+          let open = true;
+          for (let dy = 0; dy < 5 && open; dy++) for (const [dx, dz] of [[-2, -2], [2, 2], [2, -2], [-2, 2], [0, 0]] as const) if (this.world.get(x + dx, y + dy, z + dz)) open = false;
+          if (!open) break;
+          kind = "ghast";
+        } else if (roll < 0.2) kind = "enderman";
+        else kind = "zombified_piglin";
+        if ((kind === "enderman" || kind === "ghast") && this.world.get(x, y + 2, z)) break;
+        this.addMob(kind, x + 0.5, kind === "ghast" ? y + 1 : y, z + 0.5, false);
+        if (kind === "zombified_piglin")
+          for (let k = 0; k < 2; k++) if (!this.world.get(x + k + 1, y, z) && !this.world.get(x + k + 1, y + 1, z) && solidAt(this.world.get(x + k + 1, y - 1, z))) this.addMob(kind, x + k + 1.5, y, z + 0.5, false);
         return;
       }
     }
@@ -2631,6 +3015,10 @@ export class VoxelEngine {
     }
     this.pos.copy(this.spawn);
     this.vel.set(0, 0, 0);
+    this.riding = null;
+    this.portalT = 0;
+    for (let i = this.mobs.length - 1; i >= 0; i--) if (this.mobs[i]!.kind === "ender_dragon" || this.mobs[i]!.kind === "end_crystal") this.removeMob(i);
+    this.clearBeams();
     this.fallStart = this.pos.y;
     this.invulnT = 3;
     this.events.inv();
@@ -2748,6 +3136,10 @@ export class VoxelEngine {
     const canSprint = this.food > 6 || this.mode === "mine";
     this.sprinting = canSprint && !this.sneaking && fwd > 0.1 && (this.sprintLatch || ctrl || (this.touch && len > 0.95 && mm.y < -0.9));
     this.sneakT += ((this.sneaking ? 1 : 0) - this.sneakT) * Math.min(1, dt * 14);
+    if (this.riding) {
+      this.sprinting = false;
+      return;
+    }
 
     const feetId = this.world.get(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.1), Math.floor(this.pos.z));
     const bodyId = this.world.get(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.9), Math.floor(this.pos.z));
@@ -2766,6 +3158,7 @@ export class VoxelEngine {
     if (this.blocking) speed *= SHIELD_SLOW;
     const webbed = BLOCKS[feetId]!.slow ?? BLOCKS[bodyId]!.slow;
     if (webbed) speed *= webbed;
+    if (this.onGround && this.world.get(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.2), Math.floor(this.pos.z)) === B.soulSand) speed *= 0.4;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     let wx = 0;
@@ -3102,7 +3495,10 @@ export class VoxelEngine {
           const def = BLOCKS[id]!;
           const [sky, blk] = this.world.lightAt(x, y + 1, z);
           const light = Math.max(sky, blk);
-          if (id === B.wheat) {
+          if (id === B.netherWart) {
+            const age = c.meta[idx(lx, y, lz)]! & 3;
+            if (age < 3 && Math.random() < 0.25) this.world.set(x, y, z, id, age + 1);
+          } else if (id === B.wheat) {
             const age = c.meta[idx(lx, y, lz)]! & 7;
             if (age < 7 && light >= 9) this.world.set(x, y, z, id, age + 1);
           } else if (def.sapling) {
@@ -3148,7 +3544,14 @@ export class VoxelEngine {
     for (const [key, f] of this.furnaces) {
       const [x, y, z] = key.split(",").map(Number) as [number, number, number];
       if (!this.world.chunkAt(x, z)) continue;
-      const result = f.input ? SMELTING[f.input.id] : undefined;
+      const fk = BLOCKS[this.world.get(x, y, z)]!.key;
+      let result = f.input ? SMELTING[f.input.id] : undefined;
+      // 용광로는 광석 · 갑옷만, 훈연기는 음식만 (대신 두 배 빠르다)
+      const blast = fk === "blast_furnace";
+      const smoker = fk === "smoker";
+      if (result && blast && !/(_ore$|^raw_|_ingot$|^ancient)/.test(f.input!.id) && !/_ingot$|_nugget$/.test(result)) result = undefined;
+      if (result && smoker && !item(result)?.food) result = undefined;
+      const cookTime = blast || smoker ? SMELT_SECONDS / 2 : SMELT_SECONDS;
       const canSmelt = Boolean(result && (!f.output || (f.output.id === result && f.output.count < maxStack(result))));
       if (f.burn <= 0 && canSmelt && f.fuel) {
         const fuel = item(f.fuel.id)?.fuel ?? 0;
@@ -3166,7 +3569,7 @@ export class VoxelEngine {
         f.burn -= dt;
         if (canSmelt) {
           f.cook += dt;
-          if (f.cook >= SMELT_SECONDS) {
+          if (f.cook >= cookTime) {
             f.cook = 0;
             f.output = f.output ? { ...f.output, count: f.output.count + 1 } : { id: result!, count: 1 };
             f.input!.count--;
@@ -3178,6 +3581,1065 @@ export class VoxelEngine {
       if (lit && was === B.furnace) this.world.set(x, y, z, B.litFurnace, this.world.getMeta(x, y, z));
       if (!lit && was === B.litFurnace) this.world.set(x, y, z, B.furnace, this.world.getMeta(x, y, z));
     }
+  }
+
+  /* ───────────── 레드스톤 ───────────── */
+
+  /** 받는 쪽 블록 동작: 조명 · 문 · TNT · 소리 블록 · 전동 레일 · 피스톤 */
+  private actuate(x: number, y: number, z: number, on: boolean) {
+    const id = this.world.get(x, y, z);
+    const def = BLOCKS[id]!;
+    const meta = this.world.getMeta(x, y, z);
+    const at = new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5);
+    if (id === B.lamp && on) this.world.set(x, y, z, B.litLamp, 0);
+    else if (id === B.litLamp && !on) this.world.set(x, y, z, B.lamp, 0);
+    else if (def.shape === "door" || def.shape === "trapdoor" || def.shape === "gate") {
+      if (!!(meta & 4) === on) return;
+      this.world.set(x, y, z, id, meta ^ 4);
+      const p = this.partnerOf(x, y, z, def, meta);
+      if (p && this.world.get(p[0], p[1], p[2]) === id) this.world.set(p[0], p[1], p[2], id, this.world.getMeta(p[0], p[1], p[2]) ^ 4);
+      sfx.door(on, this.volAt(at));
+    } else if (id === B.tnt && on) {
+      this.world.set(x, y, z, 0);
+      this.primeTnt(x, y, z, 4);
+    } else if (id === B.noteBlock && on) {
+      sfx.note(this.noteMeta.get(`${x},${y},${z}`) ?? 0);
+      this.particles.burst(id, x, y + 0.6, z, 1);
+    } else if (id === B.poweredRail) {
+      const want = on ? meta | 16 : meta & ~16;
+      if (want !== meta) this.world.set(x, y, z, id, want);
+    } else if (id === B.piston || id === B.sticky) this.pistonMove(x, y, z, on);
+  }
+
+  /** 피스톤이 밀 수 없는 블록 */
+  private immovable(id: number, meta: number) {
+    const def = BLOCKS[id]!;
+    if (def.hardness < 0 || id === B.obsidian || id === B.pistonHead || def.gui || id === B.spawner) return true;
+    if ((id === B.piston || id === B.sticky) && meta & 8) return true;
+    return false;
+  }
+
+  private pistonMove(x: number, y: number, z: number, on: boolean) {
+    const id = this.world.get(x, y, z);
+    const meta = this.world.getMeta(x, y, z);
+    const [dx, dy, dz] = DIR6[meta & 7]!;
+    const ext = !!(meta & 8);
+    const vol = this.volAt(new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5));
+    if (on && !ext) {
+      const line: [number, number, number, number, number][] = [];
+      let cx = x + dx;
+      let cy = y + dy;
+      let cz = z + dz;
+      for (;;) {
+        if (cy < 1 || cy >= H - 1) return;
+        const bid = this.world.get(cx, cy, cz);
+        const bd = BLOCKS[bid]!;
+        if (!bid || bd.liquid || bd.replaceable) break;
+        if (this.immovable(bid, this.world.getMeta(cx, cy, cz))) return;
+        if (bd.needsSupport || !bd.solid || bd.shape === "door" || bd.shape === "bed") {
+          this.breakBlock(cx, cy, cz, false);
+          break;
+        }
+        if (line.length >= 12) return;
+        line.push([cx, cy, cz, bid, this.world.getMeta(cx, cy, cz)]);
+        cx += dx;
+        cy += dy;
+        cz += dz;
+      }
+      const end = this.world.get(cx, cy, cz);
+      if (end && !BLOCKS[end]!.liquid) this.breakBlock(cx, cy, cz, false);
+      for (let i = line.length - 1; i >= 0; i--) {
+        const [lx, ly, lz, bid, bm] = line[i]!;
+        this.world.set(lx + dx, ly + dy, lz + dz, bid, bm);
+      }
+      this.world.set(x + dx, y + dy, z + dz, B.pistonHead, (meta & 7) | (id === B.sticky ? 8 : 0));
+      this.world.set(x, y, z, id, meta | 8);
+      /* 밀린 칸에 있던 플레이어 · 몹도 함께 민다 */
+      const moved = new Set(line.map(([a, b, c]) => `${a + dx},${b + dy},${c + dz}`));
+      moved.add(`${x + dx},${y + dy},${z + dz}`);
+      const cellOf = (p: THREE.Vector3, h: number) => [`${Math.floor(p.x)},${Math.floor(p.y + 0.1)},${Math.floor(p.z)}`, `${Math.floor(p.x)},${Math.floor(p.y + h * 0.6)},${Math.floor(p.z)}`];
+      if (cellOf(this.pos, 1.8).some((k) => moved.has(k))) this.pos.add(new THREE.Vector3(dx, dy, dz));
+      for (const m of this.mobs) if (cellOf(m.pos, m.spec.h).some((k) => moved.has(k))) m.pos.add(new THREE.Vector3(dx, dy, dz));
+      for (const [lx, ly, lz] of line) this.afterChange(lx + dx, ly + dy, lz + dz);
+      this.afterChange(cx, cy, cz);
+      sfx.piston(true, vol);
+    } else if (!on && ext) {
+      const hx = x + dx;
+      const hy = y + dy;
+      const hz = z + dz;
+      if (this.world.get(hx, hy, hz) === B.pistonHead) this.world.set(hx, hy, hz, 0);
+      this.world.set(x, y, z, id, meta & ~8);
+      if (id === B.sticky) {
+        const fx = hx + dx;
+        const fy = hy + dy;
+        const fz = hz + dz;
+        const bid = this.world.get(fx, fy, fz);
+        const bd = BLOCKS[bid]!;
+        if (bid && !bd.liquid && !bd.replaceable && bd.solid && !bd.needsSupport && bd.shape !== "door" && bd.shape !== "bed" && !this.immovable(bid, this.world.getMeta(fx, fy, fz))) {
+          const bm = this.world.getMeta(fx, fy, fz);
+          this.world.set(fx, fy, fz, 0);
+          this.world.set(hx, hy, hz, bid, bm);
+          this.afterChange(fx, fy, fz);
+        }
+      }
+      this.afterChange(hx, hy, hz);
+      sfx.piston(false, vol);
+    }
+  }
+
+  /** 레버 · 버튼 · 레드스톤 횃불 · 중계기가 붙은 블록 */
+  private attachedTo(x: number, y: number, z: number): [number, number, number] | null {
+    const id = this.world.get(x, y, z);
+    const meta = this.world.getMeta(x, y, z);
+    if (id === B.lever || id === B.button) {
+      const a = meta & 7;
+      if (a === 4) return [x, y - 1, z];
+      if (a === 5) return [x, y + 1, z];
+      const [fx, fz] = FRONT[a & 3]!;
+      return [x - fx, y, z - fz];
+    }
+    return null;
+  }
+
+  /** 레일 모양 자동 맞춤: 이웃 레일과 이어지게 (평지 · 경사 · 굽은 길) */
+  private railAt(x: number, y: number, z: number) {
+    const id = this.world.get(x, y, z);
+    return id === B.rail || id === B.poweredRail;
+  }
+  private railLinks(x: number, y: number, z: number) {
+    const out: { d: [number, number]; up: boolean }[] = [];
+    for (const d of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as [number, number][]) {
+      if (this.railAt(x + d[0], y, z + d[1]) || this.railAt(x + d[0], y - 1, z + d[1])) out.push({ d, up: false });
+      else if (this.railAt(x + d[0], y + 1, z + d[1])) out.push({ d, up: true });
+    }
+    return out;
+  }
+  private shapeRail(x: number, y: number, z: number, fallback: number) {
+    const id = this.world.get(x, y, z);
+    const curve = id === B.rail;
+    const links = this.railLinks(x, y, z);
+    let shape = fallback;
+    let a: (typeof links)[number] | undefined = links[0];
+    let b: (typeof links)[number] | undefined = links[1];
+    if (links.length >= 2) {
+      // 마주 보는 짝이 있으면 곧은 길을 고른다
+      const opp = links.find((l) => links.some((m) => m.d[0] === -l.d[0] && m.d[1] === -l.d[1]));
+      if (opp) {
+        a = opp;
+        b = links.find((m) => m.d[0] === -opp.d[0] && m.d[1] === -opp.d[1]);
+      }
+    }
+    if (a && b && a.d[0] !== -b.d[0] && curve) {
+      const px = a.d[0] || b.d[0];
+      const pz = a.d[1] || b.d[1];
+      shape = px === 1 ? (pz === 1 ? 6 : 7) : pz === -1 ? 8 : 9;
+    } else if (a) {
+      const up = a.up ? a : b?.up ? b : null;
+      if (up) shape = up.d[0] === 1 ? 2 : up.d[0] === -1 ? 3 : up.d[1] === -1 ? 4 : 5;
+      else shape = a.d[0] !== 0 ? 1 : 0;
+    }
+    const meta = this.world.getMeta(x, y, z);
+    if ((meta & 15) !== shape) this.world.set(x, y, z, id, (meta & 16) | shape);
+  }
+  private railExits(shape: number): [number, number][] {
+    switch (shape) {
+      case 1:
+      case 2:
+      case 3:
+        return [
+          [1, 0],
+          [-1, 0],
+        ];
+      case 6:
+        return [
+          [1, 0],
+          [0, 1],
+        ];
+      case 7:
+        return [
+          [1, 0],
+          [0, -1],
+        ];
+      case 8:
+        return [
+          [-1, 0],
+          [0, -1],
+        ];
+      case 9:
+        return [
+          [-1, 0],
+          [0, 1],
+        ];
+      default:
+        return [
+          [0, 1],
+          [0, -1],
+        ];
+    }
+  }
+
+  /* ───────────── 차원 ───────────── */
+
+  private dim(): Dim {
+    return this.mode === "wild" ? dimOf(this.pos.x) : "overworld";
+  }
+
+  /** 흑요석 틀 안에서 불을 붙이면 네더 차원문이 열린다 */
+  private lightPortal(x: number, y: number, z: number) {
+    for (const ax of [0, 1]) {
+      const ux = ax === 0 ? 1 : 0;
+      const uz = ax === 0 ? 0 : 1;
+      const air = (a: number, b: number, c: number) => {
+        const id = this.world.get(a, b, c);
+        return !id || BLOCKS[id]!.replaceable;
+      };
+      if (!air(x, y, z)) return false;
+      let by = y;
+      while (by > y - 21 && air(x, by - 1, z)) by--;
+      if (this.world.get(x, by - 1, z) !== B.obsidian) continue;
+      let l = 0;
+      while (l < 21 && air(x - ux * (l + 1), by, z - uz * (l + 1))) l++;
+      const sx = x - ux * l;
+      const sz = z - uz * l;
+      if (this.world.get(sx - ux, by, sz - uz) !== B.obsidian) continue;
+      let w = 0;
+      while (w < 22 && air(sx + ux * w, by, sz + uz * w)) w++;
+      if (w < 2 || w > 21 || this.world.get(sx + ux * w, by, sz + uz * w) !== B.obsidian) continue;
+      let h = 0;
+      for (; h < 22; h++) {
+        let row = true;
+        for (let i = 0; i < w; i++) if (!air(sx + ux * i, by + h, sz + uz * i)) row = false;
+        if (!row) break;
+      }
+      if (h < 3 || h > 21) continue;
+      let ok = true;
+      for (let i = 0; i < w && ok; i++) {
+        if (this.world.get(sx + ux * i, by - 1, sz + uz * i) !== B.obsidian) ok = false;
+        if (this.world.get(sx + ux * i, by + h, sz + uz * i) !== B.obsidian) ok = false;
+      }
+      for (let j = 0; j < h && ok; j++) {
+        if (this.world.get(sx - ux, by + j, sz - uz) !== B.obsidian) ok = false;
+        if (this.world.get(sx + ux * w, by + j, sz + uz * w) !== B.obsidian) ok = false;
+      }
+      if (!ok) continue;
+      for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) this.world.set(sx + ux * i, by + j, sz + uz * i, B.netherPortal, ax === 0 ? 1 : 2);
+      sfx.portal(1);
+      return true;
+    }
+    return false;
+  }
+
+  /** 차원문 틀이 깨지면 이어진 차원문 블록이 모두 사라진다 */
+  private collapsePortal(x: number, y: number, z: number) {
+    const seen = new Set<string>();
+    const stack: [number, number, number][] = [[x, y, z]];
+    while (stack.length && seen.size < 1000) {
+      const [a, b, c] = stack.pop()!;
+      const k = `${a},${b},${c}`;
+      if (seen.has(k) || this.world.get(a, b, c) !== B.netherPortal) continue;
+      seen.add(k);
+      this.world.set(a, b, c, 0);
+      for (const [dx, dy, dz] of DIR6) stack.push([a + dx, b + dy, c + dz]);
+    }
+  }
+
+  private ensureChunks(x: number, z: number, r: number) {
+    const cx = Math.floor(x / CS);
+    const cz = Math.floor(z / CS);
+    for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) this.loadChunk(cx + dx, cz + dz);
+  }
+
+  /** 네더 차원문 이동: 반대편에서 가까운 차원문을 찾고, 없으면 새로 만든다 */
+  private travelNether() {
+    const from = this.dim();
+    if (from === "end") return;
+    let [tx, tz] = from === "overworld" ? toNether(this.pos.x, this.pos.z) : toOverworld(this.pos.x, this.pos.z);
+    const ox = from === "overworld" ? NETHER_OX : 0;
+    const lim = from === "overworld" ? DIM_BORDER - 16 : WORLD_BORDER - 16;
+    tx = Math.max(ox - lim, Math.min(ox + lim, tx));
+    tz = Math.max(-lim, Math.min(lim, tz));
+    tx = Math.floor(tx);
+    tz = Math.floor(tz);
+    this.ensureChunks(tx, tz, 2);
+    /* 1) 가까운 차원문 찾기 */
+    let best: [number, number, number] | null = null;
+    let bestD = Infinity;
+    const R = from === "overworld" ? 16 : 32;
+    for (let dz = -R; dz <= R; dz++)
+      for (let dx = -R; dx <= R; dx++) {
+        const x = tx + dx;
+        const z = tz + dz;
+        if (!this.world.chunkAt(x, z)) continue;
+        for (let y = 2; y < H - 2; y++) {
+          if (this.world.get(x, y, z) !== B.netherPortal || this.world.get(x, y - 1, z) === B.netherPortal) continue;
+          const d = dx * dx + dz * dz + (y - 64) * (y - 64) * 0.1;
+          if (d < bestD) {
+            bestD = d;
+            best = [x, y, z];
+          }
+        }
+      }
+    if (!best) best = this.buildPortal(tx, tz, from === "overworld" ? "nether" : "overworld");
+    const [px, py, pz] = best;
+    const axisX = (this.world.getMeta(px, py, pz) & 3) === 1;
+    const cx = axisX && this.world.get(px + 1, py, pz) === B.netherPortal ? px + 1 : px;
+    const cz = !axisX && this.world.get(px, py, pz + 1) === B.netherPortal ? pz + 1 : pz;
+    this.arrive(new THREE.Vector3(axisX ? cx : cx + 0.5, py, axisX ? cz + 0.5 : cz), axisX ? 0 : Math.PI / 2);
+    if (from === "overworld") this.events.message("네더에 들어왔습니다 · 네더 1칸은 오버월드 8칸이에요");
+    else this.events.message("오버월드로 돌아왔습니다");
+  }
+
+  /** 새 차원문: 땅을 찾아 흑요석 4×5 틀을 세운다 */
+  private buildPortal(x: number, z: number, dim: Dim): [number, number, number] {
+    let spot: [number, number, number] | null = null;
+    const fits = (sx: number, sy: number, sz: number) => {
+      for (let i = -1; i <= 2; i++) {
+        if (!solidAt(this.world.get(sx + i, sy - 1, sz))) return false;
+        for (let j = 0; j < 4; j++) for (let k = -1; k <= 1; k++) if (this.world.get(sx + i, sy + j, sz + k) && !BLOCKS[this.world.get(sx + i, sy + j, sz + k)]!.replaceable) return false;
+      }
+      return true;
+    };
+    for (let r = 0; r <= 16 && !spot; r++)
+      for (let dz = -r; dz <= r && !spot; dz++)
+        for (let dx = -r; dx <= r && !spot; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+          const sx = x + dx;
+          const sz = z + dz;
+          if (!this.world.chunkAt(sx, sz)) continue;
+          const top = dim === "nether" ? 100 : H - 6;
+          const bot = dim === "nether" ? 32 : 40;
+          for (let y = top; y >= bot; y--) {
+            if (BLOCKS[this.world.get(sx, y - 1, sz)]!.liquid) continue;
+            if (fits(sx, y, sz)) {
+              spot = [sx, y, sz];
+              break;
+            }
+          }
+        }
+    if (!spot) {
+      // 공중에 흑요석 발판을 깔고 만든다 (마인크래프트와 같다)
+      const y = dim === "nether" ? 70 : 70;
+      spot = [x, y, z];
+      for (let i = -1; i <= 2; i++)
+        for (let k = -1; k <= 1; k++) {
+          this.world.set(x + i, y - 1, z + k, B.obsidian);
+          for (let j = 0; j < 4; j++) this.world.set(x + i, y + j, z + k, 0);
+        }
+    }
+    const [sx, sy, sz] = spot;
+    for (let i = -1; i <= 2; i++)
+      for (let j = -1; j <= 3; j++) {
+        const edge = i === -1 || i === 2 || j === -1 || j === 3;
+        this.world.set(sx + i, sy + j, sz, edge ? B.obsidian : B.netherPortal, edge ? 0 : 1);
+      }
+    return [sx, sy, sz];
+  }
+
+  /** 다른 차원에 도착 */
+  private arrive(p: THREE.Vector3, yaw?: number) {
+    if (this.riding) this.riding = null;
+    this.pos.copy(p);
+    this.vel.set(0, 0, 0);
+    this.fallStart = p.y;
+    if (yaw !== undefined) this.yaw = yaw;
+    this.portalT = 0;
+    this.portalCool = 1;
+    this.invulnT = Math.max(this.invulnT, 1);
+    this.ensureChunks(p.x, p.z, 1);
+    sfx.teleport();
+    /* 떠난 차원의 드래그 · 수정은 지운다 */
+    for (let i = this.mobs.length - 1; i >= 0; i--) {
+      const m = this.mobs[i]!;
+      if ((m.kind === "ender_dragon" || m.kind === "end_crystal") && dimOf(p.x) !== "end") this.removeMob(i);
+    }
+    this.clearBeams();
+    if (dimOf(p.x) === "end") this.startEnd();
+  }
+
+  /** 엔드 차원문으로 들어가면 흑요석 발판으로 간다 */
+  private enterEnd() {
+    if (this.dim() === "end") {
+      this.arrive(this.spawn.clone());
+      this.needSettle = !this.bedSpawn;
+      this.events.message("오버월드로 돌아왔습니다");
+      return;
+    }
+    const x = END_OX + 100;
+    const y = 49;
+    const z = 0;
+    this.ensureChunks(x, z, 1);
+    for (let dx = -2; dx <= 2; dx++)
+      for (let dz = -2; dz <= 2; dz++) {
+        this.world.set(x + dx, y - 1, z + dz, B.obsidian);
+        for (let dy = 0; dy < 3; dy++) this.world.set(x + dx, y + dy, z + dz, 0);
+      }
+    this.arrive(new THREE.Vector3(x + 0.5, y, z + 0.5), Math.PI / 2);
+    this.events.message("디 엔드에 들어왔습니다 · 엔더 드래곤을 물리치세요");
+  }
+
+  /** 엔드에 오면 드래곤과 엔드 수정을 둔다 (이미 잡았으면 출구 차원문이 열려 있다) */
+  private startEnd() {
+    const gen = this.gen!;
+    this.ensureChunks(END_OX, 0, 1);
+    const [c0x, c0y, c0z] = gen.end.portalCells()[0]!;
+    this.dragonGone = this.world.get(c0x, c0y, c0z) === B.endPortal;
+    if (this.dragonGone || this.mobs.some((m) => m.kind === "ender_dragon")) return;
+    const d = this.addMob("ender_dragon", END_OX + 40, 90, 0, true);
+    d.orbit = 0;
+    d.phase = 0;
+    d.thinkT = 8;
+    for (const p of gen.end.pillars) this.addMob("end_crystal", p.x + 0.5, p.h + 2, p.z + 0.5, true);
+  }
+
+  private dragonDied(m: Mob) {
+    const gen = this.gen!;
+    this.ensureChunks(END_OX, 0, 1);
+    for (const [x, y, z] of gen.end.portalCells()) this.world.set(x, y, z, B.endPortal);
+    this.world.set(END_OX, gen.end.portalY + 5, 0, B.dragonEgg);
+    this.dragonGone = true;
+    this.events.message("엔더 드래곤을 물리쳤습니다! 출구 차원문이 열렸어요");
+    this.spawnOrbs(500, m.pos.x, Math.max(m.pos.y, gen.end.portalY + 4), m.pos.z);
+    this.clearBeams();
+    for (let i = this.mobs.length - 1; i >= 0; i--) if (this.mobs[i]!.kind === "end_crystal") this.removeMob(i);
+  }
+
+  private clearBeams() {
+    for (const l of this.beams.values()) {
+      this.scene.remove(l);
+      l.geometry.dispose();
+      (l.material as THREE.Material).dispose();
+    }
+    this.beams.clear();
+  }
+
+  /** 두 점 사이 빛줄기 (수정 → 드래곤 · 수호자 레이저) */
+  private beam(owner: Mob, from: THREE.Vector3 | null, to: THREE.Vector3, color: number) {
+    let l = this.beams.get(owner);
+    if (!from) {
+      if (l) {
+        this.scene.remove(l);
+        l.geometry.dispose();
+        (l.material as THREE.Material).dispose();
+        this.beams.delete(owner);
+      }
+      return;
+    }
+    if (!l) {
+      l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color, fog: false }));
+      this.scene.add(l);
+      this.beams.set(owner, l);
+    } else l.geometry.setFromPoints([from, to]);
+  }
+
+  /** 엔더의 눈: 끼우면 차원문 틀이 채워지고, 던지면 요새 쪽으로 날아간다 */
+  private fillFrames(x: number, y: number, z: number) {
+    for (let cz = z - 3; cz <= z + 3; cz++)
+      for (let cx = x - 3; cx <= x + 3; cx++) {
+        let ok = true;
+        for (let i = -1; i <= 1 && ok; i++)
+          for (const [fx, fz] of [
+            [cx + i, cz - 2],
+            [cx + i, cz + 2],
+            [cx - 2, cz + i],
+            [cx + 2, cz + i],
+          ] as const)
+            if (this.world.get(fx, y, fz) !== B.frame || !(this.world.getMeta(fx, y, fz) & 4)) ok = false;
+        if (!ok) continue;
+        for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) this.world.set(cx + dx, y, cz + dz, B.endPortal);
+        sfx.portal(1);
+        this.events.message("엔드 차원문이 열렸습니다");
+        return;
+      }
+  }
+
+  private throwThing(kind: "pearl" | "eye") {
+    const e = this.eyePos();
+    const d = this.lookDir();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 0.25), new THREE.MeshBasicMaterial({ color: kind === "pearl" ? 0x1f6e5c : 0x3f9a62 }));
+    this.scene.add(mesh);
+    const t: Thrown = { kind, pos: e.clone().addScaledVector(d, 0.4), vel: d.clone().multiplyScalar(kind === "pearl" ? 22 : 0), mesh, life: 0 };
+    if (kind === "eye") {
+      const [sx, sz] = this.gen!.structures.nearestStronghold(this.pos.x, this.pos.z);
+      const to = new THREE.Vector3(sx - this.pos.x, 0, sz - this.pos.z);
+      const dist = to.length();
+      to.normalize();
+      t.target = new THREE.Vector3(this.pos.x + to.x * Math.min(12, dist), this.pos.y + 8, this.pos.z + to.z * Math.min(12, dist));
+    }
+    this.thrown.push(t);
+    sfx.bow();
+  }
+
+  private updateThrown(dt: number) {
+    for (let i = this.thrown.length - 1; i >= 0; i--) {
+      const t = this.thrown[i]!;
+      t.life += dt;
+      let done = false;
+      if (t.kind === "eye") {
+        t.pos.lerp(t.target!, Math.min(1, dt * 1.2));
+        if (t.life > 2.2) {
+          done = true;
+          if (Math.random() < 0.8) this.spawnDrop({ id: "eye_of_ender", count: 1 }, t.pos.x, t.pos.y, t.pos.z);
+          else this.particles.burst(B.endPortal, Math.floor(t.pos.x), Math.floor(t.pos.y), Math.floor(t.pos.z), 1);
+        }
+      } else {
+        t.vel.y -= 20 * dt;
+        const step = t.vel.clone().multiplyScalar(dt);
+        const len = step.length();
+        const dir = step.clone().normalize();
+        const hit = this.world.raycast(t.pos.x, t.pos.y, t.pos.z, dir.x, dir.y, dir.z, len);
+        let mobHit = false;
+        for (const m of this.mobs) {
+          if (m.deadT > 0) continue;
+          const hw = m.spec.w / 2;
+          const r = rayBox(t.pos, dir, m.pos.x - hw, m.pos.y, m.pos.z - hw, m.pos.x + hw, m.pos.y + m.spec.h, m.pos.z + hw);
+          if (r !== null && r <= len) {
+            this.hurtMob(m, 0.5, dir, 0.5);
+            mobHit = true;
+            break;
+          }
+        }
+        if (hit || mobHit || t.life > 10) {
+          done = true;
+          if (hit) t.pos.set(hit.x + 0.5 + hit.face[0] * 0.8, hit.y + (hit.face[1] === 1 ? 1 : hit.face[1] === -1 ? -1.8 : 0), hit.z + 0.5 + hit.face[2] * 0.8);
+          if ((hit || mobHit) && !this.dead) {
+            if (this.riding) this.riding = null;
+            this.pos.copy(t.pos);
+            this.vel.set(0, 0, 0);
+            this.fallStart = this.pos.y;
+            sfx.teleport();
+            this.damage(5, "엔더 진주를 던지다 떨어졌습니다");
+          }
+        } else t.pos.add(step);
+      }
+      t.mesh.position.copy(t.pos);
+      t.mesh.rotation.y += dt * 4;
+      if (done) {
+        this.scene.remove(t.mesh);
+        t.mesh.geometry.dispose();
+        (t.mesh.material as THREE.Material).dispose();
+        this.thrown.splice(i, 1);
+      }
+    }
+  }
+
+  /** 차원문 · 영혼 모래 · 세계 경계 */
+  private updateDimension(dt: number) {
+    if (this.mode !== "wild" || this.dead) return;
+    const x = Math.floor(this.pos.x);
+    const z = Math.floor(this.pos.z);
+    const feet = this.world.get(x, Math.floor(this.pos.y + 0.1), z);
+    const body = this.world.get(x, Math.floor(this.pos.y + 0.9), z);
+    if (feet === B.endPortal || body === B.endPortal) {
+      if (this.portalCool <= 0) this.enterEnd();
+      return;
+    }
+    const inPortal = feet === B.netherPortal || body === B.netherPortal;
+    if (inPortal) {
+      if (this.portalCool > 0) return;
+      if (this.portalT === 0) sfx.portal(0.6);
+      this.portalT += dt;
+      if (this.portalT >= 4) this.travelNether();
+    } else {
+      this.portalT = Math.max(0, this.portalT - dt * 2);
+      this.portalCool = Math.max(0, this.portalCool - dt);
+    }
+    /* 세계 경계 */
+    const d = this.dim();
+    const ox = d === "nether" ? NETHER_OX : d === "end" ? END_OX : 0;
+    const lim = d === "overworld" ? WORLD_BORDER : DIM_BORDER;
+    if (Math.abs(this.pos.x - ox) > lim || Math.abs(this.pos.z) > lim) {
+      this.pos.x = Math.max(ox - lim, Math.min(ox + lim, this.pos.x));
+      this.pos.z = Math.max(-lim, Math.min(lim, this.pos.z));
+      this.vel.x = 0;
+      this.vel.z = 0;
+    }
+    if (d === "end" && this.pos.y < -10 && !this.dead) this.damage(20, "세상 밖으로 떨어졌습니다");
+  }
+
+  /* ───────────── 광산 수레 ───────────── */
+
+  private makeCart(x: number, y: number, z: number) {
+    const g = new THREE.Group();
+    const mats = [new THREE.MeshBasicMaterial({ color: 0x8a8d92 }), new THREE.MeshBasicMaterial({ color: 0x4a4c50 })];
+    const part = (w: number, h: number, d: number, px: number, py: number, pz: number, m: number) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats[m]);
+      mesh.position.set(px, py, pz);
+      g.add(mesh);
+    };
+    part(0.9, 0.08, 0.7, 0, 0.12, 0, 1);
+    part(0.9, 0.45, 0.06, 0, 0.35, 0.33, 0);
+    part(0.9, 0.45, 0.06, 0, 0.35, -0.33, 0);
+    part(0.06, 0.45, 0.7, 0.45, 0.35, 0, 0);
+    part(0.06, 0.45, 0.7, -0.45, 0.35, 0, 0);
+    markCasters(g);
+    this.scene.add(g);
+    const c: Cart = { pos: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(), mesh: g, mats, hurt: 0 };
+    this.carts.push(c);
+    return c;
+  }
+
+  private removeCart(c: Cart, drop: boolean) {
+    const i = this.carts.indexOf(c);
+    if (i < 0) return;
+    this.carts.splice(i, 1);
+    if (this.riding === c) this.riding = null;
+    this.scene.remove(c.mesh);
+    c.mesh.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    for (const m of c.mats) m.dispose();
+    if (drop) this.spawnDrop({ id: "minecart", count: 1 }, c.pos.x, c.pos.y + 0.4, c.pos.z);
+  }
+
+  private targetCart(maxDist: number): { cart: Cart; dist: number } | null {
+    const e = this.eyePos();
+    const d = this.lookDir();
+    let best: { cart: Cart; dist: number } | null = null;
+    for (const c of this.carts) {
+      if (c === this.riding) continue;
+      const t = rayBox(e, d, c.pos.x - 0.49, c.pos.y, c.pos.z - 0.49, c.pos.x + 0.49, c.pos.y + 0.7, c.pos.z + 0.49);
+      if (t !== null && t <= maxDist && (!best || t < best.dist)) best = { cart: c, dist: t };
+    }
+    return best;
+  }
+
+  private updateCarts(dt: number) {
+    if (this.pendingCarts.length && this.world.chunkAt(this.pos.x, this.pos.z)) {
+      for (const [x, y, z] of this.pendingCarts) this.makeCart(x, y, z);
+      this.pendingCarts = [];
+    }
+    for (const c of [...this.carts]) {
+      c.hurt = Math.max(0, c.hurt - dt * 0.5);
+      if (!this.world.chunkAt(c.pos.x, c.pos.z)) {
+        if (this.riding === c) continue;
+        continue;
+      }
+      const riding = this.riding === c;
+      /* 타고 있으면 W 로 살짝 민다 · 아니면 플레이어가 밀 수 있다 */
+      if (riding && this.inputOn && (this.keys.has("KeyW") || this.mobileMove.y < -0.5)) {
+        const look = this.lookDir().setY(0).normalize();
+        c.vel.addScaledVector(look, dt * 3);
+      } else if (!riding && !this.dead) {
+        const dx = c.pos.x - this.pos.x;
+        const dz = c.pos.z - this.pos.z;
+        const dd = Math.hypot(dx, dz);
+        if (dd < 0.8 && dd > 1e-3 && Math.abs(this.pos.y - c.pos.y) < 1.2) c.vel.addScaledVector(new THREE.Vector3(dx / dd, 0, dz / dd), dt * 12);
+      }
+      let rx = Math.floor(c.pos.x);
+      let ry = Math.floor(c.pos.y + 0.05);
+      let rz = Math.floor(c.pos.z);
+      if (!this.railAt(rx, ry, rz) && this.railAt(rx, ry - 1, rz)) ry--;
+      if (this.railAt(rx, ry, rz)) {
+        const id = this.world.get(rx, ry, rz);
+        const meta = this.world.getMeta(rx, ry, rz);
+        const shape = meta & 15;
+        const exits = this.railExits(shape);
+        const hv = new THREE.Vector2(c.vel.x, c.vel.z);
+        let speed = hv.length();
+        const cx = rx + 0.5;
+        const cz = rz + 0.5;
+        let dir: [number, number];
+        if (speed < 1e-3) {
+          dir = exits[0]!;
+          speed = 0;
+        } else {
+          const dots = exits.map((e) => e[0] * hv.x + e[1] * hv.y);
+          const enter = dots[0]! < dots[1]! ? 0 : 1;
+          const out = exits[1 - enter]!;
+          const back = exits[enter]!;
+          if (shape >= 6) {
+            // 굽은 길: 칸 가운데를 지나면 방향을 꺾는다
+            const t = (c.pos.x - cx) * (out[0] - back[0]) + (c.pos.z - cz) * (out[1] - back[1]);
+            if (t < 0) {
+              dir = [-back[0], -back[1]];
+              if (back[0]) c.pos.z = cz;
+              else c.pos.x = cx;
+            } else {
+              dir = out;
+              c.pos.x = cx + out[0] * t;
+              c.pos.z = cz + out[1] * t;
+            }
+          } else dir = out;
+        }
+        if (dir[0]) c.pos.z += (cz - c.pos.z) * Math.min(1, dt * 20);
+        else c.pos.x += (cx - c.pos.x) * Math.min(1, dt * 20);
+        /* 경사: 내리막으로 미끄러진다 */
+        let rise = 0;
+        if (shape >= 2 && shape <= 5) {
+          const up: [number, number] = shape === 2 ? [1, 0] : shape === 3 ? [-1, 0] : shape === 4 ? [0, -1] : [0, 1];
+          const along = up[0] * dir[0] + up[1] * dir[1];
+          speed -= along * 9 * dt;
+          if (speed < 0) {
+            speed = -speed;
+            dir = [-dir[0], -dir[1]];
+          }
+          rise = 1;
+          const fx = c.pos.x - rx;
+          const fz = c.pos.z - rz;
+          const f = up[0] === 1 ? fx : up[0] === -1 ? 1 - fx : up[1] === 1 ? fz : 1 - fz;
+          c.pos.y = ry + Math.max(0, Math.min(1, f));
+        } else c.pos.y = ry;
+        /* 전동 레일 */
+        if (id === B.poweredRail) {
+          if (meta & 16) {
+            if (speed < 0.05) {
+              // 멈춘 수레는 막힌 쪽 반대로 출발
+              const [ex, ez] = exits[0]!;
+              dir = solidAt(this.world.get(rx + ex, ry, rz + ez)) ? [-ex, -ez] : [ex, ez];
+              speed = 0.5;
+            }
+            speed = Math.min(8, speed + 14 * dt);
+          } else speed = Math.max(0, speed - 16 * dt);
+        }
+        speed *= 1 - (riding ? 0.08 : 0.25) * dt;
+        speed = Math.min(8, speed);
+        void rise;
+        /* 앞이 막혔으면 멈춘다 */
+        const nx = c.pos.x + dir[0] * speed * dt;
+        const nz = c.pos.z + dir[1] * speed * dt;
+        const ahead = this.world.get(Math.floor(nx + dir[0] * 0.45), Math.floor(c.pos.y + 0.3), Math.floor(nz + dir[1] * 0.45));
+        if (solidAt(ahead) && !this.railAt(Math.floor(nx + dir[0] * 0.45), Math.floor(c.pos.y + 0.3), Math.floor(nz + dir[1] * 0.45))) speed = 0;
+        else {
+          c.pos.x = nx;
+          c.pos.z = nz;
+        }
+        c.vel.set(dir[0] * speed, 0, dir[1] * speed);
+        if (speed > 1 && Math.random() < dt * 2) sfx.rail(Math.min(1, speed / 8) * this.volAt(c.pos));
+        c.mesh.rotation.y = Math.atan2(dir[0], dir[1]) + Math.PI / 2;
+      } else {
+        /* 레일 밖: 떨어지고 땅에서 미끄러지다 멈춘다 */
+        c.vel.y -= GRAVITY * dt;
+        const ny = c.pos.y + c.vel.y * dt;
+        if (solidAt(this.world.get(Math.floor(c.pos.x), Math.floor(ny), Math.floor(c.pos.z)))) {
+          c.pos.y = Math.floor(ny) + 1;
+          c.vel.y = 0;
+          c.vel.x *= 1 - Math.min(1, dt * 3);
+          c.vel.z *= 1 - Math.min(1, dt * 3);
+        } else c.pos.y = ny;
+        const nx = c.pos.x + c.vel.x * dt;
+        const nz = c.pos.z + c.vel.z * dt;
+        if (!solidAt(this.world.get(Math.floor(nx), Math.floor(c.pos.y + 0.3), Math.floor(c.pos.z)))) c.pos.x = nx;
+        else c.vel.x = 0;
+        if (!solidAt(this.world.get(Math.floor(c.pos.x), Math.floor(c.pos.y + 0.3), Math.floor(nz)))) c.pos.z = nz;
+        else c.vel.z = 0;
+        if (c.pos.y < -20) {
+          this.removeCart(c, false);
+          continue;
+        }
+      }
+      c.mesh.position.copy(c.pos);
+      const br = this.lightBright(Math.floor(c.pos.x), Math.floor(c.pos.y + 0.5), Math.floor(c.pos.z));
+      c.mats[0]!.color.setRGB(0.54 * br, 0.55 * br, 0.57 * br);
+      c.mats[1]!.color.setRGB(0.29 * br, 0.3 * br, 0.31 * br);
+      if (riding) {
+        this.pos.set(c.pos.x, c.pos.y + 0.35, c.pos.z);
+        this.vel.set(0, 0, 0);
+        this.fallStart = this.pos.y;
+        this.onGround = true;
+        if (this.sneaking) {
+          this.riding = null;
+          this.pos.y = c.pos.y + 1;
+        }
+      }
+    }
+  }
+
+  /* ───────────── 주민 ───────────── */
+
+  private villagerKey(m: Mob) {
+    return `${Math.floor(m.spawnX ?? m.pos.x)},${Math.floor(m.spawnZ ?? m.pos.z)}`;
+  }
+
+  /** 주민 상태: 가까운 빈 일터 블록으로 직업을 얻는다 */
+  private villagerOf(m: Mob): VillagerState {
+    const key = this.villagerKey(m);
+    let st = this.villagerState.get(key);
+    if (!st) {
+      st = { job: "none", xp: 0, uses: [], restock: this.worldTime };
+      this.villagerState.set(key, st);
+    }
+    /* 일터가 부서졌으면 (거래한 적 없을 때만) 직업을 잃는다 */
+    if (st.ws && st.xp === 0) {
+      const [x, y, z] = st.ws.split(",").map(Number) as [number, number, number];
+      if (this.world.chunkAt(x, z) && JOB_BLOCKS[BLOCKS[this.world.get(x, y, z)]!.key] !== st.job) {
+        st.job = "none";
+        st.ws = undefined;
+      }
+    }
+    if (st.job === "none") {
+      const taken = new Set([...this.villagerState.values()].map((v) => v.ws).filter(Boolean));
+      const bx = Math.floor(m.pos.x);
+      const by = Math.floor(m.pos.y);
+      const bz = Math.floor(m.pos.z);
+      let best: [string, string, number] | null = null;
+      for (let dy = -4; dy <= 4; dy++)
+        for (let dz = -10; dz <= 10; dz++)
+          for (let dx = -10; dx <= 10; dx++) {
+            const job = JOB_BLOCKS[BLOCKS[this.world.get(bx + dx, by + dy, bz + dz)]!.key];
+            if (!job) continue;
+            const k = `${bx + dx},${by + dy},${bz + dz}`;
+            if (taken.has(k)) continue;
+            const d = dx * dx + dy * dy + dz * dz;
+            if (!best || d < best[2]) best = [job, k, d];
+          }
+      if (best) {
+        st.job = best[0];
+        st.ws = best[1];
+        st.uses = [];
+        this.particles.burst(bidOf("emerald_block") || B.grass, bx, by + 2, bz, 1);
+      }
+    }
+    /* 재입고: 하루에 두 번 */
+    if (this.worldTime - st.restock > DAY_SECONDS / 2) {
+      st.restock = this.worldTime;
+      st.uses = [];
+    }
+    return st;
+  }
+
+  private tradeView(st: VillagerState): OfferView[] {
+    const lvl = levelOf(st.xp);
+    return professionByKey(st.job).offers.map((o, i) => ({ ...o, i, uses: st.uses[i] ?? 0, max: o.max ?? 12, level: offerLevel(i), locked: offerLevel(i) > lvl }));
+  }
+
+  private tradeGui(m: Mob): GuiOpen | null {
+    const st = this.villagerOf(m);
+    const prof = professionByKey(st.job);
+    if (st.job === "none") return null;
+    return { kind: "trade", mob: m.id, job: prof.name, level: LEVEL_NAMES[levelOf(st.xp)]!, xp: st.xp, offers: this.tradeView(st) };
+  }
+
+  /** 주민과 거래 한 번. 안 되면 그 이유를 돌려준다 */
+  trade(offer: OfferView): string | null {
+    const m = this.mobs.find((v) => v.kind === "villager" && this.tradeTarget === v);
+    if (!m) return "주민이 없어요";
+    const st = this.villagerOf(m);
+    const view = this.tradeView(st)[offer.i];
+    if (!view || view.locked) return "아직 열리지 않은 거래예요";
+    if (view.uses >= view.max) return "품절이에요 · 주민이 일터에서 다시 채워요";
+    const need = [view.give, view.give2].filter(Boolean) as Stack[];
+    if (need.some((n) => this.inv.count(n.id) < n.count)) return "재료가 모자라요";
+    for (const n of need) this.inv.take(n.id, n.count);
+    const left = this.inv.add({ ...view.get });
+    if (left) this.spawnDrop({ id: view.get.id, count: left }, this.pos.x, this.pos.y + 1, this.pos.z);
+    st.uses[view.i] = view.uses + 1;
+    const before = levelOf(st.xp);
+    st.xp += TRADE_XP[view.level]!;
+    if (this.mode === "wild") this.spawnOrbs(3 + Math.floor(Math.random() * 4), this.pos.x, this.pos.y + 1, this.pos.z);
+    sfx.mobSay("villager", 1);
+    if (levelOf(st.xp) > before) {
+      this.events.message(`주민이 ${LEVEL_NAMES[levelOf(st.xp)]} 등급이 되었어요 · 새 거래가 열렸습니다`);
+      m.hp = Math.min(m.spec.hp, m.hp + 4);
+    }
+    this.events.inv();
+    const g = this.tradeGui(m);
+    if (g) this.events.gui(g);
+    return null;
+  }
+  private tradeTarget: Mob | null = null;
+
+  /** 철 블록 T 자 위에 호박을 얹으면 철 골렘 */
+  private checkGolem(x: number, y: number, z: number) {
+    const iron = bidOf("iron_block");
+    if (this.world.get(x, y - 1, z) !== iron || this.world.get(x, y - 2, z) !== iron) return false;
+    for (const [ax, az] of [
+      [1, 0],
+      [0, 1],
+    ] as const) {
+      if (this.world.get(x + ax, y - 1, z + az) !== iron || this.world.get(x - ax, y - 1, z - az) !== iron) continue;
+      for (const [a, b, c] of [
+        [x, y, z],
+        [x, y - 1, z],
+        [x, y - 2, z],
+        [x + ax, y - 1, z + az],
+        [x - ax, y - 1, z - az],
+      ] as const) {
+        this.world.set(a, b, c, 0);
+        this.particles.burst(iron, a, b, c, 1);
+      }
+      this.addMob("iron_golem", x + 0.5, y - 2, z + 0.5, true);
+      return true;
+    }
+    return false;
+  }
+
+  /** 스펀지: 주변 물을 빨아들여 젖은 스펀지가 된다 */
+  private soak(x: number, y: number, z: number) {
+    let n = 0;
+    const q: [number, number, number, number][] = [[x, y, z, 0]];
+    const seen = new Set<string>([`${x},${y},${z}`]);
+    while (q.length && n < 65) {
+      const [a, b, c, d] = q.shift()!;
+      for (const [dx, dy, dz] of DIR6) {
+        const nx = a + dx;
+        const ny = b + dy;
+        const nz = c + dz;
+        const k = `${nx},${ny},${nz}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        if (BLOCKS[this.world.get(nx, ny, nz)]!.liquid !== "water") continue;
+        this.world.set(nx, ny, nz, 0);
+        n++;
+        if (d < 6) q.push([nx, ny, nz, d + 1]);
+      }
+    }
+    if (n) {
+      this.world.set(x, y, z, B.wetSponge);
+      sfx.splash(0.5);
+    }
+  }
+
+  /* ───────────── 엔더 드래곤 · 화염구 ───────────── */
+
+  private updateDragon(m: Mob, dt: number) {
+    const gen = this.gen!;
+    const cx = END_OX + 0.5;
+    const cz = 0.5;
+    m.hurtT = Math.max(0, m.hurtT - dt);
+    m.attackT = Math.max(0, m.attackT - dt);
+    m.thinkT -= dt;
+    const inEnd = this.dim() === "end" && !this.dead;
+    let target: THREE.Vector3;
+    if (m.phase === 1 && inEnd) {
+      // 플레이어에게 돌진
+      target = this.pos.clone().setY(this.pos.y + 1);
+      if (m.pos.distanceTo(target) < 3 || m.thinkT < -7) {
+        m.phase = 0;
+        m.thinkT = 8 + Math.random() * 8;
+      }
+    } else if (m.phase === 2) {
+      // 출구 차원문 위에 내려앉는다
+      target = new THREE.Vector3(cx, gen.end.portalY + 6, cz);
+      if (m.thinkT < -14) {
+        m.phase = 0;
+        m.thinkT = 10 + Math.random() * 6;
+      }
+    } else {
+      m.phase = 0;
+      m.orbit = (m.orbit ?? 0) + dt * 0.3;
+      target = new THREE.Vector3(cx + Math.cos(m.orbit) * 50, 86 + Math.sin(m.orbit * 2) * 6, cz + Math.sin(m.orbit) * 50);
+      if (m.thinkT <= 0 && inEnd) {
+        m.phase = Math.random() < 0.7 ? 1 : 2;
+        m.thinkT = 0;
+        sfx.mobSay("ender_dragon", 1);
+      }
+    }
+    const to = target.clone().sub(m.pos);
+    const d = to.length();
+    const speed = m.phase === 1 ? 17 : m.phase === 2 ? Math.min(10, d * 1.5) : 12;
+    if (d > 0.05) m.vel.lerp(to.normalize().multiplyScalar(speed), Math.min(1, dt * 1.6));
+    m.pos.addScaledVector(m.vel, dt);
+    if (m.vel.lengthSq() > 0.5) m.yaw = lerpAngle(m.yaw, Math.atan2(m.vel.x, m.vel.z), Math.min(1, dt * 4));
+    /* 몸에 부딪히면 크게 다치고 튕겨 난다 */
+    const body = this.pos.clone().setY(this.pos.y + 0.9);
+    if (inEnd && m.attackT <= 0 && m.pos.clone().setY(m.pos.y + 1.5).distanceTo(body) < 4.5) {
+      m.attackT = 1.2;
+      const push = body.clone().sub(m.pos).setY(0).normalize();
+      this.damage(10, "엔더 드래곤에게 죽었습니다", push);
+      this.vel.addScaledVector(push, 6);
+      this.vel.y += 9;
+      if (m.phase === 1) {
+        m.phase = 0;
+        m.thinkT = 8 + Math.random() * 8;
+      }
+    }
+    /* 가장 가까운 엔드 수정이 체력을 채워 준다 */
+    let healer: Mob | null = null;
+    let hd = 48;
+    for (const c of this.mobs) {
+      if (c.kind !== "end_crystal" || c.deadT > 0) continue;
+      const cd = c.pos.distanceTo(m.pos);
+      if (cd < hd) {
+        hd = cd;
+        healer = c;
+      }
+    }
+    for (const c of this.mobs) if (c.kind === "end_crystal" && c !== healer) this.beam(c, null, c.pos, 0);
+    if (healer && m.hp < m.spec.hp) {
+      m.hp = Math.min(m.spec.hp, m.hp + dt * 2);
+      this.beam(healer, healer.pos.clone().setY(healer.pos.y + 1), m.pos.clone().setY(m.pos.y + 1.5), 0xff9cf2);
+    } else if (healer) this.beam(healer, null, healer.pos, 0);
+    if (Math.random() < dt * 0.15 && inEnd) sfx.mobSay("ender_dragon", Math.max(0.3, this.volAt(m.pos) * 2));
+  }
+
+  private shootFireball(from: THREE.Vector3, vel: THREE.Vector3, small: boolean) {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(small ? 0.3 : 1, small ? 0.3 : 1, small ? 0.3 : 1),
+      new THREE.MeshBasicMaterial({ color: small ? 0xffa020 : 0xff6a10 }),
+    );
+    this.scene.add(mesh);
+    this.fireballs.push({ pos: from.clone(), vel, small, mesh, life: 0 });
+  }
+
+  private updateFireballs(dt: number) {
+    for (let i = this.fireballs.length - 1; i >= 0; i--) {
+      const f = this.fireballs[i]!;
+      f.life += dt;
+      const step = f.vel.clone().multiplyScalar(dt);
+      const len = step.length();
+      const dir = step.clone().normalize();
+      const hit = this.world.raycast(f.pos.x, f.pos.y, f.pos.z, dir.x, dir.y, dir.z, len);
+      const r = f.small ? 0.15 : 0.5;
+      let boom = !!hit || f.life > 8;
+      let victim: Mob | null = null;
+      if (!this.dead && !f.fromPlayer) {
+        const t = rayBox(f.pos, dir, this.pos.x - HALF - r, this.pos.y - r, this.pos.z - HALF - r, this.pos.x + HALF + r, this.pos.y + 1.8 + r, this.pos.z + HALF + r);
+        if (t !== null && t <= len) {
+          boom = true;
+          if (f.small) {
+            this.damage(5, "블레이즈의 화염구에 맞았습니다", dir);
+            if (!this.inWater) this.burnT = Math.max(this.burnT, 5);
+          }
+        }
+      }
+      if (f.fromPlayer)
+        for (const m of this.mobs) {
+          if (m.deadT > 0) continue;
+          const hw = m.spec.w / 2;
+          const t = rayBox(f.pos, dir, m.pos.x - hw, m.pos.y, m.pos.z - hw, m.pos.x + hw, m.pos.y + m.spec.h, m.pos.z + hw);
+          if (t !== null && t <= len) {
+            boom = true;
+            victim = m;
+            break;
+          }
+        }
+      if (boom) {
+        if (hit) f.pos.addScaledVector(dir, hit.dist);
+        if (victim && !f.small) this.hurtMob(victim, 1000, dir);
+        if (!f.small) this.explode(f.pos.x, f.pos.y, f.pos.z, 1);
+        else this.particles.burst(B.lava, Math.floor(f.pos.x), Math.floor(f.pos.y), Math.floor(f.pos.z), 1);
+        this.scene.remove(f.mesh);
+        f.mesh.geometry.dispose();
+        (f.mesh.material as THREE.Material).dispose();
+        this.fireballs.splice(i, 1);
+        continue;
+      }
+      f.pos.add(step);
+      f.mesh.position.copy(f.pos);
+      f.mesh.rotation.x += dt * 3;
+      f.mesh.rotation.y += dt * 2;
+    }
+  }
+
+  /** 가스트 화염구를 때려 되돌려 보낸다 */
+  private deflectFireball() {
+    const e = this.eyePos();
+    const d = this.lookDir();
+    for (const f of this.fireballs) {
+      if (f.small) continue;
+      const t = rayBox(e, d, f.pos.x - 0.6, f.pos.y - 0.6, f.pos.z - 0.6, f.pos.x + 0.6, f.pos.y + 0.6, f.pos.z + 0.6);
+      if (t !== null && t < 4) {
+        f.vel.copy(d).multiplyScalar(18);
+        f.fromPlayer = true;
+        f.life = 0;
+        sfx.attack(true);
+        return true;
+      }
+    }
+    return false;
   }
 
   /* ───────────── 그리기 ───────────── */
@@ -3305,12 +4767,35 @@ export class VoxelEngine {
 
   daylight() {
     if (this.mode === "mine") return 0;
+    const dim = this.dim();
+    if (dim === "nether") return 0.27;
+    if (dim === "end") return 0.55;
     const sun = Math.sin(this.time * Math.PI * 2);
     return Math.max(0.27, Math.min(1, sun * 2.2 + 0.55));
   }
 
   private updateSky() {
     if (this.mode === "mine") return;
+    const dim = this.dim();
+    this.clouds.visible = dim === "overworld";
+    this.skyGroup.visible = dim === "overworld";
+    if (dim !== "overworld") {
+      const col = new THREE.Color(dim === "nether" ? 0x3a0e08 : 0x140c1c);
+      const near = dim === "nether" ? 14 : this.renderDist * 16 * 0.62;
+      const far = dim === "nether" ? this.renderDist * 16 * 0.75 : this.renderDist * 16 * 0.95;
+      this.mats.uniforms.uFogNear.value = this.headInWater ? 2 : near;
+      this.mats.uniforms.uFogFar.value = this.headInWater ? 18 : far;
+      this.mats.uniforms.uMinLight.value = dim === "nether" ? 0.42 : 0.3;
+      this.scene.background = col;
+      const sceneFog = this.scene.fog as THREE.Fog;
+      sceneFog.color.copy(col);
+      sceneFog.near = this.mats.uniforms.uFogNear.value;
+      sceneFog.far = this.mats.uniforms.uFogFar.value;
+      this.mats.uniforms.uFogColor.value.copy(col).convertLinearToSRGB();
+      this.mats.uniforms.uDaylight.value = this.daylight();
+      return;
+    }
+    this.mats.uniforms.uMinLight.value = this.baseMinLight;
     const t = this.time;
     const sun = Math.sin(t * Math.PI * 2);
     const day = this.daylight();
@@ -3477,7 +4962,7 @@ export class VoxelEngine {
 
   private updateShadow() {
     const u = this.mats.uniforms;
-    if (!this.shadow) {
+    if (!this.shadow || this.dim() !== "overworld") {
       u.uShadowStr.value = 0;
       return;
     }
@@ -3553,6 +5038,12 @@ export class VoxelEngine {
     this.updateOrbs(fdt);
     this.updateTnts(fdt);
     this.updateSpawners(fdt);
+    this.updateFireballs(fdt);
+    this.updateThrown(fdt);
+    this.updateCarts(fdt);
+    this.updateDimension(fdt);
+    this.rs.tick(fdt);
+    this.worldTime += fdt;
     if (this.mode === "wild") this.layEggs(fdt);
     this.tickEffects(fdt);
     this.updateLiquids();
@@ -3586,7 +5077,7 @@ export class VoxelEngine {
       air: this.air,
       armor: this.inv.armorPoints().def,
       pos: [this.pos.x, this.pos.y, this.pos.z],
-      biome: this.gen ? this.gen.biomeAt(Math.floor(this.pos.x), Math.floor(this.pos.z)).name : "광산",
+      biome: !this.gen ? "광산" : this.dim() === "nether" ? (this.gen.nether.fortressNear(this.pos.x, this.pos.z) ? "네더 요새" : "네더 황무지") : this.dim() === "end" ? "디 엔드" : this.gen.biomeAt(Math.floor(this.pos.x), Math.floor(this.pos.z)).name,
       facing,
       time: this.time,
       fps: this.fps,
@@ -3604,7 +5095,15 @@ export class VoxelEngine {
       absorb: this.absorb,
       heldInfo: this.heldInfo(),
       blocking: this.blocking,
+      dim: this.mode === "wild" ? DIM_NAME[this.dim()] : "광산",
+      boss: this.bossBar(),
     };
+  }
+
+  private bossBar(): HudState["boss"] {
+    if (this.dim() !== "end") return null;
+    const d = this.mobs.find((m) => m.kind === "ender_dragon" && m.deadT <= 0);
+    return d ? { name: d.spec.name, frac: Math.max(0, d.hp / d.spec.hp) } : null;
   }
 
   /** 나침반·시계를 들면 액션바에 정보를 보여 준다 */

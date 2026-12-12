@@ -17,6 +17,8 @@ export type WildWelcome = {
   chests: Record<string, (Stack | null)[]>;
   players: WildPeer[];
   op: boolean;
+  /** 닉네임을 이미 정했는지 (안 정했으면 먼저 정해야 한다) */
+  nick: boolean;
   warps: Record<string, number[]>;
   regions: WildRegion[];
   cfg: WildCfg;
@@ -45,6 +47,8 @@ export type WildEvents = {
   swing: (id: string) => void;
   chest: (k: string, s: (Stack | null)[] | null) => void;
   social?: () => WildSocial | null;
+  /** 닉네임 정하기 결과 */
+  nick?: (r: { ok: true; n: string; op: boolean } | { ok: false; err: string }) => void;
 };
 
 const GUEST_KEY = "does-wild:guest";
@@ -158,6 +162,7 @@ export class WildNet {
           chests: (m.chests as WildWelcome["chests"]) ?? {},
           players: Array.isArray(m.players) ? (m.players as WildPeer[]) : [],
           op: m.op === 1,
+          nick: m.nick !== 0,
           warps: (m.warps as Record<string, number[]>) ?? {},
           regions: Array.isArray(m.regions) ? (m.regions as WildRegion[]) : [],
           cfg: this.fixCfg(m.cfg, offset),
@@ -217,6 +222,9 @@ export class WildNet {
       case "cfg":
         this.on.social?.()?.cfg(this.fixCfg(m, Date.now() - (Number(m.now) || Date.now())));
         return;
+      case "nick":
+        this.on.nick?.(m.ok === 1 ? { ok: true, n: String(m.n ?? ""), op: m.op === 1 } : { ok: false, err: String(m.err ?? "닉네임을 정하지 못했어요") });
+        return;
       case "replaced":
         this.on.status("replaced");
         return;
@@ -233,6 +241,11 @@ export class WildNet {
       spawn: Array.isArray(c.spawn) ? (c.spawn as [number, number, number]) : null,
       t0: (Number(c.t0) || Date.now()) + offset,
     };
+  }
+
+  /** 처음 한 번 닉네임 정하기 */
+  setNick(n: string) {
+    return this.send({ t: "nick", n });
   }
 
   /** 채팅 · 명령어로 서버에 보내는 것 (op 검사는 서버가 한다) */

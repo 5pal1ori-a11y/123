@@ -2376,3 +2376,11 @@ body:has(.mcw) .live-badge { display: none !important; }
 .vx-creative-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .vx-creative-head input { width: 140px; padding: 3px 6px; border: 0; background: #000; color: #fff; font: inherit; font-size: 13px; box-shadow: inset 0 0 0 1px #a0a0a0; }
 .vx-creative-grid { display: grid; grid-template-columns: repeat(auto-fill, 40px); gap: 2px; overflow-y: auto; flex: 1; min-height: 120px; padding: 2px; }
+
+/* 닉네임 정하기 */
+.vx-loading:has(.vx-nick) { pointer-events: auto; }
+.vx-nick { max-width: 360px; text-align: center; pointer-events: auto; }
+.vx-nick input { width: 100%; padding: 9px 10px; border: 2px solid rgba(255, 255, 255, 0.25); border-radius: 8px; background: rgba(0, 0, 0, 0.5); color: #fff; font: inherit; font-size: 15px; outline: 0; text-align: center; }
+.vx-nick input:focus { border-color: #ffd84a; }
+.vx-nick em { color: #ff7070; font-size: 13px; font-style: normal; }
+.vx-nick .mc-btn { width: 100%; }

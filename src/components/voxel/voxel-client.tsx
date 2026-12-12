@@ -440,6 +440,10 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
   const [wildMode, setWildMode] = useState<"connecting" | "multi" | "solo">(mode === "wild" ? "connecting" : "solo");
   const [netStatus, setNetStatus] = useState<WildStatus>("connecting");
   const [roster, setRoster] = useState<Record<string, string>>({});
+  const [needNick, setNeedNick] = useState(false);
+  const [nickText, setNickText] = useState("");
+  const [nickErr, setNickErr] = useState<string | null>(null);
+  const [nickBusy, setNickBusy] = useState(false);
   const netRef = useRef<WildNet | null>(null);
   const welcomeRef = useRef<WildWelcome | null>(null);
   const editBuf = useRef<number[]>([]);
@@ -459,6 +463,7 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
       },
       welcome: (w) => {
         welcomeRef.current = w;
+        setNeedNick(!w.nick);
         editBuf.current = [];
         syncing = true;
         peersRef.current = new Map(w.players.map((p) => [p.id, { n: p.n, k: p.k }]));
@@ -505,6 +510,21 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
       },
       swing: (id) => engineRef.current?.remoteSwing(id),
       chest: (k, s) => engineRef.current?.applyRemoteChest(k, s),
+      nick: (r) => {
+        setNickBusy(false);
+        if (!r.ok) {
+          setNickErr(r.err);
+          return;
+        }
+        const w = welcomeRef.current;
+        if (w) {
+          w.name = r.n;
+          w.op = w.op || r.op;
+          w.nick = true;
+        }
+        setNickErr(null);
+        setNeedNick(false);
+      },
       social: () => {
         const e = engineRef.current;
         if (!e) return null;
@@ -563,7 +583,21 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
 
   /* 엔진 */
   const skinUrl = user?.minecraftUuid ? `/api/world/skin?uuid=${user.minecraftUuid}` : undefined;
-  const wantEngine = mode === "wild" ? wildMode !== "connecting" : phase !== "intro" && mine !== null;
+  const wantEngine = mode === "wild" ? wildMode !== "connecting" && !(wildMode === "multi" && needNick) : phase !== "intro" && mine !== null;
+  const submitNick = () => {
+    const n = nickText.trim();
+    if (!/^[\p{L}\p{N}_]{2,16}$/u.test(n)) {
+      setNickErr("닉네임은 한글 · 영문 · 숫자 · _ 로 2~16자여야 해요");
+      return;
+    }
+    if (!window.confirm(`닉네임을 '${n}' 으로 정할까요? 한 번 정하면 바꿀 수 없어요.`)) return;
+    if (!netRef.current?.setNick(n)) {
+      setNickErr("서버와 연결이 끊겼어요. 잠시 후 다시 시도해 주세요");
+      return;
+    }
+    setNickBusy(true);
+    setNickErr(null);
+  };
   useEffect(() => {
     if (!wantEngine || !hostRef.current) return;
     let alive = true;
@@ -1191,6 +1225,34 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
                 : "지형을 불러오고 있어요…"}
             </span>
           </div>
+        </div>
+      ) : null}
+
+      {mode === "wild" && wildMode === "multi" && needNick ? (
+        <div className="vx-loading">
+          <form
+            className="vx-loading-card vx-nick"
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              submitNick();
+            }}
+          >
+            <b>닉네임 정하기</b>
+            <span>야생에서 쓸 닉네임을 정해 주세요. 한 번 정하면 바꿀 수 없고, 다른 플레이어도 같은 닉네임을 쓸 수 없어요.</span>
+            <input
+              autoFocus
+              value={nickText}
+              maxLength={16}
+              placeholder="한글 · 영문 · 숫자 · _ 2~16자"
+              spellCheck={false}
+              onChange={(ev) => setNickText(ev.target.value)}
+              disabled={nickBusy}
+            />
+            {nickErr ? <em>{nickErr}</em> : null}
+            <button type="submit" className="mc-btn" disabled={nickBusy || !nickText.trim()}>
+              {nickBusy ? "확인 중…" : "이 닉네임으로 시작"}
+            </button>
+          </form>
         </div>
       ) : null}
 

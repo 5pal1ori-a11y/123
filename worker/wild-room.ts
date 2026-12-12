@@ -36,7 +36,14 @@ type Player = {
   /** 채팅 속도 제한 */
   cw?: number;
   cc?: number;
+  /** 아직 닉네임을 정하지 않음 — 정하기 전엔 다른 사람에게 보이지 않는다 */
+  nn?: boolean;
 };
+
+/** 닉네임: 한글 · 영문 · 숫자 · _ 2~16자 */
+const NICK = /^[\p{L}\p{N}_]{2,16}$/u;
+/** 이 닉네임은 OP. 상점 관리자로 로그인한 사람만 가질 수 있다 */
+const OP_NICKS = new Set(["admin", "does"]);
 
 /** 보호 구역: build=false 면 주인 · 관리자만 블록을 바꿀 수 있다 */
 type Region = { n: string; a: [number, number, number]; b: [number, number, number]; o: string; on: string; build: boolean; pvp: boolean };
@@ -121,6 +128,7 @@ export class WildRoomLogic {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS wild_players (u TEXT PRIMARY KEY, s TEXT NOT NULL, at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS wild_meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS wild_kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS wild_names (k TEXT PRIMARY KEY, u TEXT NOT NULL UNIQUE, n TEXT NOT NULL, at INTEGER NOT NULL)`);
   }
 
   private kv<T>(key: string, fallback: T): T {
@@ -150,7 +158,8 @@ export class WildRoomLogic {
   }
   private byName(name: string) {
     const lower = name.toLowerCase();
-    return this.players().find(([, p]) => p.n.toLowerCase() === lower) ?? this.players().find(([, p]) => p.n.toLowerCase().startsWith(lower)) ?? null;
+    const list = this.players().filter(([, p]) => !p.nn);
+    return list.find(([, p]) => p.n.toLowerCase() === lower) ?? list.find(([, p]) => p.n.toLowerCase().startsWith(lower)) ?? null;
   }
   private byId(id: string) {
     return this.players().find(([, p]) => p.id === id) ?? null;
@@ -183,6 +192,8 @@ export class WildRoomLogic {
       if (msg.t === "hello" && typeof msg.ticket === "string") await this.hello(ws, msg.ticket, state.room);
       return;
     }
+    if (msg.t === "nick") return this.onNick(ws, state, msg);
+    if (state.nn) return;
     switch (msg.t) {
       case "p":
         return this.onPos(ws, state, msg);
@@ -295,26 +306,28 @@ export class WildRoomLogic {
         /* gone */
       }
     }
-    const active = this.players(ws).filter(([, p]) => p.u !== ticket.u);
+    const active = this.players(ws).filter(([, p]) => p.u !== ticket.u && !p.nn);
     if (active.length >= MAX_PLAYERS) {
       this.send(ws, { t: "full" });
       ws.close(4003, "full");
       return;
     }
     const now = Date.now();
+    const nick = this.sql.exec<{ n: string }>("SELECT n FROM wild_names WHERE u = ?", ticket.u).toArray()[0]?.n ?? null;
     const me: Player = {
       w: 1,
       id: crypto.randomUUID().slice(0, 8),
       u: ticket.u,
-      n: ticket.n.slice(0, 20),
+      n: nick ?? ticket.n.slice(0, 20),
       k: typeof ticket.k === "string" && /^[0-9a-f]{32}$/.test(ticket.k) ? ticket.k : undefined,
       p: [0, -999, 0, 0, 0],
       s: 0,
       at: 0,
       ew: now,
       ec: 0,
-      op: (ticket as { op?: boolean }).op === true,
+      op: (ticket as { op?: boolean }).op === true || (nick !== null && OP_NICKS.has(nick.toLowerCase())),
       gm: 0,
+      nn: nick === null ? true : undefined,
     };
     ws.serializeAttachment(me);
 
@@ -348,6 +361,7 @@ export class WildRoomLogic {
       chests,
       players: active.map(([, p]) => pub(p)),
       op: me.op ? 1 : 0,
+      nick: me.nn ? 0 : 1,
       warps: this.warps(),
       regions: this.regionsFor(me),
       cfg: this.cfg(),
@@ -363,8 +377,29 @@ export class WildRoomLogic {
     }
     if (batch.length) this.send(ws, { t: "e", e: batch });
     this.send(ws, { t: "ready" });
+    if (me.nn) return;
     this.all({ t: "join", ...pub(me) }, ws);
     this.all({ t: "chat", sys: 1, m: `${me.n} 님이 게임에 들어왔습니다` }, ws);
+  }
+
+  /** 처음 한 번만 닉네임을 정한다 — 이미 정했으면 바꿀 수 없고, 남이 쓰는 이름도 못 쓴다 */
+  private onNick(ws: WebSocket, me: Player, msg: Record<string, unknown>) {
+    const fail = (err: string) => this.send(ws, { t: "nick", ok: 0, err });
+    if (!me.nn) return fail("닉네임은 한 번 정하면 바꿀 수 없어요");
+    const n = typeof msg.n === "string" ? msg.n.trim() : "";
+    if (!NICK.test(n)) return fail("닉네임은 한글 · 영문 · 숫자 · _ 로 2~16자여야 해요");
+    const key = n.toLowerCase();
+    if (OP_NICKS.has(key) && !me.op) return fail("이 닉네임은 관리자만 쓸 수 있어요");
+    if (this.sql.exec("SELECT 1 FROM wild_names WHERE k = ?", key).toArray().length) return fail("이미 다른 플레이어가 쓰는 닉네임이에요");
+    if (this.sql.exec("SELECT 1 FROM wild_names WHERE u = ?", me.u).toArray().length) return fail("닉네임은 한 번 정하면 바꿀 수 없어요");
+    this.sql.exec("INSERT INTO wild_names (k, u, n, at) VALUES (?, ?, ?, ?)", key, me.u, n, Date.now());
+    me.n = n;
+    me.nn = undefined;
+    if (OP_NICKS.has(key)) me.op = true;
+    ws.serializeAttachment(me);
+    this.send(ws, { t: "nick", ok: 1, n, op: me.op ? 1 : 0 });
+    this.all({ t: "join", ...pub(me) }, ws);
+    this.all({ t: "chat", sys: 1, m: `${me.n} 님이 게임에 처음 들어왔습니다` }, ws);
   }
 
   private onPos(ws: WebSocket, me: Player, msg: Record<string, unknown>) {
@@ -565,6 +600,7 @@ export class WildRoomLogic {
     const a = ws.deserializeAttachment() as Player | Pending | Left | null;
     if (!a || !("id" in a)) return;
     ws.serializeAttachment({ w: 1, left: true } satisfies Left);
+    if (a.nn) return;
     this.all({ t: "gone", id: a.id }, ws);
     this.all({ t: "chat", sys: 1, m: `${a.n} 님이 게임에서 나갔습니다` }, ws);
   }

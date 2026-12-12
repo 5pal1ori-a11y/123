@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { BLOCKS } from "@/lib/voxel/blocks";
+import { SHAPE_TILES } from "@/lib/voxel/shapes";
 import { item } from "@/lib/voxel/items";
 import { spritePixels, T, tilePixels } from "@/lib/voxel/textures";
 
@@ -18,6 +19,7 @@ const EXTRA = [
   ...Array.from({ length: 10 }, (_, i) => `destroy_stage_${i}`),
   "water",
   "lava",
+  ...SHAPE_TILES,
 ];
 
 let shared: Atlas | null = null;

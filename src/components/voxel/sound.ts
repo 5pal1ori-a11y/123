@@ -244,6 +244,11 @@ class Sfx {
       case "sheep":
         for (let i = 0; i < 4; i++) this.tone({ t: i * 0.09, dur: 0.1, type: "sawtooth", f: 440 * p, f2: 400 * p, g: 0.13 * g, lp: 1400 });
         break;
+      case "villager":
+        // "흐음" — 콧소리 두 음
+        this.tone({ dur: 0.22, type: "sawtooth", f: 260 * p, f2: 300 * p, g: 0.12 * g, a: 0.03, lp: 900 });
+        this.tone({ t: 0.2, dur: 0.3, type: "sawtooth", f: 300 * p, f2: 220 * p, g: 0.12 * g, lp: 900 });
+        break;
       case "chicken":
         this.tone({ dur: 0.07, type: "square", f: 1100 * p, f2: 1400 * p, g: 0.09 * g, lp: 3000 });
         this.tone({ t: 0.1, dur: 0.07, type: "square", f: 1000 * p, f2: 1300 * p, g: 0.08 * g, lp: 3000 });
@@ -337,6 +342,23 @@ class Sfx {
   drink() {
     if (!this.ready() || !this.throttle("drink", 160)) return;
     this.burst({ dur: 0.12, type: "lowpass", f: 700, g: 0.35, a: 0.02 });
+  }
+
+  /** 나무 문 · 울타리 문 · 다락문 */
+  door(open: boolean, vol = 1) {
+    if (!this.ready() || vol <= 0 || !this.throttle("door", 80)) return;
+    this.burst({ dur: open ? 0.16 : 0.12, type: "lowpass", f: open ? 900 : 650, g: 0.5 * vol, a: 0.005 });
+    this.tone({ dur: 0.08, type: "triangle", f: open ? 220 : 160, f2: open ? 180 : 90, g: 0.25 * vol });
+  }
+
+  bell() {
+    if (!this.ready() || !this.throttle("bell", 300)) return;
+    for (const [f, g] of [
+      [880, 0.22],
+      [1320, 0.1],
+      [2210, 0.05],
+    ] as const)
+      this.tone({ dur: 2.2, type: "sine", f, g, a: 0.003 });
   }
 
   click() {

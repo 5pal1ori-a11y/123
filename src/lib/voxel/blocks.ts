@@ -6,7 +6,29 @@
 export type ToolKind = "pickaxe" | "axe" | "shovel" | "hoe" | "sword" | "shears";
 /** 0 나무 · 금, 1 돌, 2 철, 3 다이아몬드 */
 export type Tier = 0 | 1 | 2 | 3;
-export type Shape = "none" | "cube" | "cross" | "liquid" | "torch" | "layer" | "crop" | "cactus" | "farmland" | "ladder";
+export type Shape =
+  | "none"
+  | "cube"
+  | "cross"
+  | "liquid"
+  | "torch"
+  | "layer"
+  | "crop"
+  | "cactus"
+  | "farmland"
+  | "ladder"
+  /** 아래는 작은 상자 여러 개로 이뤄진 모양 (shapes.ts) */
+  | "slab"
+  | "stairs"
+  | "fence"
+  | "pane"
+  | "gate"
+  | "door"
+  | "trapdoor"
+  | "bed"
+  | "rail"
+  | "plate"
+  | "lantern";
 export type Tint = "grass" | "foliage" | null;
 export type Drop = { item: string; min: number; max: number; chance?: number };
 
@@ -48,6 +70,10 @@ export type BlockDef = {
   gui?: "crafting" | "furnace" | "chest" | "enchanting";
   /** 묘목이 자라 될 나무 */
   sapling?: TreeKind;
+  /** 반 블록 · 계단 · 울타리 등이 텍스처를 빌려 오는 블록 */
+  base?: string;
+  /** 거미줄처럼 지나갈 때 느려짐 (배수) */
+  slow?: number;
 };
 
 export type TreeKind = "oak" | "birch" | "spruce" | "acacia" | "jungle";
@@ -453,7 +479,102 @@ const SPECS: Spec[] = [
   },
   { key: "note_block", name: "소리 블록", faces: all("note_block"), hardness: 0.8, tool: "axe" },
   { key: "jukebox", name: "주크박스", faces: column("jukebox_side", "jukebox_top"), hardness: 2, tool: "axe" },
-  { key: "redstone_lamp", name: "레드스톤 조명", faces: all("redstone_lamp_on"), hardness: 0.3, light: 15 },
+  { key: "redstone_lamp", name: "레드스톤 조명", faces: all("redstone_lamp_on"), hardness: 0.3, light: 15 },  /* ───── 여기부터 구조물 · 기능 블록 (끝에만 추가) ───── */
+  ...(
+    [
+      ["oak", "참나무"],
+      ["spruce", "가문비나무"],
+      ["birch", "자작나무"],
+      ["acacia", "아카시아나무"],
+    ] as const
+  ).flatMap(([w, ko]): Spec[] => [
+    { key: `${w}_slab`, name: `${ko} 반 블록`, base: `${w}_planks`, shape: "slab", opaque: false, hardness: 2, tool: "axe" },
+    { key: `${w}_stairs`, name: `${ko} 계단`, base: `${w}_planks`, shape: "stairs", opaque: false, hardness: 2, tool: "axe", facing: true },
+  ]),
+  stone("cobblestone_slab", "조약돌 반 블록", { base: "cobblestone", shape: "slab", opaque: false, hardness: 2 }),
+  stone("cobblestone_stairs", "조약돌 계단", { base: "cobblestone", shape: "stairs", opaque: false, hardness: 2, facing: true }),
+  stone("smooth_stone_slab", "매끄러운 돌 반 블록", { base: "smooth_stone", shape: "slab", opaque: false, hardness: 2 }),
+  stone("stone_brick_slab", "석재 벽돌 반 블록", { base: "stone_bricks", shape: "slab", opaque: false }),
+  stone("stone_brick_stairs", "석재 벽돌 계단", { base: "stone_bricks", shape: "stairs", opaque: false, facing: true }),
+  stone("sandstone_slab", "사암 반 블록", { base: "sandstone", shape: "slab", opaque: false, hardness: 2 }),
+  stone("sandstone_stairs", "사암 계단", { base: "sandstone", shape: "stairs", opaque: false, hardness: 0.8, facing: true }),
+  ...(
+    [
+      ["oak", "참나무"],
+      ["spruce", "가문비나무"],
+      ["acacia", "아카시아나무"],
+    ] as const
+  ).map(([w, ko]): Spec => ({ key: `${w}_fence`, name: `${ko} 울타리`, base: `${w}_planks`, shape: "fence", opaque: false, hardness: 2, tool: "axe" })),
+  ...(
+    [
+      ["oak", "참나무"],
+      ["spruce", "가문비나무"],
+    ] as const
+  ).flatMap(([w, ko]): Spec[] => [
+    { key: `${w}_fence_gate`, name: `${ko} 울타리 문`, base: `${w}_planks`, shape: "gate", opaque: false, hardness: 2, tool: "axe", facing: true },
+    {
+      key: `${w}_door`,
+      name: `${ko} 문`,
+      faces: all(`${w}_door_item`),
+      shape: "door",
+      opaque: false,
+      cutout: true,
+      hardness: 3,
+      tool: "axe",
+      facing: true,
+    },
+    {
+      key: `${w}_trapdoor`,
+      name: `${ko} 다락문`,
+      faces: all(`${w}_trapdoor`),
+      shape: "trapdoor",
+      opaque: false,
+      cutout: true,
+      hardness: 3,
+      tool: "axe",
+      facing: true,
+    },
+  ]),
+  ...(
+    [
+      ["red", "빨간색"],
+      ["white", "하얀색"],
+    ] as const
+  ).map(
+    ([c, ko]): Spec => ({
+      key: `${c}_bed`,
+      name: `${ko} 침대`,
+      faces: all(`${c}_bed_item`),
+      shape: "bed",
+      opaque: false,
+      hardness: 0.2,
+      facing: true,
+    }),
+  ),
+  { key: "rail", name: "레일", faces: all("rail"), shape: "rail", solid: false, opaque: false, cutout: true, hardness: 0.7, tool: "pickaxe", needsSupport: "any" },
+  { key: "cobweb", name: "거미줄", faces: all("cobweb"), shape: "cross", solid: false, opaque: false, cutout: true, hardness: 4, tool: "sword", slow: 0.25, drops: [{ item: "string", min: 1, max: 1 }] },
+  stone("spawner", "몬스터 생성기", { opaque: false, cutout: true, hardness: 5, drops: [] }),
+  { key: "glass_pane", name: "유리판", faces: all("glass"), base: "glass", shape: "pane", opaque: false, cutout: true, hardness: 0.3, drops: [] },
+  stone("iron_bars", "철창", { faces: all("iron_bars"), base: "iron_bars", shape: "pane", opaque: false, cutout: true, hardness: 5 }),
+  {
+    key: "dirt_path",
+    name: "흙길",
+    faces: column("dirt_path_side", "dirt_path_top", "dirt"),
+    shape: "farmland",
+    opaque: false,
+    hardness: 0.65,
+    tool: "shovel",
+    drops: [{ item: "dirt", min: 1, max: 1 }],
+  },
+  stone("mossy_stone_bricks", "이끼 낀 석재 벽돌"),
+  stone("orange_terracotta", "주황색 테라코타", { hardness: 1.25 }),
+  stone("blue_terracotta", "파란색 테라코타", { hardness: 1.25 }),
+  stone("netherrack", "네더랙", { hardness: 0.4 }),
+  stone("crying_obsidian", "우는 흑요석", { hardness: 50, tier: 3, light: 10 }),
+  stone("magma_block", "마그마 블록", { hardness: 0.5, light: 3 }),
+  stone("stone_pressure_plate", "돌 압력판", { faces: all("stone"), shape: "plate", solid: false, opaque: false, hardness: 0.5, needsSupport: "any" }),
+  stone("lantern", "랜턴", { faces: all("lantern_item"), shape: "lantern", solid: false, opaque: false, cutout: true, hardness: 3.5, light: 15, needsSupport: "any" }),
+  { key: "bell", name: "종", faces: all("bell_item"), shape: "lantern", opaque: false, hardness: 5, tool: "pickaxe" },
 ];
 
 export const BLOCKS: BlockDef[] = SPECS.map((s, id) => ({
@@ -465,6 +586,13 @@ export const BLOCKS: BlockDef[] = SPECS.map((s, id) => ({
   ...s,
   id,
 }));
+/* 반 블록 · 계단 · 울타리는 바탕 블록 텍스처를 그대로 쓴다 */
+for (const b of BLOCKS) {
+  if (!b.base || b.shape === "pane") continue;
+  const src = BLOCKS.find((x) => x.key === b.base);
+  if (src) b.faces = [...src.faces];
+}
+if (BLOCKS.length > 255) throw new Error("block ids must fit in a byte");
 
 const BY_KEY = new Map(BLOCKS.map((b) => [b.key, b]));
 
@@ -514,6 +642,11 @@ export const B = {
   ladder: bid("ladder"),
   bookshelf: bid("bookshelf"),
   noteBlock: bid("note_block"),
+  spawner: bid("spawner"),
+  cobweb: bid("cobweb"),
+  rail: bid("rail"),
+  path: bid("dirt_path"),
+  plate: bid("stone_pressure_plate"),
 } as const;
 
 export const ORE_KEYS = ["coal", "iron", "copper", "gold", "redstone", "lapis", "diamond", "emerald"] as const;

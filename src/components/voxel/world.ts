@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { B, BLOCKS, type BlockDef } from "@/lib/voxel/blocks";
+import { BOX_SHAPES as BOX_SHAPE, shapeBoxes, shapeTile, type Box } from "@/lib/voxel/shapes";
 import { CS, H, idx, type ChunkData } from "@/lib/voxel/worldgen";
 import { getAtlas, type Atlas } from "./atlas";
 import { SHADOW_LAYER, shadowUniforms } from "./sun-shadow";
@@ -25,7 +26,10 @@ const EMIT = new Uint8Array(256);
 /** 빛이 지나가며 더 줄어드는 블록 (잎 · 물) */
 const DIM = new Uint8Array(256);
 const SHAPE: BlockDef["shape"][] = [];
+/** 면은 가리지 않지만 빛은 막는 블록 (반 블록 · 계단) */
+const LIGHT_STOP = new Uint8Array(256);
 for (const b of BLOCKS) {
+  LIGHT_STOP[b.id] = (b.opaque && b.shape === "cube") || b.shape === "slab" || b.shape === "stairs" ? 1 : 0;
   OPAQUE[b.id] = b.opaque && b.shape === "cube" ? 1 : 0;
   SOLID[b.id] = b.solid ? 1 : 0;
   EMIT[b.id] = b.light ?? 0;
@@ -385,7 +389,7 @@ export class VoxelWorld {
       m.set(i, id | (meta << 8));
       this.onRecord?.(x, y, z, id | (meta << 8));
     }
-    const lightChanged = OPAQUE[before] !== OPAQUE[id] || EMIT[before] !== EMIT[id] || DIM[before] !== DIM[id];
+    const lightChanged = LIGHT_STOP[before] !== LIGHT_STOP[id] || EMIT[before] !== EMIT[id] || DIM[before] !== DIM[id];
     c.dirty = true;
     const r = lightChanged ? 1 : 0;
     for (let dz = -1; dz <= 1; dz++)
@@ -512,7 +516,7 @@ export class VoxelWorld {
         let level = 15;
         for (; y >= 0; y--) {
           const id = ids[L(x, y, z)]!;
-          if (OPAQUE[id]) break;
+          if (LIGHT_STOP[id]) break;
           if (DIM[id]) level--;
           if (level <= 0) break;
           sky[L(x, y, z)] = level;
@@ -541,7 +545,7 @@ export class VoxelWorld {
         }
     const WW = W * W;
     const visit = (light: Uint8Array, n: number, nl: number) => {
-      if (OPAQUE[ids[n]!] || nl <= light[n]!) return;
+      if (LIGHT_STOP[ids[n]!] || nl <= light[n]!) return;
       light[n] = nl;
       push(n);
     };
@@ -737,6 +741,78 @@ export class VoxelWorld {
       face([at(-w, hgt, w), at(w, hgt, w), at(w, hgt, -w), at(-w, hgt, -w)], [7, 9, 4, 6], 1);
     };
 
+    /** 빛을 막는 칸 안의 상자는 이웃 중 가장 밝은 빛을 쓴다 */
+    const boxLight = (x: number, y: number, z: number): [number, number] => {
+      let [s0, b0] = lightOf(x, y, z);
+      for (const [dx, dy, dz] of DIRS) {
+        const ny2 = y + dy;
+        if (ny2 < 0 || ny2 >= H) continue;
+        const nid = ids[L(x + dx, ny2, z + dz)]!;
+        if (LIGHT_STOP[nid]) continue;
+        const [a, b] = lightOf(x + dx, ny2, z + dz);
+        s0 = Math.max(s0, a - 1);
+        b0 = Math.max(b0, b - 1);
+      }
+      return [Math.max(0, s0), Math.max(0, b0)];
+    };
+    const boxes = (b: Buf, x: number, y: number, z: number, def: BlockDef, meta: number) => {
+      const list = shapeBoxes(def, meta, (dx, dz) => ids[L(x + dx, y, z + dz)]!);
+      if (!list) return;
+      const lt = boxLight(x, y, z);
+      for (const bx of list) boxQuads(b, x, y, z, bx, def, meta, lt);
+    };
+    const boxQuads = (b: Buf, x: number, y: number, z: number, bx: Box, def: BlockDef, meta: number, lt: [number, number]) => {
+      const lo = [bx[0] / 16, bx[1] / 16, bx[2] / 16];
+      const hi = [bx[3] / 16, bx[4] / 16, bx[5] / 16];
+      for (let f = 0; f < 6; f++) {
+        const axis = f >> 1;
+        const pos = (f & 1) === 0;
+        if (lo[axis] === hi[axis] && !pos) continue;
+        // 칸 경계에 붙은 면은 이웃이 불투명하면 숨긴다
+        const flush = pos ? hi[axis] === 1 : lo[axis] === 0;
+        let lit = lt;
+        if (flush) {
+          const [nx, ny, nz] = DIRS[f]!;
+          const ny2 = y + ny;
+          if (ny2 >= 0 && ny2 < H) {
+            const nid = ids[L(x + nx, ny2, z + nz)]!;
+            if (OPAQUE[nid]) continue;
+            const nl = lightOf(x + nx, ny2, z + nz);
+            lit = [Math.max(lt[0], nl[0]), Math.max(lt[1], nl[1])];
+          } else if (ny2 < 0) continue;
+        }
+        const { tile: tname, rot } = shapeTile(def, meta, f);
+        const tile = this.tile(tname);
+        const u0 = tu[tile * 4]!;
+        const v0 = tu[tile * 4 + 1]!;
+        const du = tu[tile * 4 + 2]! - u0;
+        const dv = tu[tile * 4 + 3]! - v0;
+        const shade = FACE_SHADE[f]!;
+        const tint = tintOf(def, x, z, f);
+        for (const [cx, cy, cz] of CORNERS[f]!) {
+          const px = cx ? hi[0]! : lo[0]!;
+          const py = cy ? hi[1]! : lo[1]!;
+          const pz = cz ? hi[2]! : lo[2]!;
+          // 면 안의 (s, t) — 텍스처 왼위 (0,0)
+          let su: number;
+          let tv: number;
+          if (axis === 0) {
+            su = f === 0 ? 1 - pz : pz;
+            tv = 1 - py;
+          } else if (axis === 2) {
+            su = f === 4 ? px : 1 - px;
+            tv = 1 - py;
+          } else {
+            su = px;
+            tv = pz;
+            for (let r = 0; r < rot; r++) [su, tv] = [1 - tv, su];
+          }
+          b.vert(x + px, y + py, z + pz, u0 + du * su, v0 + dv * tv, tint[0] * shade, tint[1] * shade, tint[2] * shade, 0, lit[0], lit[1]);
+        }
+        b.quad(false);
+      }
+    };
+
     for (let y = 0; y < H; y++)
       for (let z = 0; z < CS; z++)
         for (let x = 0; x < CS; x++) {
@@ -773,6 +849,8 @@ export class VoxelWorld {
               const inset = shape === "cactus" ? 1 / 16 : 0;
               cubeFace(buf, x, y, z, f, tile, tintOf(def, x, z, f), 0, y1, inset, rot);
             }
+          } else if (BOX_SHAPE.has(shape)) {
+            boxes(buf, x, y, z, def, meta);
           } else if (shape === "cross") {
             const lt = lightOf(x, y, z);
             crossQuads(buf, x, y, z, ft[id * 6]!, tintOf(def, x, z, 0), lt, def.tint ? 0.75 : 0.6, [
@@ -876,7 +954,7 @@ export class VoxelWorld {
     while (t <= max) {
       const id = this.get(x, y, z);
       if (id && (BLOCKS[id]!.shape !== "liquid" || hitLiquid)) {
-        if (this.hitShape(id, this.getMeta(x, y, z), ox + dx * t - x, oy + dy * t - y, oz + dz * t - z, dx, dy, dz))
+        if (this.hitShape(id, this.getMeta(x, y, z), ox + dx * t - x, oy + dy * t - y, oz + dz * t - z, dx, dy, dz, x, y, z))
           return { x, y, z, id, face, dist: t };
       }
       if (tmx < tmy && tmx < tmz) {
@@ -900,11 +978,21 @@ export class VoxelWorld {
   }
 
   /** 꽉 차지 않은 블록(횃불 · 풀 · 눈)은 실제 모양 안을 지날 때만 맞은 것으로 친다 */
-  private hitShape(id: number, meta: number, lx: number, ly: number, lz: number, dx: number, dy: number, dz: number) {
+  private hitShape(id: number, meta: number, lx: number, ly: number, lz: number, dx: number, dy: number, dz: number, x = 0, y = 0, z = 0) {
     const s = SHAPE[id];
     if (s === "cube" || s === "liquid" || s === "farmland" || s === "cactus" || s === "ladder") return true;
+    if (BOX_SHAPE.has(s!)) {
+      const list = shapeBoxes(BLOCKS[id]!, meta, (ddx, ddz) => this.get(x + ddx, y, z + ddz));
+      if (!list) return true;
+      // 레일 · 압력판처럼 얇은 것은 조금 두껍게 잡아 준다
+      return list.some((b) => this.rayBox([b[0] / 16, b[1] / 16, b[2] / 16, b[3] / 16, Math.max(b[4], b[1] + 2) / 16, b[5] / 16], lx, ly, lz, dx, dy, dz));
+    }
     const box = s === "layer" ? [0, 0, 0, 1, ((meta & 7) + 1) / 8, 1] : s === "torch" ? [0.35, 0, 0.35, 0.65, 0.7, 0.65] : [0.15, 0, 0.15, 0.85, 0.85, 0.85];
     if (s === "torch" && meta >= 1) return true;
+    return this.rayBox(box, lx, ly, lz, dx, dy, dz);
+  }
+
+  private rayBox(box: number[], lx: number, ly: number, lz: number, dx: number, dy: number, dz: number) {
     let t0 = 0;
     let t1 = 2;
     const o = [lx, ly, lz];

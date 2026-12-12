@@ -800,6 +800,191 @@ Object.assign(GEN, {
   },
 } satisfies Record<string, () => Pixels>);
 
+/* ───────────── 구조물 · 기능 블록 ───────────── */
+
+const PLANK_RGB: Record<string, RGB> = { oak: [162, 130, 78], spruce: [114, 84, 48] };
+function doorHalf(w: string, top: boolean) {
+  const base = PLANK_RGB[w]!;
+  const p = planks(base, top ? 301 : 302);
+  frame(p, shade(base, 0.62));
+  if (w === "oak" && top) {
+    // 참나무 문 윗칸: 창 두 개
+    for (const x0 of [2, 9])
+      for (let y = 2; y < 8; y++) for (let x = x0; x < x0 + 5; x++) set(p, x, y, [0, 0, 0], 0);
+  }
+  if (w === "spruce") for (let y = 0; y < T; y += 5) for (let x = 1; x < T - 1; x++) set(p, x, y, shade(base, 0.7));
+  if (!top) {
+    set(p, 12, 1, [60, 60, 60]);
+    set(p, 12, 2, [90, 90, 90]);
+  }
+  return p;
+}
+function doorItem(w: string) {
+  const top = doorHalf(w, true);
+  const bot = doorHalf(w, false);
+  const p = blank();
+  for (let y = 0; y < T; y++)
+    for (let x = 4; x < 12; x++) {
+      const src = y < 8 ? top : bot;
+      const sy = (y % 8) * 2;
+      const sx = (x - 4) * 2;
+      const i = (sy * T + sx) * 4;
+      if (src[i + 3]! > 0) set(p, x, y, [src[i]!, src[i + 1]!, src[i + 2]!]);
+    }
+  return p;
+}
+function trapdoor(w: string) {
+  const base = PLANK_RGB[w]!;
+  const p = planks(base, 303);
+  frame(p, shade(base, 0.6));
+  for (let y = 3; y < 13; y++) for (const x of [5, 10]) set(p, x, y, [0, 0, 0], 0);
+  if (w === "oak") for (const [x, y] of [[3, 3], [12, 3], [3, 12], [12, 12]] as const) set(p, x, y, [0, 0, 0], 0);
+  return p;
+}
+function bedTop(color: RGB, head: boolean) {
+  const p = blank();
+  const r = mulberry32(head ? 311 : 312);
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) set(p, x, y, shade(color, 0.9 + r() * 0.15));
+  if (head) for (let y = 1; y < 6; y++) for (let x = 2; x < 14; x++) set(p, x, y, shade([240, 240, 236], 0.92 + r() * 0.08));
+  for (let x = 0; x < T; x++) {
+    set(p, x, 0, shade(color, 0.7));
+    set(p, x, T - 1, shade(color, 0.7));
+  }
+  return p;
+}
+function bedSide(color: RGB) {
+  const p = blank();
+  const r = mulberry32(313);
+  for (let y = 7; y < 13; y++) for (let x = 0; x < T; x++) set(p, x, y, shade(color, 0.85 + r() * 0.12));
+  for (let y = 13; y < T; y++) for (let x = 0; x < T; x++) set(p, x, y, shade([162, 130, 78], 0.8 + r() * 0.1));
+  return p;
+}
+function bedItem(color: RGB) {
+  const p = blank();
+  for (let x = 1; x < 15; x++) {
+    for (let y = 6; y < 10; y++) set(p, x, y, x < 4 ? [236, 236, 232] : shade(color, y === 6 ? 1.1 : 1));
+    for (let y = 10; y < 12; y++) set(p, x, y, [140, 110, 66]);
+  }
+  for (const x of [1, 14]) for (let y = 12; y < 14; y++) set(p, x, y, [110, 84, 50]);
+  return p;
+}
+
+Object.assign(GEN, {
+  oak_door_top: () => doorHalf("oak", true),
+  oak_door_bottom: () => doorHalf("oak", false),
+  spruce_door_top: () => doorHalf("spruce", true),
+  spruce_door_bottom: () => doorHalf("spruce", false),
+  oak_door_item: () => doorItem("oak"),
+  spruce_door_item: () => doorItem("spruce"),
+  oak_trapdoor: () => trapdoor("oak"),
+  spruce_trapdoor: () => trapdoor("spruce"),
+  red_bed_head_top: () => bedTop([160, 39, 34], true),
+  red_bed_foot_top: () => bedTop([160, 39, 34], false),
+  red_bed_side: () => bedSide([160, 39, 34]),
+  red_bed_item: () => bedItem([160, 39, 34]),
+  white_bed_head_top: () => bedTop([226, 226, 222], true),
+  white_bed_foot_top: () => bedTop([226, 226, 222], false),
+  white_bed_side: () => bedSide([226, 226, 222]),
+  white_bed_item: () => bedItem([226, 226, 222]),
+  rail: () => {
+    const p = blank();
+    const r = mulberry32(320);
+    for (let y = 1; y < T; y += 4) for (let x = 1; x < 15; x++) set(p, x, y, shade([118, 88, 52], 0.85 + r() * 0.2));
+    for (let y = 0; y < T; y++)
+      for (const x of [2, 3, 12, 13]) set(p, x, y, x === 3 || x === 12 ? [170, 170, 176] : [110, 110, 116]);
+    return p;
+  },
+  cobweb: () => {
+    const p = blank();
+    const c: RGB = [232, 232, 236];
+    for (let i = 0; i < T; i++) {
+      set(p, i, i, c);
+      set(p, T - 1 - i, i, c);
+      set(p, 7, i, c);
+      set(p, i, 8, c);
+    }
+    for (const rr of [3, 6]) for (let a = 0; a < 32; a++) set(p, Math.round(7.5 + Math.cos((a / 32) * Math.PI * 2) * rr), Math.round(7.5 + Math.sin((a / 32) * Math.PI * 2) * rr), c);
+    return p;
+  },
+  spawner: () => {
+    const p = blank();
+    const dark: RGB = [26, 34, 44];
+    const mid: RGB = [52, 64, 80];
+    for (let y = 0; y < T; y++)
+      for (let x = 0; x < T; x++) {
+        const grid = x % 4 === 0 || y % 4 === 0 || x === T - 1 || y === T - 1;
+        if (grid) set(p, x, y, (x + y) % 3 ? dark : mid);
+      }
+    return p;
+  },
+  iron_bars: () => {
+    const p = blank();
+    for (let y = 0; y < T; y++) for (const x of [1, 2, 7, 8, 13, 14]) set(p, x, y, x % 2 ? [150, 150, 154] : [110, 110, 114]);
+    for (const y of [0, 15]) for (let x = 0; x < T; x++) set(p, x, y, [120, 120, 124]);
+    return p;
+  },
+  dirt_path_top: () => rock([148, 122, 66], 330, [[128, 104, 54], [166, 140, 80]], 0.25),
+  dirt_path_side: () => {
+    const p = island("dirt");
+    const r = mulberry32(331);
+    for (let x = 0; x < T; x++) for (let y = 0; y < 2 + Math.floor(r() * 2); y++) set(p, x, y, shade([148, 122, 66], 0.9 + r() * 0.15));
+    for (let x = 0; x < T; x++) set(p, x, 0, [0, 0, 0], 0);
+    return p;
+  },
+  mossy_stone_bricks: () => {
+    const p = island("stonebrick");
+    const r = mulberry32(332);
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) if (r() < 0.22 + (y > 10 ? 0.18 : 0)) set(p, x, y, shade([86, 112, 52], 0.8 + r() * 0.4));
+    return p;
+  },
+  orange_terracotta: () => rock([162, 84, 38], 333, [[150, 76, 34], [172, 92, 44]], 0.2),
+  blue_terracotta: () => rock([74, 60, 91], 334, [[66, 52, 82], [82, 68, 100]], 0.2),
+  netherrack: () => rock([112, 44, 44], 335, [[90, 30, 30], [140, 60, 60], [70, 20, 24]], 0.3),
+  crying_obsidian: () => {
+    const p = island("obsidian");
+    const r = mulberry32(336);
+    for (let i = 0; i < 18; i++) set(p, Math.floor(r() * T), Math.floor(r() * T), r() < 0.5 ? [140, 40, 230] : [200, 110, 255]);
+    return p;
+  },
+  magma_block: () => {
+    const p = rock([120, 44, 16], 337, [[80, 26, 10]], 0.3);
+    const r = mulberry32(338);
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) if ((x * 3 + y * 5 + Math.floor(r() * 3)) % 9 === 0) set(p, x, y, [255, 140 + Math.floor(r() * 60), 30]);
+    return p;
+  },
+  lantern_side: () => {
+    const p = blank();
+    for (let y = 0; y < T; y++)
+      for (let x = 0; x < T; x++) {
+        const edge = x < 2 || x > 13 || y < 2 || y > 13;
+        set(p, x, y, edge ? [60, 64, 74] : y > 4 && y < 12 && x > 3 && x < 12 ? [255, 214, 120] : [250, 170, 60]);
+      }
+    return p;
+  },
+  lantern_top: () => {
+    const p = blank();
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) set(p, x, y, (x + y) % 3 ? [70, 74, 86] : [52, 56, 66]);
+    return p;
+  },
+  lantern_item: () => {
+    const p = blank();
+    for (let y = 4; y < 14; y++) for (let x = 5; x < 11; x++) set(p, x, y, y === 4 || y === 13 || x === 5 || x === 10 ? [60, 64, 74] : [255, 200, 90]);
+    for (let y = 1; y < 4; y++) set(p, 8, y, [80, 84, 96]);
+    return p;
+  },
+  bell_body: () => rock([236, 190, 60], 339, [[250, 220, 100], [200, 150, 30]], 0.2),
+  bell_item: () => {
+    const p = blank();
+    for (let y = 3; y < 13; y++) {
+      const w = 2 + Math.floor((y - 3) / 2.2);
+      for (let x = 8 - w; x < 8 + w; x++) set(p, x, y, x < 8 ? [250, 214, 90] : [216, 160, 40]);
+    }
+    for (let x = 3; x < 13; x++) set(p, x, 13, [190, 140, 30]);
+    set(p, 8, 2, [90, 70, 40]);
+    return p;
+  },
+});
+
 const WOOL_WHITE = () => gray(island("wool_white"), 1.05);
 for (const [c, , hex] of COLORS) {
   const col = rgb(hex);

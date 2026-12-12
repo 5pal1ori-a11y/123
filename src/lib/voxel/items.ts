@@ -34,7 +34,7 @@ function add(def: ItemDef) {
 }
 
 const NOT_ITEMS = new Set(["air", "water", "lava", "lit_furnace", "wheat", "farmland", "grass_block_snow"]);
-const SPRITE_BLOCKS = new Set(["torch", "ladder"]);
+const SPRITE_BLOCKS = new Set(["torch", "ladder", "rail", "lantern", "bell", "glass_pane", "iron_bars", "oak_door", "spruce_door", "red_bed", "white_bed"]);
 
 const BLOCK_FUEL: Record<string, number> = {
   crafting_table: 15,
@@ -58,10 +58,11 @@ for (const b of BLOCKS) {
   if (/_sapling$/.test(b.key)) fuel = 5;
   if (/_wool$/.test(b.key)) fuel = 5;
   if (/_carpet$/.test(b.key)) fuel = 3.35;
+  if (/^(oak|spruce|birch|acacia)_(slab|stairs|fence|fence_gate|door|trapdoor)$/.test(b.key)) fuel = b.shape === "slab" ? 7.5 : 15;
   add({
     key: b.key,
     name: b.key === "bricks" ? "벽돌 블록" : b.name,
-    stack: 64,
+    stack: b.shape === "bed" ? 1 : 64,
     block: b.id,
     fuel,
     icon: flat ? { sprite: b.key } : { block: b.id },

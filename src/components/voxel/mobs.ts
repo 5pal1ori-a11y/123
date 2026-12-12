@@ -74,6 +74,7 @@ export const MOBS: Record<MobKind, MobSpec> = {
   },
   creeper: { name: "크리퍼", hp: 20, w: 0.6, h: 1.7, speed: 2.2, hostile: true, damage: 0, drops: [{ item: "gunpowder", min: 0, max: 2 }] },
   spider: { name: "거미", hp: 16, w: 1.4, h: 0.9, speed: 3.0, hostile: true, damage: 2, drops: [{ item: "string", min: 0, max: 2 }] },
+  villager: { name: "주민", hp: 20, w: 0.6, h: 1.95, speed: 1.4, hostile: false, damage: 0, drops: [] },
 };
 
 type Part = { mesh: THREE.Mesh; base: THREE.Euler };
@@ -211,6 +212,15 @@ const SHEEP = { head: bx(0, 0, 6, 6, 8), body: bx(0, 14, 8, 6, 16), leg: bx(0, 3
 const WOOL = { body: bx(0, 0, 8, 6, 16), head: bx(0, 22, 6, 6, 6), leg: bx(24, 22, 4, 6, 4) };
 const CHICKEN = { head: bx(0, 0, 4, 6, 3), beak: bx(16, 0, 4, 2, 2), wattle: bx(28, 0, 2, 2, 2), body: bx(0, 10, 6, 6, 8), wing: bx(28, 10, 1, 4, 6), leg: bx(44, 10, 1, 5, 1), foot: bx(48, 10, 3, 1, 2) };
 const HUMAN = { head: bx(0, 0, 8, 8, 8), body: bx(16, 16, 8, 12, 4), arm: bx(40, 16, 4, 12, 4), leg: bx(0, 16, 4, 12, 4), thinArm: bx(40, 16, 2, 12, 2), thinLeg: bx(0, 16, 2, 12, 2), bow: bx(56, 0, 1, 1, 1) };
+const VILLAGER = {
+  head: bx(0, 0, 8, 10, 8),
+  nose: bx(24, 0, 2, 4, 2),
+  body: bx(16, 20, 8, 12, 6),
+  robe: bx(0, 38, 8, 18, 6),
+  arms: bx(44, 22, 4, 8, 4),
+  armMid: bx(40, 38, 8, 4, 4),
+  leg: bx(0, 22, 4, 12, 4),
+};
 const CREEPER = { head: bx(0, 0, 8, 8, 8), body: bx(16, 16, 8, 12, 4), leg: bx(0, 16, 4, 6, 4) };
 const SPIDER = { head: bx(0, 0, 8, 8, 8), neck: bx(32, 0, 6, 6, 6), body: bx(0, 16, 10, 8, 12), leg: bx(0, 36, 16, 2, 2) };
 
@@ -332,6 +342,27 @@ function paintZombie(s: Skin) {
   s.band(HUMAN.leg, 10, 2, 0x5a5a5a);
 }
 
+function paintVillager(s: Skin) {
+  const skin = 0xb98a6b;
+  const robe = 0x6b4a2f;
+  const dark = 0x4e3420;
+  s.box(VILLAGER.head, skin, 0.05);
+  const h = VILLAGER.head;
+  s.front(h, 0, 2, 0x5b3d26, 8, 1);
+  s.front(h, 1, 4, 0xffffff, 2, 1);
+  s.front(h, 5, 4, 0xffffff, 2, 1);
+  s.front(h, 2, 4, 0x2e7d32, 1, 1);
+  s.front(h, 5, 4, 0x2e7d32, 1, 1);
+  s.front(h, 2, 8, 0x8a5e44, 4, 1);
+  s.box(VILLAGER.nose, 0xa4765a, 0.05);
+  s.box(VILLAGER.body, robe, 0.08);
+  s.box(VILLAGER.robe, robe, 0.1);
+  s.band(VILLAGER.robe, 16, 2, dark);
+  s.box(VILLAGER.arms, robe, 0.08);
+  s.box(VILLAGER.armMid, robe, 0.08);
+  s.box(VILLAGER.leg, 0x5a4030, 0.08);
+}
+
 function paintSkeleton(s: Skin) {
   const bone = 0xbcbcbc;
   const light = 0xd6d6d6;
@@ -405,6 +436,7 @@ const SKINS: Record<string, [number, number, (s: Skin) => void]> = {
   skeleton: [64, 64, paintSkeleton],
   creeper: [64, 32, paintCreeper],
   spider: [64, 64, paintSpider],
+  villager: [64, 64, paintVillager],
 };
 
 const texCache = new Map<string, { tex: THREE.Texture; W: number; H: number }>();
@@ -532,6 +564,22 @@ export function buildMob(kind: MobKind): MobModel {
     }
     limb(arms, CHICKEN.wing, -3.5, 11, 0);
     limb(arms, CHICKEN.wing, 3.5, 11, 0);
+  } else if (kind === "villager") {
+    cube(VILLAGER.body, 0, 18, 0);
+    cube(VILLAGER.robe, 0, 15, 0, body, mat, 0.5);
+    const hd = headAt(0, 24, 0);
+    cube(VILLAGER.head, 0, 5, 0, hd);
+    cube(VILLAGER.nose, 0, 2, 5, hd);
+    // 팔짱
+    const arms0 = new THREE.Group();
+    arms0.position.set(0, 21 * S, 1 * S);
+    arms0.rotation.x = -0.75;
+    cube(VILLAGER.arms, -6, -2, 0, arms0);
+    cube(VILLAGER.arms, 6, -2, 0, arms0);
+    cube(VILLAGER.armMid, 0, -4, 0, arms0);
+    body.add(arms0);
+    limb(legs, VILLAGER.leg, -2, 12, 0);
+    limb(legs, VILLAGER.leg, 2, 12, 0);
   } else if (kind === "zombie" || kind === "skeleton") {
     const zombie = kind === "zombie";
     cube(HUMAN.body, 0, 18, 0);
@@ -624,6 +672,9 @@ export type Mob = {
   fallStart: number;
   /** 양털 색 */
   woolColor?: string;
+  /** 처음 생긴 자리 (주민 직업을 정할 때) */
+  spawnX?: number;
+  spawnZ?: number;
 };
 
 let nextId = 1;
@@ -669,6 +720,8 @@ export function createMob(kind: MobKind, x: number, y: number, z: number, persis
     sheared: false,
     persistent,
     fallStart: y,
+    spawnX: x,
+    spawnZ: z,
   };
   if (kind === "sheep") setWoolColor(m, naturalWool());
   return m;

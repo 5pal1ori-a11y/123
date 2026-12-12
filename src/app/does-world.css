@@ -2325,3 +2325,14 @@ body:has(.mcw) .live-badge { display: none !important; }
 .mcw-acc-detail.is-market .mcw-stat b { color: var(--paper-ink); }
 .mcw-acc-detail.is-market .mcw-end-link { color: #1c7ed6; }
 .mcw-acc-detail.is-market .mcw-acc-close { color: var(--paper-ink-2); }
+
+/* 주민 거래 */
+.vx-trades { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; max-height: 260px; overflow-y: auto; background: #8b8b8b; box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #fff; padding: 3px; }
+.vx-trade { display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 3px 8px; border: 0; background: #8d6e63; box-shadow: inset 2px 2px 0 #b7a197, inset -2px -2px 0 #4a3a33; cursor: pointer; font: inherit; color: #fff; }
+.vx-trade.is-ok { background: #9b8a7c; }
+.vx-trade.is-ok:hover { background: #b39f90; }
+.vx-trade.is-no { background: #6e5f56; opacity: 0.75; }
+.vx-trade-item { position: relative; width: 32px; height: 32px; flex: none; }
+.vx-trade-item img { width: 32px; height: 32px; image-rendering: pixelated; }
+.vx-trade-item b { position: absolute; right: -2px; bottom: -3px; font-size: 12px; font-weight: 400; color: #fff; text-shadow: 1px 1px 0 #3f3f3f; }
+.vx-trade-arrow { color: #f5f5f5; text-shadow: 1px 1px 0 #3f3f3f; font-size: 18px; margin: 0 2px; }

@@ -1501,6 +1501,45 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
                   </div>
                 </div>
               ) : null}
+              {gui.kind === "trade" ? (
+                <div className="vx-gui-top is-trade">
+                  <h4>주민 · {gui.job}</h4>
+                  <div className="vx-trades">
+                    {gui.offers.map((o, i) => {
+                      const ok = [o.give, o.give2].every((n) => !n || engine.inv.count(n.id) >= n.count);
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          className={`vx-trade ${ok ? "is-ok" : "is-no"}`}
+                          title={`${itemName(o.give.id)} ${o.give.count}개${o.give2 ? ` + ${itemName(o.give2.id)} ${o.give2.count}개` : ""} → ${itemName(o.get.id)} ${o.get.count}개`}
+                          onClick={() => {
+                            if (!engine.trade(o)) flash("재료가 모자라요");
+                            bump();
+                          }}
+                        >
+                          <span className="vx-trade-item">
+                            <img src={itemIcon(o.give.id)} alt="" />
+                            {o.give.count > 1 ? <b>{o.give.count}</b> : null}
+                          </span>
+                          {o.give2 ? (
+                            <span className="vx-trade-item">
+                              <img src={itemIcon(o.give2.id)} alt="" />
+                              {o.give2.count > 1 ? <b>{o.give2.count}</b> : null}
+                            </span>
+                          ) : null}
+                          <span className="vx-trade-arrow">→</span>
+                          <span className="vx-trade-item">
+                            <img src={itemIcon(o.get.id)} alt="" />
+                            {o.get.count > 1 ? <b>{o.get.count}</b> : null}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="vx-note">누르면 바로 거래해요. 에메랄드는 광석 · 구조물 상자에서 얻을 수 있어요.</p>
+                </div>
+              ) : null}
               <h4>인벤토리</h4>
               {playerInv}
               <div className="vx-gui-actions">

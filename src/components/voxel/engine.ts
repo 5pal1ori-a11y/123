@@ -5,6 +5,9 @@ import { enchantCosts, enchLevel, rollEnchants } from "@/lib/voxel/enchant";
 import { MINE_D, MINE_H, MINE_SPAWN, MINE_W, MineGen } from "@/lib/voxel/mine";
 import { mulberry32 } from "@/lib/voxel/noise";
 import { SMELT_SECONDS, SMELT_XP, SMELTING } from "@/lib/voxel/recipes";
+import { COLLIDE_SHAPES, FRONT, shapeBoxes } from "@/lib/voxel/shapes";
+import { rollLoot, SPAWNER_MOBS, type LootTable } from "@/lib/voxel/structures";
+import { professionOf, type Offer, type Profession } from "@/lib/voxel/trades";
 import { tilePixels, T } from "@/lib/voxel/textures";
 import { CS, H, idx, isLeaf, treeShape, WorldGen, type ChunkData, type MobKind } from "@/lib/voxel/worldgen";
 import { buildFirstPersonArm, buildSteve, makeSkinTexture, poseSteve, type SteveLimbs } from "@/components/world/steve-model";
@@ -54,7 +57,8 @@ export type GuiOpen =
   | { kind: "crafting" }
   | { kind: "furnace"; key: string }
   | { kind: "chest"; key: string }
-  | { kind: "enchanting"; key: string };
+  | { kind: "enchanting"; key: string }
+  | { kind: "trade"; mob: number; job: string; offers: Offer[] };
 
 export type Furnace = { input: Stack | null; fuel: Stack | null; output: Stack | null; burn: number; burnMax: number; cook: number };
 
@@ -107,6 +111,8 @@ type SaveData = {
   chests: Record<string, (Stack | null)[]>;
   furnaces: Record<string, Furnace>;
   xp?: number;
+  /** 리스폰 지점이 침대인지 */
+  bed?: boolean;
 };
 
 type Drop = { pos: THREE.Vector3; vel: THREE.Vector3; stack: Stack; age: number; obj: THREE.Mesh; mats: THREE.MeshBasicMaterial[]; spin: number };
@@ -148,6 +154,7 @@ const ORE_XP: Record<string, [number, number]> = {
   emerald_ore: [3, 7],
   lapis_ore: [2, 5],
   redstone_ore: [1, 5],
+  spawner: [15, 43],
 };
 /** 마인크래프트 레벨당 필요 경험치 */
 const xpNeed = (lvl: number) => (lvl >= 30 ? 9 * lvl - 158 : lvl >= 15 ? 5 * lvl - 38 : 2 * lvl + 7);
@@ -256,6 +263,11 @@ export class VoxelEngine {
   /** 마법 부여대 결과를 정하는 씨앗 (부여할 때마다 바뀐다) */
   enchSeed = Math.floor(Math.random() * 2 ** 31);
   private tnts: Tnt[] = [];
+  /** 아직 열지 않은 구조물 상자 → 전리품 표 */
+  private lootChests = new Map<string, LootTable>();
+  private spawners = new Map<string, { pos: [number, number, number]; kind: number; t: number }>();
+  private onPlate = false;
+  private bedSpawn = false;
   private blocking = false;
   private blockingOff = false;
   /** 먹기 · 활 당기기를 왼손으로 하는 중 */
@@ -514,6 +526,7 @@ export class VoxelEngine {
       chests: Object.fromEntries(this.chests),
       furnaces: Object.fromEntries(this.furnaces),
       xp: this.xpTotal,
+      bed: this.bedSpawn,
     };
     try {
       localStorage.setItem(this.saveKey(), JSON.stringify(data));
@@ -547,6 +560,7 @@ export class VoxelEngine {
     this.sat = d.sat;
     this.inv.load(d.inv);
     this.spawn.set(...d.spawn);
+    this.bedSpawn = !!d.bed;
     this.time = d.time;
     for (const [k, arr] of Object.entries(d.edits ?? {})) {
       const m = new Map<number, number>();
@@ -713,7 +727,15 @@ export class VoxelEngine {
     const key = ckey(cx, cz);
     if (this.world.chunks.has(key)) return;
     const c = this.world.load(cx, cz, this.world.edits.get(key));
-    if (!c || this.animalsDone.has(key)) return;
+    if (!c) return;
+    if (this.mode === "wild") {
+      for (const l of c.loot ?? []) {
+        const k = `${l.x},${l.y},${l.z}`;
+        if (!this.chests.has(k) && BLOCKS[this.world.get(l.x, l.y, l.z)]!.gui === "chest") this.lootChests.set(k, l.table);
+      }
+      for (const [sx, sy, sz, kind] of c.spawners ?? []) this.spawners.set(`${sx},${sy},${sz}`, { pos: [sx, sy, sz], kind, t: 2 + Math.random() * 8 });
+    }
+    if (this.animalsDone.has(key)) return;
     this.animalsDone.add(key);
     if (this.mode !== "wild") return;
     for (const a of c.animals) {
@@ -1175,6 +1197,11 @@ export class VoxelEngine {
     const held = byPlayer ? this.inv.held() : null;
     const meta = this.world.getMeta(x, y, z);
     this.world.set(x, y, z, 0);
+    const partner = this.partnerOf(x, y, z, def, meta);
+    if (partner && this.world.get(partner[0], partner[1], partner[2]) === id) {
+      this.world.set(partner[0], partner[1], partner[2], 0);
+      this.afterChange(partner[0], partner[1], partner[2]);
+    }
     if (!def.liquid) {
       this.particles.burst(id, x, y, z, this.lightBright(x, y, z));
       sfx.block(soundOf(def), "break", this.volAt(new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5)));
@@ -1193,6 +1220,10 @@ export class VoxelEngine {
     }
     this.noteMeta.delete(`${x},${y},${z}`);
     const key = `${x},${y},${z}`;
+    if (def.gui === "chest" && !this.chests.has(key)) {
+      const loot = this.takeLoot(key);
+      if (loot) this.chests.set(key, loot);
+    }
     const chest = this.chests.get(key);
     if (chest) {
       for (const s of chest) if (s) this.spawnDrop(s, x + 0.5, y + 0.5, z + 0.5);
@@ -1415,6 +1446,12 @@ export class VoxelEngine {
     };
     if (mob && (!hit || mob.dist < hit.dist)) {
       const m = mob.mob;
+      if (m.kind === "villager" && !off) {
+        const job = this.jobOf(m);
+        this.openGui({ kind: "trade", mob: m.id, job: job.name, offers: job.offers });
+        sfx.mobSay("villager", 1);
+        return true;
+      }
       if (held?.id === "shears" && m.kind === "sheep" && !m.sheared) {
         m.sheared = true;
         this.spawnDrop({ id: `${m.woolColor ?? "white"}_wool`, count: 1 + Math.floor(Math.random() * 3) }, m.pos.x, m.pos.y + 1, m.pos.z);
@@ -1445,7 +1482,11 @@ export class VoxelEngine {
     if (!off && def.gui && !this.sneaking) {
       if (def.gui === "crafting") this.openGui({ kind: "crafting" });
       else if (def.gui === "chest") {
-        if (!this.chests.has(key)) this.chests.set(key, Array(27).fill(null));
+        if (!this.chests.has(key)) {
+          this.chests.set(key, this.takeLoot(key) ?? Array(27).fill(null));
+          const c = this.chests.get(key)!;
+          if (this.multi && c.some(Boolean)) this.multi.send.chest(key, c);
+        }
         this.openGui({ kind: "chest", key });
       } else if (def.gui === "enchanting") this.openGui({ kind: "enchanting", key });
       else {
@@ -1459,6 +1500,10 @@ export class VoxelEngine {
       this.noteMeta.set(key, n);
       sfx.note(n);
       this.particles.burst(hit.id, hit.x, hit.y + 0.6, hit.z, 1);
+      this.swingT = 0.3;
+      return true;
+    }
+    if (!off && !this.sneaking && this.interact(hit.x, hit.y, hit.z, def)) {
       this.swingT = 0.3;
       return true;
     }
@@ -1503,6 +1548,12 @@ export class VoxelEngine {
       this.setHand(off, { id: "bucket", count: 1 });
       return done();
     }
+    if (info?.tool?.kind === "shovel" && (hit.id === B.grass || hit.id === B.dirt || hit.id === bidOf("coarse_dirt")) && fy !== -1 && !this.world.get(hit.x, hit.y + 1, hit.z)) {
+      this.world.set(hit.x, hit.y, hit.z, B.path);
+      sfx.block(soundOf(BLOCKS[B.path]!), "place");
+      this.inv.damageHeld(1, off);
+      return done();
+    }
     if (info?.tool?.kind === "hoe" && (hit.id === B.grass || hit.id === B.dirt) && fy === 1 && !this.world.get(hit.x, hit.y + 1, hit.z)) {
       this.world.set(hit.x, hit.y, hit.z, B.farmland);
       this.inv.damageHeld(1, off);
@@ -1514,6 +1565,25 @@ export class VoxelEngine {
       return done();
     }
     if (info?.block === undefined) return false;
+    const eye = this.eyePos();
+    const look = this.lookDir();
+    const hitFrac = eye.y + look.y * hit.dist - hit.y;
+    if (BLOCKS[info.block]!.shape === "slab") {
+      // 같은 반 블록에 겹쳐 대면 겹반블록
+      const into = (x: number, y: number, z: number) => {
+        if (this.world.get(x, y, z) !== info.block) return false;
+        const m = this.world.getMeta(x, y, z) & 3;
+        if (m === 2) return false;
+        this.world.set(x, y, z, info.block!, 2);
+        sfx.block(soundOf(BLOCKS[info.block!]!), "place");
+        this.afterChange(x, y, z);
+        this.inv.consumeHeld(1, off);
+        return true;
+      };
+      const m = this.world.getMeta(hit.x, hit.y, hit.z) & 3;
+      if (hit.id === info.block && ((m === 0 && fy === 1) || (m === 1 && fy === -1)) && into(hit.x, hit.y, hit.z)) return done();
+      if (into(nx, ny, nz)) return done();
+    }
 
     let px = nx;
     let py = ny;
@@ -1551,8 +1621,36 @@ export class VoxelEngine {
       meta = [0, 2, 1, 3][q]!;
     }
     if (place.axis) meta = fx !== 0 ? 1 : fz !== 0 ? 2 : 0;
+    const frac = fy === 1 ? 0 : fy === -1 ? 1 : hitFrac - (py - hit.y);
+    if (place.shape === "slab") meta = fy === -1 || (fy === 0 && frac > 0.5) ? 1 : 0;
+    if (place.shape === "stairs" && (fy === -1 || (fy === 0 && frac > 0.5))) meta |= 4;
+    if (place.shape === "trapdoor" && (fy === -1 || (fy === 0 && frac > 0.5))) meta |= 8;
+    if (place.shape === "rail") {
+      const a = ((this.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      meta = Math.round(a / (Math.PI / 2)) % 2 === 1 ? 1 : 0;
+    }
+    /* 두 칸짜리: 문은 위 칸, 침대는 머리 칸이 비어 있어야 한다 */
+    let second: [number, number, number, number] | null = null;
+    if (place.shape === "door") {
+      if (!solidAt(this.world.get(px, py - 1, pz))) return false;
+      const up = this.world.get(px, py + 1, pz);
+      if (up && !BLOCKS[up]!.replaceable) return false;
+      const [lx, lz] = [FRONT[meta & 3]![1], -FRONT[meta & 3]![0]];
+      const leftDoor = BLOCKS[this.world.get(px + lx, py, pz + lz)]!.shape === "door";
+      if (leftDoor) meta |= 16;
+      second = [px, py + 1, pz, meta | 8];
+    } else if (place.shape === "bed") {
+      const [bfx, bfz] = FRONT[meta & 3]!;
+      const hx = px - bfx;
+      const hz = pz - bfz;
+      const head = this.world.get(hx, py, hz);
+      if (head && !BLOCKS[head]!.replaceable) return false;
+      if (!solidAt(this.world.get(px, py - 1, pz)) || !solidAt(this.world.get(hx, py - 1, hz))) return false;
+      second = [hx, py, hz, meta | 4];
+    }
     if (isLeaf(place.id)) meta = 1;
-    if (place.solid && SOLID_SHAPES.has(place.shape) && this.intersectsPlayer(px, py, pz)) return false;
+    if (place.solid && (SOLID_SHAPES.has(place.shape) || COLLIDE_SHAPES.has(place.shape)) && this.intersectsPlayer(px, py, pz)) return false;
+    if (second && place.solid && this.intersectsPlayer(second[0], second[1], second[2])) return false;
     for (const m of this.mobs) {
       if (!place.solid || m.deadT > 0) continue;
       const hw = m.spec.w / 2;
@@ -1560,10 +1658,166 @@ export class VoxelEngine {
     }
     if (cur) this.breakBlock(px, py, pz, false);
     this.world.set(px, py, pz, place.id, meta);
+    if (second) {
+      const [sx, sy, sz, sm] = second;
+      if (this.world.get(sx, sy, sz)) this.breakBlock(sx, sy, sz, false);
+      this.world.set(sx, sy, sz, place.id, sm);
+    }
     sfx.block(soundOf(place), "place");
     this.afterChange(px, py, pz);
     this.inv.consumeHeld(1, off);
     return done();
+  }
+
+  private jobs = new WeakMap<Mob, Profession>();
+  /** 주민 직업: 처음 생긴 자리로 정해 다시 불러와도 같다 */
+  private jobOf(m: Mob) {
+    let j = this.jobs.get(m);
+    if (!j) {
+      j = professionOf(Math.floor(m.spawnX ?? m.pos.x) * 31 + Math.floor(m.spawnZ ?? m.pos.z) * 17);
+      this.jobs.set(m, j);
+    }
+    return j;
+  }
+
+  /** 주민과 거래 한 번. 재료가 모자라면 false */
+  trade(offer: Offer) {
+    const need = [offer.give, offer.give2].filter(Boolean) as Stack[];
+    if (need.some((n) => this.inv.count(n.id) < n.count)) return false;
+    for (const n of need) this.inv.take(n.id, n.count);
+    const left = this.inv.add({ ...offer.get });
+    if (left) this.spawnDrop({ id: offer.get.id, count: left }, this.pos.x, this.pos.y + 1, this.pos.z);
+    if (this.mode === "wild") this.spawnOrbs(3 + Math.floor(Math.random() * 4), this.pos.x, this.pos.y + 1, this.pos.z);
+    sfx.mobSay("villager", 1);
+    this.events.inv();
+    return true;
+  }
+
+  /** 두 칸짜리 블록(문 · 침대)의 다른 칸 */
+  private partnerOf(x: number, y: number, z: number, def: BlockDef, meta: number): [number, number, number] | null {
+    if (def.shape === "door") return [x, meta & 8 ? y - 1 : y + 1, z];
+    if (def.shape === "bed") {
+      const [fx, fz] = FRONT[meta & 3]!;
+      return meta & 4 ? [x + fx, y, z + fz] : [x - fx, y, z - fz];
+    }
+    return null;
+  }
+
+  /** 손에 든 것과 상관없이 우클릭으로 동작하는 블록. 했으면 true */
+  private interact(x: number, y: number, z: number, def: BlockDef) {
+    const meta = this.world.getMeta(x, y, z);
+    if (def.shape === "door" || def.shape === "gate" || def.shape === "trapdoor") {
+      const next = meta ^ 4;
+      if (def.shape === "gate" && next & 4) {
+        // 울타리 문은 플레이어 반대쪽으로 열린다
+        const a = ((this.yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        const face = [0, 2, 1, 3][Math.round(a / (Math.PI / 2)) % 4]!;
+        this.world.set(x, y, z, def.id, (next & ~3) | face);
+      } else this.world.set(x, y, z, def.id, next);
+      const p = this.partnerOf(x, y, z, def, meta);
+      if (p && this.world.get(p[0], p[1], p[2]) === def.id) this.world.set(p[0], p[1], p[2], def.id, this.world.getMeta(p[0], p[1], p[2]) ^ 4);
+      sfx.door(!!(next & 4), this.volAt(new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5)));
+      return true;
+    }
+    if (def.shape === "bed") {
+      this.sleep(x, y, z);
+      return true;
+    }
+    if (def.key === "bell") {
+      sfx.bell();
+      return true;
+    }
+    return false;
+  }
+
+  /** 침대: 리스폰 지점을 정하고, 밤이면 아침까지 잔다 */
+  private sleep(x: number, y: number, z: number) {
+    if (this.mode !== "wild") return;
+    this.spawn.set(x + 0.5, y + 1, z + 0.5);
+    this.bedSpawn = true;
+    const night = Math.sin(this.time * Math.PI * 2) < -0.04;
+    if (!night) {
+      this.events.message("리스폰 지점을 설정했습니다 · 밤에만 잘 수 있어요");
+      return;
+    }
+    const near = this.mobs.some((m) => m.spec.hostile && m.deadT <= 0 && Math.abs(m.pos.y - y) < 5 && Math.hypot(m.pos.x - x, m.pos.z - z) < 8);
+    if (near) {
+      this.events.message("지금은 잘 수 없습니다. 주변에 몬스터가 있습니다");
+      return;
+    }
+    if (this.multi) {
+      this.events.message("리스폰 지점을 설정했습니다 · 여러 명이 함께하는 월드라 밤을 건너뛸 수 없어요");
+      return;
+    }
+    this.time = 0.002;
+    this.events.message("아침이 밝았습니다");
+  }
+
+  /** 압력판을 밟으면 아래 숨겨진 TNT 에 불이 붙는다 (사막 피라미드 함정) */
+  private checkPlate() {
+    const x = Math.floor(this.pos.x);
+    const y = Math.floor(this.pos.y + 0.05);
+    const z = Math.floor(this.pos.z);
+    const on = this.world.get(x, y, z) === B.plate;
+    if (on && !this.onPlate) {
+      sfx.click();
+      for (let dy = -4; dy <= -1; dy++)
+        for (let dz = -2; dz <= 2; dz++)
+          for (let dx = -2; dx <= 2; dx++) {
+            if (this.world.get(x + dx, y + dy, z + dz) !== B.tnt) continue;
+            this.world.set(x + dx, y + dy, z + dz, 0);
+            this.afterChange(x + dx, y + dy, z + dz);
+            this.primeTnt(x + dx, y + dy, z + dz, 4);
+          }
+    }
+    this.onPlate = on;
+  }
+
+  /** 구조물 상자의 전리품을 한 번만 굴린다 (멀티에서도 같은 결과가 나오게 좌표로 씨앗) */
+  private takeLoot(key: string): (Stack | null)[] | null {
+    const table = this.lootChests.get(key);
+    if (!table) return null;
+    this.lootChests.delete(key);
+    const [x, y, z] = key.split(",").map(Number) as [number, number, number];
+    const seed = ((this.gen?.seed ?? 0) ^ Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0;
+    return rollLoot(table, mulberry32(seed));
+  }
+
+  /** 몬스터 생성기: 16칸 안에 플레이어가 있으면 10~40초마다 주변에 몹을 1~4마리 만든다 */
+  private updateSpawners(dt: number) {
+    if (this.mode !== "wild") return;
+    for (const [key, sp] of this.spawners) {
+      const [x, y, z] = sp.pos;
+      if (!this.world.chunkAt(x, z)) {
+        this.spawners.delete(key);
+        continue;
+      }
+      if (this.world.get(x, y, z) !== B.spawner) {
+        this.spawners.delete(key);
+        continue;
+      }
+      if (Math.hypot(this.pos.x - x - 0.5, this.pos.y - y, this.pos.z - z - 0.5) > 16) continue;
+      if (Math.random() < dt * 6) this.particles.burst(B.spawner, x, y, z, 1);
+      sp.t -= dt;
+      if (sp.t > 0) continue;
+      sp.t = 10 + Math.random() * 30;
+      const kind = SPAWNER_MOBS[sp.kind] ?? "zombie";
+      const near = this.mobs.filter((m) => m.kind === kind && m.deadT <= 0 && m.pos.distanceTo(new THREE.Vector3(x + 0.5, y, z + 0.5)) < 9).length;
+      if (near >= 6) continue;
+      let made = 0;
+      for (let i = 0; i < 12 && made < 4; i++) {
+        const sx = x + Math.floor((Math.random() - Math.random()) * 4);
+        const sy = y + Math.floor(Math.random() * 3) - 1;
+        const sz = z + Math.floor((Math.random() - Math.random()) * 4);
+        if (!solidAt(this.world.get(sx, sy - 1, sz))) continue;
+        if (this.world.get(sx, sy, sz) || this.world.get(sx, sy + 1, sz)) continue;
+        if (this.world.lightAt(sx, sy, sz)[1] > 11) continue;
+        const m = this.addMob(kind, sx + 0.5, sy, sz + 0.5, false);
+        this.particles.burst(B.spawner, sx, sy, sz, 1);
+        void m;
+        made++;
+      }
+    }
   }
 
   private intersectsPlayer(x: number, y: number, z: number) {
@@ -1992,15 +2246,7 @@ export class VoxelEngine {
 
   private mobCollides(m: Mob, x: number, y: number, z: number) {
     const hw = m.spec.w / 2 - 0.01;
-    const x0 = Math.floor(x - hw);
-    const x1 = Math.floor(x + hw);
-    const y0 = Math.floor(y + 0.01);
-    const y1 = Math.floor(y + m.spec.h - 0.01);
-    const z0 = Math.floor(z - hw);
-    const z1 = Math.floor(z + hw);
-    for (let bx = x0; bx <= x1; bx++)
-      for (let by = y0; by <= y1; by++) for (let bz = z0; bz <= z1; bz++) if (solidAt(this.world.get(bx, by, bz))) return true;
-    return false;
+    return this.overlap(x - hw, y + 0.01, z - hw, x + hw, y + m.spec.h - 0.01, z + hw) !== null;
   }
 
   private canSee(from: THREE.Vector3, to: THREE.Vector3) {
@@ -2188,7 +2434,9 @@ export class VoxelEngine {
         m.onGround = false;
       } else {
         if (m.vel.y < 0) {
-          m.pos.y = Math.floor(ny) + 1;
+          const hw = m.spec.w / 2 - 0.01;
+          const o = this.overlap(m.pos.x - hw, ny, m.pos.z - hw, m.pos.x + hw, ny + m.spec.h, m.pos.z + hw);
+          m.pos.y = o && o.top <= m.pos.y + 0.01 ? o.top : Math.floor(ny) + 1;
           if (!m.onGround) {
             const fall = m.fallStart - m.pos.y;
             if (fall > 3 && m.kind !== "chicken") {
@@ -2363,7 +2611,20 @@ export class VoxelEngine {
     this.sat = 5;
     this.air = 300;
     this.burnT = 0;
-    if (this.multi) {
+    if (this.bedSpawn) {
+      const bx = Math.floor(this.spawn.x);
+      const by = Math.floor(this.spawn.y) - 1;
+      const bz = Math.floor(this.spawn.z);
+      if (this.world.chunkAt(bx, bz) && BLOCKS[this.world.get(bx, by, bz)]!.shape !== "bed") {
+        this.bedSpawn = false;
+        this.events.message("침대가 없거나 막혀 있습니다");
+        if (!this.multi) {
+          const s = this.gen?.findSpawn();
+          if (s) this.spawn.set(s.x, s.y, s.z);
+        }
+      }
+    }
+    if (this.multi && !this.bedSpawn) {
       const s = this.gen!.randomSpawn(WILD_SPAWN_R);
       this.spawn.set(s.x, s.y, s.z);
       this.needSettle = true;
@@ -2413,15 +2674,64 @@ export class VoxelEngine {
   }
 
   private collides(x: number, y: number, z: number, h: number) {
-    const x0 = Math.floor(x - HALF + 1e-4);
-    const x1 = Math.floor(x + HALF - 1e-4);
-    const y0 = Math.floor(y + 1e-4);
-    const y1 = Math.floor(y + h - 1e-4);
-    const z0 = Math.floor(z - HALF + 1e-4);
-    const z1 = Math.floor(z + HALF - 1e-4);
-    for (let bx = x0; bx <= x1; bx++)
-      for (let by = y0; by <= y1; by++) for (let bz = z0; bz <= z1; bz++) if (solidAt(this.world.get(bx, by, bz))) return true;
-    return false;
+    return this.overlap(x - HALF, y, z - HALF, x + HALF, y + h, z + HALF) !== null;
+  }
+
+  /**
+   * 상자 [x0,x1]×[y0,y1]×[z0,z1] 와 겹치는 단단한 블록 모양들의 가장 높은 윗면 · 가장 낮은 아랫면.
+   * 꽉 찬 블록은 칸 전체, 반 블록 · 계단 · 울타리(1.5칸) · 닫힌 문 등은 실제 상자로 본다.
+   */
+  private overlap(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): { top: number; bottom: number } | null {
+    const e = 1e-4;
+    const ax0 = x0 + e;
+    const ax1 = x1 - e;
+    const ay0 = y0 + e;
+    const ay1 = y1 - e;
+    const az0 = z0 + e;
+    const az1 = z1 - e;
+    let top = -Infinity;
+    let bottom = Infinity;
+    const cy0 = Math.floor(ay0);
+    for (let bx = Math.floor(ax0); bx <= Math.floor(ax1); bx++)
+      for (let by = cy0 - 1; by <= Math.floor(ay1); by++)
+        for (let bz = Math.floor(az0); bz <= Math.floor(az1); bz++) {
+          const id = this.world.get(bx, by, bz);
+          if (!id) continue;
+          if (solidAt(id)) {
+            if (by < cy0) continue;
+            top = Math.max(top, by + 1);
+            bottom = Math.min(bottom, by);
+            continue;
+          }
+          const def = BLOCKS[id]!;
+          if (!COLLIDE_SHAPES.has(def.shape)) continue;
+          const list = shapeBoxes(def, this.world.getMeta(bx, by, bz), (dx, dz) => this.world.get(bx + dx, by, bz + dz), true);
+          if (!list) continue;
+          for (const b of list) {
+            const bx0 = bx + b[0] / 16;
+            const by0 = by + b[1] / 16;
+            const bz0 = bz + b[2] / 16;
+            const bx1 = bx + b[3] / 16;
+            const by1 = by + b[4] / 16;
+            const bz1 = bz + b[5] / 16;
+            if (bx1 <= ax0 || bx0 >= ax1 || by1 <= ay0 || by0 >= ay1 || bz1 <= az0 || bz0 >= az1) continue;
+            top = Math.max(top, by1);
+            bottom = Math.min(bottom, by0);
+          }
+        }
+    return top === -Infinity ? null : { top, bottom };
+  }
+
+  /** 반 블록 · 계단을 걸어서 오른다 (마인크래프트 0.6칸) */
+  private tryStep(nx: number, nz: number, h: number) {
+    if (!this.onGround) return false;
+    const o = this.overlap(nx - HALF, this.pos.y, nz - HALF, nx + HALF, this.pos.y + h, nz + HALF);
+    if (!o) return false;
+    const rise = o.top - this.pos.y;
+    if (rise <= 0 || rise > 0.6) return false;
+    if (this.collides(nx, o.top, nz, h)) return false;
+    this.pos.y = o.top;
+    return true;
   }
 
   private stepPlayer(dt: number) {
@@ -2454,6 +2764,8 @@ export class VoxelEngine {
     if (this.inLava) speed *= 0.35;
     if (this.eatT > 0 || this.bowT > 0) speed *= 0.3;
     if (this.blocking) speed *= SHIELD_SLOW;
+    const webbed = BLOCKS[feetId]!.slow ?? BLOCKS[bodyId]!.slow;
+    if (webbed) speed *= webbed;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     let wx = 0;
@@ -2487,6 +2799,11 @@ export class VoxelEngine {
       this.vel.y *= Math.pow(0.98, dt * 20);
     }
     this.vel.y = Math.max(-78, this.vel.y);
+    if (webbed) {
+      // 거미줄: 떨어지는 속도도 확 줄고 낙하 피해가 없다
+      this.vel.y = Math.max(-0.9, Math.min(this.vel.y, 0.9));
+      this.fallStart = this.pos.y;
+    }
     // 사다리: 앞으로 밀거나 점프하면 오르고, 웅크리면 멈춘다 (마인크래프트 초당 약 2.35칸)
     if ((feetId === B.ladder || bodyId === B.ladder) && !this.inWater) {
       this.fallStart = this.pos.y;
@@ -2500,7 +2817,8 @@ export class VoxelEngine {
     const supported = (x: number, z: number) => this.collides(x, this.pos.y - 0.12, z, h);
     this.hitWall = false;
     const nx = this.pos.x + this.vel.x * dt;
-    const wallX = this.collides(nx, this.pos.y, this.pos.z, h);
+    let wallX = this.collides(nx, this.pos.y, this.pos.z, h);
+    if (wallX && this.tryStep(nx, this.pos.z, h)) wallX = false;
     if (!wallX && (!guard || supported(nx, this.pos.z))) this.pos.x = nx;
     else {
       if (wallX && Math.abs(this.vel.x) > 0.05) this.hitWall = true;
@@ -2508,7 +2826,8 @@ export class VoxelEngine {
       if (!guard) this.sprintLatch = false;
     }
     const nz = this.pos.z + this.vel.z * dt;
-    const wallZ = this.collides(this.pos.x, this.pos.y, nz, h);
+    let wallZ = this.collides(this.pos.x, this.pos.y, nz, h);
+    if (wallZ && this.tryStep(this.pos.x, nz, h)) wallZ = false;
     if (!wallZ && (!guard || supported(this.pos.x, nz))) this.pos.z = nz;
     else {
       if (wallZ && Math.abs(this.vel.z) > 0.05) this.hitWall = true;
@@ -2525,7 +2844,8 @@ export class VoxelEngine {
       this.fallStart = Math.max(this.fallStart, this.pos.y);
     } else {
       if (this.vel.y < 0) {
-        const landed = Math.floor(ny) + 1;
+        const o = this.overlap(this.pos.x - HALF, ny, this.pos.z - HALF, this.pos.x + HALF, ny + h, this.pos.z + HALF);
+        const landed = o && o.top <= this.pos.y + 0.01 ? o.top : Math.floor(ny) + 1;
         if (!this.collides(this.pos.x, landed, this.pos.z, h)) this.pos.y = landed;
         if (!wasGround) {
           const fall = this.fallStart - this.pos.y;
@@ -2537,11 +2857,14 @@ export class VoxelEngine {
         this.onGround = true;
         this.fallStart = this.pos.y;
       } else if (this.vel.y > 0) {
-        const ceil = Math.floor(ny + h) - h - 0.001;
+        const o = this.overlap(this.pos.x - HALF, ny, this.pos.z - HALF, this.pos.x + HALF, ny + h, this.pos.z + HALF);
+        const ceil = (o && o.bottom >= this.pos.y + h - 0.01 ? o.bottom : Math.floor(ny + h)) - h - 0.001;
         if (!this.collides(this.pos.x, ceil, this.pos.z, h)) this.pos.y = ceil;
       }
       this.vel.y = 0;
     }
+
+    this.checkPlate();
 
     const moved = Math.hypot(this.vel.x, this.vel.z) * dt;
     // 마인크래프트: 약 1.67칸마다 발소리, 웅크리면 조용히
@@ -3229,6 +3552,7 @@ export class VoxelEngine {
     this.updateArrows(fdt);
     this.updateOrbs(fdt);
     this.updateTnts(fdt);
+    this.updateSpawners(fdt);
     if (this.mode === "wild") this.layEggs(fdt);
     this.tickEffects(fdt);
     this.updateLiquids();

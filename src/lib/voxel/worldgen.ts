@@ -6,6 +6,7 @@
 
 import { B, bid, ORE_INFO, type OreKey, type TreeKind } from "./blocks";
 import { hash3, mulberry32, Simplex } from "./noise";
+import { Structures, type LootTable } from "./structures";
 
 export const CS = 16;
 export const H = 128;
@@ -66,7 +67,7 @@ export const BIOMES: BiomeInfo[] = [
 const BIOME_ID = new Map(BIOMES.map((b, i) => [b.key, i]));
 export const biomeId = (k: BiomeKey) => BIOME_ID.get(k)!;
 
-export type MobKind = "pig" | "cow" | "sheep" | "chicken" | "zombie" | "skeleton" | "creeper" | "spider";
+export type MobKind = "pig" | "cow" | "sheep" | "chicken" | "zombie" | "skeleton" | "creeper" | "spider" | "villager";
 
 export type ChunkData = {
   cx: number;
@@ -78,6 +79,10 @@ export type ChunkData = {
   grass: Uint32Array;
   foliage: Uint32Array;
   animals: { x: number; y: number; z: number; kind: MobKind }[];
+  /** 구조물 상자 (처음 열 때 전리품을 굴린다) */
+  loot?: { x: number; y: number; z: number; table: LootTable }[];
+  /** 몬스터 생성기 [x, y, z, 몹 번호] */
+  spawners?: [number, number, number, number][];
 };
 
 type Column = { h: number; biome: number; cont: number; temp: number; humid: number; mount: number; steep: boolean; entrance: boolean };
@@ -238,6 +243,7 @@ export class WorldGen {
   private nSpagB: Simplex;
   private nEntrance: Simplex;
   private nPatch: Simplex;
+  readonly structures: Structures;
 
   constructor(seed: number) {
     this.seed = seed >>> 0;
@@ -254,6 +260,7 @@ export class WorldGen {
     this.nSpagB = s(10);
     this.nEntrance = s(11);
     this.nPatch = s(12);
+    this.structures = new Structures(this);
   }
 
   /** 기둥 하나의 높이 · 생물군계 */
@@ -442,9 +449,11 @@ export class WorldGen {
     this.carveRavines(blocks, cx, cz, col);
     this.placeOres(blocks, cx, cz, col);
     this.decorate(blocks, meta, cx, cz, col);
+    const built = { loot: [], spawners: [], animals: [] } as import("./structures").StructureOut;
+    this.structures.apply(blocks, meta, cx, cz, built);
 
-    const animals = this.animals(blocks, cx, cz, col);
-    return { cx, cz, blocks, meta, biomes, grass, foliage, animals };
+    const animals = [...this.animals(blocks, cx, cz, col), ...built.animals];
+    return { cx, cz, blocks, meta, biomes, grass, foliage, animals, loot: built.loot, spawners: built.spawners };
   }
 
   private carveCaves(blocks: Uint8Array, cx: number, cz: number, col: (x: number, z: number) => Column) {
@@ -620,6 +629,7 @@ export class WorldGen {
         if (bk === "windswept_hills" && this.nPatch.noise2(wx / 18, wz / 18) > 0.35) continue;
         const roll = hash3(this.seed ^ 0x7ee, wx, 0, wz);
         if (roll >= spec.density) continue;
+        if (this.structures.blocksTrees(wx, wz)) continue;
         const kind = spec.pick(hash3(this.seed ^ 0x7ef, wx, 1, wz));
         const rnd = mulberry32((this.seed ^ Math.imul(wx, 2654435761) ^ Math.imul(wz, 40503)) >>> 0);
         const baseY = c.h + 1;

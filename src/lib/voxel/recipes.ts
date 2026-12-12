@@ -73,6 +73,33 @@ const RAW_STORAGE: [string, string][] = [
 
 export const RECIPES: Recipe[] = [
   ...WOODS.map((w) => shapeless("기본", `${w}_planks`, 4, [`${w}_log`])),
+  /* 건축 */
+  ...["oak", "spruce", "birch", "acacia"].flatMap((w) => [
+    shaped("건축", `${w}_slab`, 6, ["###"], { "#": `${w}_planks` }),
+    shaped("건축", `${w}_stairs`, 4, ["#  ", "## ", "###"], { "#": `${w}_planks` }),
+  ]),
+  ...["oak", "spruce", "acacia"].map((w) => shaped("건축", `${w}_fence`, 3, ["#|#", "#|#"], { "#": `${w}_planks`, "|": "stick" })),
+  ...["oak", "spruce"].flatMap((w) => [
+    shaped("건축", `${w}_fence_gate`, 1, ["|#|", "|#|"], { "#": `${w}_planks`, "|": "stick" }),
+    shaped("건축", `${w}_door`, 3, ["##", "##", "##"], { "#": `${w}_planks` }),
+    shaped("건축", `${w}_trapdoor`, 2, ["###", "###"], { "#": `${w}_planks` }),
+  ]),
+  ...(
+    [
+      ["cobblestone", "cobblestone"],
+      ["stone_brick", "stone_bricks"],
+      ["sandstone", "sandstone"],
+    ] as const
+  ).flatMap(([o, m]) => [shaped("건축", `${o}_slab`, 6, ["###"], { "#": m }), shaped("건축", `${o}_stairs`, 4, ["#  ", "## ", "###"], { "#": m })]),
+  shaped("건축", "smooth_stone_slab", 6, ["###"], { "#": "smooth_stone" }),
+  shaped("건축", "glass_pane", 16, ["###", "###"], { "#": "glass" }),
+  shaped("건축", "iron_bars", 16, ["###", "###"], { "#": "iron_ingot" }),
+  shaped("건축", "rail", 16, ["# #", "#|#", "# #"], { "#": "iron_ingot", "|": "stick" }),
+  shaped("건축", "stone_pressure_plate", 1, ["##"], { "#": "stone" }),
+  shaped("건축", "lantern", 1, ["nnn", "n*n", "nnn"], { n: "iron_nugget", "*": "torch" }),
+  shaped("건축", "red_bed", 1, ["www", "###"], { w: "red_wool", "#": "#planks" }),
+  shaped("건축", "white_bed", 1, ["www", "###"], { w: "white_wool", "#": "#planks" }),
+
   shaped("기본", "stick", 4, ["#", "#"], { "#": "#planks" }),
   shaped("기본", "crafting_table", 1, ["##", "##"], { "#": "#planks" }),
   shaped("기본", "furnace", 1, ["###", "# #", "###"], { "#": "#stone_tool" }),

@@ -139,7 +139,7 @@ function AttendanceHero({ history, claimed }: { history?: RandomBoxHistory; clai
             <div className="mt-2 w-40">
               <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
                 <motion.div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400"
+                  className="h-full rounded-full bg-[#7257e8]"
                   initial={{ width: 0 }}
                   animate={{ width: `${Math.round(progress * 100)}%` }}
                   transition={{ duration: 1.1, ease, delay: 0.3 }}

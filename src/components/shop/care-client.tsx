@@ -117,7 +117,7 @@ export function CareClient() {
               <button
                 onClick={() => send({ action: "subscribe", plan: p.id }, `${p.name}에 가입했어요!`)}
                 disabled={!d.loggedIn || busy !== null || Boolean(mine)}
-                className={`mt-5 rounded-2xl py-3 text-sm font-bold text-white transition disabled:opacity-50 ${plus ? "bg-gradient-to-r from-sky-500 to-indigo-500" : "bg-sky-500"}`}
+                className={`mt-5 rounded-2xl py-3 text-sm font-bold text-white transition disabled:opacity-50 ${plus ? "bg-[#7257e8]" : "bg-sky-500"}`}
               >
                 {!d.loggedIn ? "로그인 후 가입" : mine ? "이용 중" : active ? "이 플랜으로 바꾸기" : "가입하기"}
               </button>

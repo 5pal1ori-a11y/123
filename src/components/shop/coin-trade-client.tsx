@@ -132,10 +132,10 @@ export function CoinTradeClient() {
     <div className="mx-auto w-full max-w-lg px-1 py-2">
       {/* 헤더 */}
       <div className="glass relative mb-4 overflow-hidden p-5">
-        <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-emerald-500/20 blur-3xl" />
+        <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-[#7257e8]/20 blur-3xl" />
         <div className="relative flex items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-emerald-500">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#7257e8]">
               <Sparkles className="size-4" /> 코인대행
             </div>
             <h2 className="mt-1 text-xl font-bold" style={{ color: "var(--ad-text, #fff)" }}>
@@ -146,11 +146,11 @@ export function CoinTradeClient() {
             </p>
           </div>
           {points !== null && (
-            <div className="flex flex-col items-end rounded-2xl bg-emerald-500/10 px-4 py-2.5 ring-1 ring-emerald-400/25">
-              <span className="flex items-center gap-1 text-[11px] text-emerald-500/80">
+            <div className="flex flex-col items-end rounded-2xl bg-[#7257e8]/10 px-4 py-2.5 ring-1 ring-[#7257e8]/25">
+              <span className="flex items-center gap-1 text-[11px] text-[#7257e8]/80">
                 <Wallet className="size-3" /> 보유
               </span>
-              <span className="text-lg font-extrabold text-emerald-500">{points.toLocaleString("ko-KR")}P</span>
+              <span className="text-lg font-extrabold text-[#7257e8]">{points.toLocaleString("ko-KR")}P</span>
             </div>
           )}
         </div>
@@ -222,13 +222,13 @@ export function CoinTradeClient() {
                     key={o.key}
                     onClick={() => setCoin(o.key)}
                     className={`group flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 transition ${
-                      on ? "border-emerald-400/50 bg-emerald-500/10 ring-1 ring-emerald-400/30" : "border-white/8 bg-white/[0.02] hover:bg-white/[0.05]"
+                      on ? "border-[#7257e8]/50 bg-[#7257e8]/10 ring-1 ring-[#7257e8]/30" : "border-white/8 bg-white/[0.02] hover:bg-white/[0.05]"
                     }`}
                     style={on ? undefined : { borderColor: "var(--ad-border, #222)" }}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={coinIcon(o.key)} alt="" className={`size-7 transition ${on ? "scale-110" : "opacity-80 group-hover:opacity-100"}`} loading="lazy" />
-                    <span className={`text-[11px] font-medium ${on ? "text-emerald-500" : ""}`} style={on ? undefined : { color: "var(--ad-muted, #94a3b8)" }}>
+                    <span className={`text-[11px] font-medium ${on ? "text-[#7257e8]" : ""}`} style={on ? undefined : { color: "var(--ad-muted, #94a3b8)" }}>
                       {o.label}
                     </span>
                   </button>
@@ -248,7 +248,7 @@ export function CoinTradeClient() {
                   value={krw ? Number(krw).toLocaleString("ko-KR") : ""}
                   onChange={(e) => setKrw(e.target.value.replace(/[^\d]/g, ""))}
                   placeholder="50,000"
-                  className="w-full rounded-2xl border bg-transparent px-4 py-3.5 pr-10 text-lg font-bold outline-none transition focus:border-emerald-400/50"
+                  className="w-full rounded-2xl border bg-transparent px-4 py-3.5 pr-10 text-lg font-bold outline-none transition focus:border-[#7257e8]/50"
                   style={{ borderColor: "var(--ad-border, #222)", color: "var(--ad-text, #fff)" }}
                 />
                 <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm font-semibold" style={{ color: "var(--ad-muted, #94a3b8)" }}>
@@ -264,7 +264,7 @@ export function CoinTradeClient() {
                 value={addr}
                 onChange={(e) => setAddr(e.target.value.trim())}
                 placeholder="코인을 받을 지갑 주소"
-                className="w-full rounded-2xl border bg-transparent px-4 py-3.5 font-mono text-sm outline-none transition focus:border-emerald-400/50"
+                className="w-full rounded-2xl border bg-transparent px-4 py-3.5 font-mono text-sm outline-none transition focus:border-[#7257e8]/50"
                 style={{ borderColor: "var(--ad-border, #222)", color: "var(--ad-text, #fff)" }}
               />
             </label>
@@ -273,7 +273,7 @@ export function CoinTradeClient() {
           <button
             onClick={getQuote}
             disabled={phase === "quoting"}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-4 font-bold text-white shadow-lg shadow-emerald-500/20 transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#7257e8] hover:bg-[#5b41d0] px-6 py-4 font-bold text-white shadow-none transition  active:scale-[0.99] disabled:opacity-50"
           >
             {phase === "quoting" ? (
               <>
@@ -295,7 +295,7 @@ export function CoinTradeClient() {
       {/* 견적 카드 */}
       {(phase === "quoted" || phase === "confirming") && quote && (
         <div className="glass overflow-hidden">
-          <div className="relative bg-gradient-to-br from-emerald-500/15 to-teal-500/5 p-6 text-center">
+          <div className="relative bg-[#7257e8]/[0.06] p-6 text-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={coinIcon(quote.coin)} alt="" className="mx-auto mb-2 size-12 drop-shadow" />
             <p className="text-xs" style={{ color: "var(--ad-muted, #94a3b8)" }}>
@@ -303,7 +303,7 @@ export function CoinTradeClient() {
             </p>
             <p className="mt-1 text-3xl font-extrabold" style={{ color: "var(--ad-text, #fff)" }}>
               {quote.coinAmount.toLocaleString("en-US", { maximumFractionDigits: 8 })}
-              <span className="ml-1.5 text-lg text-emerald-500">{quote.coin.toUpperCase()}</span>
+              <span className="ml-1.5 text-lg text-[#7257e8]">{quote.coin.toUpperCase()}</span>
             </p>
           </div>
           <div className="space-y-2.5 p-5 text-sm">
@@ -342,7 +342,7 @@ export function CoinTradeClient() {
             <button
               onClick={confirm}
               disabled={phase === "confirming"}
-              className="flex flex-[2] items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 py-3.5 font-bold text-white shadow-lg shadow-emerald-500/20 transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+              className="flex flex-[2] items-center justify-center gap-2 rounded-2xl bg-[#7257e8] hover:bg-[#5b41d0] py-3.5 font-bold text-white shadow-none transition  active:scale-[0.99] disabled:opacity-50"
             >
               {phase === "confirming" ? (
                 <>
@@ -386,7 +386,7 @@ export function CoinTradeClient() {
                       {st.ko}
                     </span>
                     {o.explorer && (
-                      <a href={o.explorer} target="_blank" rel="noreferrer" className="text-emerald-500">
+                      <a href={o.explorer} target="_blank" rel="noreferrer" className="text-[#7257e8]">
                         <ExternalLink className="size-4" />
                       </a>
                     )}

@@ -62,7 +62,7 @@ export function UserInquiryTab({
 
   return (
     <div className="inquiry-panel w-full space-y-4">
-      <div className="inquiry-hero rounded-3xl border border-white/10 bg-gradient-to-br from-neutral-500/10 via-transparent to-emerald-500/10 p-5 sm:p-6">
+      <div className="inquiry-hero rounded-3xl border border-white/10 bg-white/[0.02] p-5 sm:p-6">
         <div className="flex items-start gap-4">
           <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/5">
             <MessageCircle className="size-6 text-neutral-300" />

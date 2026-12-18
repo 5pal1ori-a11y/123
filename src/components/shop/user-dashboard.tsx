@@ -3,6 +3,7 @@
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { PageAside, SPLIT_TABS } from "./page-aside";
 import { GeoPlaceholder } from "./geo";
+import { BrandLoader } from "./brand";
 import { UserPremiumTab } from "./user-premium-tab";
 import { mcAccountCategory } from "@/lib/mc-account";
 import { useMcCategories } from "@/lib/use-mc-categories";
@@ -109,20 +110,20 @@ function saveDarkTheme(dark: boolean) {
 
 const NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }[] = [
   { id: "main", label: "홈", icon: Home },
-  { id: "products", label: "쇼핑", icon: Package, group: "쇼핑 및 거래" },
-  { id: "dosmarket", label: "도스마켓", icon: Store, group: "쇼핑 및 거래" },
-  { id: "rental", label: "렌탈", icon: KeyRound, group: "쇼핑 및 거래" },
-  { id: "gugo", label: "구해드림", icon: Sparkles, group: "쇼핑 및 거래" },
-  { id: "market", label: "시세", icon: LineChart, group: "쇼핑 및 거래" },
-  { id: "charge", label: "충전", icon: Coins, group: "쇼핑 및 거래" },
-  { id: "coin", label: "코인대행", icon: Bitcoin, group: "쇼핑 및 거래" },
-  { id: "season", label: "시즌패스", icon: Medal, group: "혜택 및 활동" },
-  { id: "premium", label: "프리미엄 플랜", icon: Crown, group: "혜택 및 활동" },
-  { id: "attendance", label: "출석", icon: CalendarCheck, group: "혜택 및 활동" },
-  { id: "island", label: "내 섬", icon: TreePine, group: "혜택 및 활동" },
-  { id: "leaderboard", label: "랭킹", icon: Trophy, group: "혜택 및 활동" },
-  { id: "reviews", label: "후기", icon: Star, group: "혜택 및 활동" },
-  { id: "history", label: "내역", icon: Receipt, group: "내 정보" },
+  { id: "products", label: "쇼핑", icon: Package, group: "스토어" },
+  { id: "dosmarket", label: "도스마켓", icon: Store, group: "스토어" },
+  { id: "rental", label: "렌탈", icon: KeyRound, group: "스토어" },
+  { id: "gugo", label: "구해드림", icon: Sparkles, group: "스토어" },
+  { id: "market", label: "시세", icon: LineChart, group: "스토어" },
+  { id: "charge", label: "충전", icon: Coins, group: "지갑" },
+  { id: "coin", label: "코인대행", icon: Bitcoin, group: "지갑" },
+  { id: "history", label: "내역", icon: Receipt, group: "지갑" },
+  { id: "season", label: "시즌패스", icon: Medal, group: "멤버십" },
+  { id: "premium", label: "프리미엄 플랜", icon: Crown, group: "멤버십" },
+  { id: "attendance", label: "출석", icon: CalendarCheck, group: "멤버십" },
+  { id: "island", label: "내 섬", icon: TreePine, group: "커뮤니티" },
+  { id: "leaderboard", label: "랭킹", icon: Trophy, group: "커뮤니티" },
+  { id: "reviews", label: "후기", icon: Star, group: "커뮤니티" },
   { id: "account", label: "계정", icon: Settings, group: "내 정보" },
 ];
 
@@ -736,21 +737,6 @@ export function UserDashboard({
         </nav>
 
         <div className="udx-side-foot">
-          <div className="flex items-center justify-between gap-2">
-            <span className="mf-secure">
-              <span className="mf-pulse" />
-              보안 연결
-            </span>
-            <button
-              type="button"
-              className="udx-theme"
-              onClick={() => saveDarkTheme(!darkTheme)}
-              aria-label={themeLabel}
-              title={themeLabel}
-            >
-              <ThemeIcon />
-            </button>
-          </div>
           <button type="button" className="udx-side-me" onClick={() => switchTab("account")}>
             <span className="udx-avatar">{initial}</span>
             <span className="min-w-0">
@@ -794,10 +780,6 @@ export function UserDashboard({
           </nav>
 
           <div className="udx-bar-right">
-            <span className="mf-secure">
-              <span className="mf-pulse" />
-              보안 연결
-            </span>
             <button
               type="button"
               className="udx-round udx-hide-m"
@@ -870,7 +852,7 @@ export function UserDashboard({
             </button>
             <motion.button
               type="button"
-              className="udx-coin"
+              className="udx-coin udx-coin-compact"
               onClick={() => switchTab("charge")}
               whileTap={{ scale: 0.96 }}
             >
@@ -991,7 +973,8 @@ export function UserDashboard({
         ) : null}
 
         {loading ? (
-          <div className="ux-page-skel" aria-busy="true" aria-label="불러오는 중">
+          <div className="ux-page-skel" aria-busy="true">
+            <BrandLoader />
             <span className="ux-skel h-28" />
             <div className="ux-page-skel-row">
               <span className="ux-skel h-20" />

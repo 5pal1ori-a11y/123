@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusPill } from "./brand";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useState } from "react";
 import { Check, Copy, Loader2, MessageSquarePlus, ShoppingBag, Coins, BarChart3 } from "lucide-react";
@@ -34,17 +35,16 @@ const CHARGE_STATUS: Record<ChargeStatus, string> = {
   expired: "만료",
 };
 
-function orderBadge(status: OrderStatus) {
-  if (status === "dispensed" || status === "paid") return "text-emerald-400";
-  if (status === "awaiting_fulfillment") return "text-amber-300";
-  if (status === "failed" || status === "expired") return "text-red-400";
-  return "text-orange-400";
+function orderTone(status: OrderStatus) {
+  if (status === "dispensed" || status === "paid") return "ok" as const;
+  if (status === "failed" || status === "expired") return "bad" as const;
+  return "wait" as const;
 }
 
-function chargeBadge(status: ChargeStatus) {
-  if (status === "completed") return "text-emerald-400";
-  if (status === "cancelled" || status === "failed" || status === "expired") return "text-red-400";
-  return "text-orange-400";
+function chargeTone(status: ChargeStatus) {
+  if (status === "completed") return "ok" as const;
+  if (status === "cancelled" || status === "failed" || status === "expired") return "bad" as const;
+  return "wait" as const;
 }
 
 type SubTab = "orders" | "charges" | "report";
@@ -217,9 +217,9 @@ export function UserHistoryTab({
                       </div>
                       <div className="shrink-0 text-right">
                         <p className="font-bold text-white">{formatKRW(order.amount)}</p>
-                        <p className={`mt-0.5 text-xs ${orderBadge(order.status)}`}>
-                          {ORDER_STATUS[order.status]}
-                        </p>
+                        <span className="mt-1 inline-flex">
+                          <StatusPill key={order.status} tone={orderTone(order.status)}>{ORDER_STATUS[order.status]}</StatusPill>
+                        </span>
                       </div>
                     </div>
                     {order.status === "awaiting_fulfillment" ? (
@@ -285,8 +285,8 @@ export function UserHistoryTab({
                         {new Date(charge.completedAt ?? charge.createdAt).toLocaleString("ko-KR")}
                       </p>
                     </div>
-                    <span className={`shrink-0 text-xs font-medium ${chargeBadge(charge.status)}`}>
-                      {CHARGE_STATUS[charge.status]}
+                    <span className="shrink-0">
+                      <StatusPill key={charge.status} tone={chargeTone(charge.status)}>{CHARGE_STATUS[charge.status]}</StatusPill>
                     </span>
                   </PanelRow>
                 ))}

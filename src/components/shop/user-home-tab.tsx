@@ -25,7 +25,8 @@ import type { ProductWithStock, ShopEvent, ShopTier } from "@/lib/types";
 import type { UserOrder } from "./user-dashboard-types";
 import { MypageBannerAds } from "@/components/shop/mypage-banner-ads";
 import { McHero } from "@/components/shop/mc-hero";
-import { GeoArt, GeoPlaceholder } from "@/components/shop/geo";
+import { GeoPlaceholder } from "@/components/shop/geo";
+import { Geo3D } from "@/components/shop/brand";
 import { shopPath, useShopBase } from "@/lib/shop-nav";
 
 type HomeTab = "products" | "charge" | "history" | "attendance";
@@ -114,7 +115,7 @@ export function UserHomeTab({
               </button>
             </div>
           </div>
-          <GeoArt />
+          <Geo3D />
         </section>
 
         <section className="hx-wallet">

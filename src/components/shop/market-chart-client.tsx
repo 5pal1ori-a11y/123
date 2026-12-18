@@ -1,7 +1,10 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
+import { BrandLoader } from "./brand";
+
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, TrendingDown, TrendingUp, Minus, LineChart } from "lucide-react";
+import { TrendingDown, TrendingUp, Minus, LineChart } from "lucide-react";
 
 type SeriesPoint = { date: string; avg: number | null; soldAvg: number | null; count: number };
 type Group = {
@@ -116,16 +119,43 @@ export function MarketChartClient() {
   if (err) return <div className="glass p-6 text-center text-sm text-rose-500">{err}</div>;
   if (!groups) {
     return (
-      <div className="flex items-center justify-center gap-2 py-16" style={muted}>
-        <Loader2 className="size-4 animate-spin" /> 시세 불러오는 중…
+      <div className="mk-loading">
+        <BrandLoader label="시세 불러오는 중" />
+        <span className="ux-skel h-20" />
+        <span className="ux-skel h-56" />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 px-1 py-2">
+    <div className="mk-page">
       {current ? (
-        <div className="glass p-5">
+        <section className="mk-kpis" aria-label="오늘 지표">
+          <div className="mk-kpi">
+            <small>오늘 평균가</small>
+            <strong><AnimatedNumber value={current.today.avg} format={won} /></strong>
+            <em>{current.label}</em>
+          </div>
+          <div className="mk-kpi">
+            <small>오늘 최저가</small>
+            <strong>{current.today.min ? <AnimatedNumber value={current.today.min} format={won} /> : "—"}</strong>
+            <em>판매 중 상품 기준</em>
+          </div>
+          <div className="mk-kpi">
+            <small>판매 중</small>
+            <strong><AnimatedNumber value={current.today.count} />개</strong>
+            <em>지금 살 수 있는 상품</em>
+          </div>
+          <div className="mk-kpi">
+            <small>내일 예상</small>
+            <strong>{current.forecast.tomorrow ? <AnimatedNumber value={current.forecast.tomorrow} format={won} /> : "—"}</strong>
+            <em><TrendBadge f={current.forecast} /></em>
+          </div>
+        </section>
+      ) : null}
+      <div className="mk-grid">
+      {current ? (
+        <div className="glass mk-chart p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-[#7257e8]">
@@ -134,13 +164,6 @@ export function MarketChartClient() {
               <h2 className="mt-1 text-xl font-bold" style={text}>{current.label}</h2>
               <p className="mt-0.5 text-xs" style={muted}>
                 판매 중 {current.today.count}개 · 최근 24시간 판매 {current.today.sold}건
-              </p>
-            </div>
-            <div className="text-right">
-              <p className="text-xs" style={muted}>오늘 평균가</p>
-              <p className="text-2xl font-extrabold" style={text}>{won(current.today.avg)}</p>
-              <p className="mt-0.5 text-xs" style={muted}>
-                내일 예상 {current.forecast.tomorrow ? won(current.forecast.tomorrow) : "—"} <TrendBadge f={current.forecast} />
               </p>
             </div>
           </div>
@@ -155,6 +178,7 @@ export function MarketChartClient() {
         </div>
       ) : null}
 
+      <aside className="mk-side">
       <div className="flex gap-2">
         {([
           ["all", "전체"],
@@ -190,6 +214,8 @@ export function MarketChartClient() {
             </div>
           </button>
         ))}
+      </div>
+      </aside>
       </div>
 
       <p className="px-1 text-center text-[11px]" style={muted}>

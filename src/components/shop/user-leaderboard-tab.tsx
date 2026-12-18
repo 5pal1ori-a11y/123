@@ -160,7 +160,12 @@ export function UserLeaderboardTab({
       ) : error ? (
         <p className="py-10 text-center text-sm text-red-400">{error}</p>
       ) : rows.length === 0 ? (
-        <p className="py-10 text-center text-sm text-neutral-500">아직 순위 데이터가 없어요</p>
+        <div className="mf-empty">
+          <span>
+            <Trophy />
+          </span>
+          <p>아직 순위 데이터가 없어요</p>
+        </div>
       ) : (
         <ol className="space-y-2">
           {rows.map((row, i) => {

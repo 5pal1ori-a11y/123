@@ -137,7 +137,7 @@ const ASIDE: Record<AsideTab, AsideDef> = {
 };
 
 /** 넓은 화면에서 오른쪽 안내 열을 쓰는 탭 */
-export const SPLIT_TABS = new Set<string>(["gugo", "rental", "coin", "charge", "dosmarket", "history", "account", "reviews", "leaderboard"]);
+export const SPLIT_TABS = new Set<string>(["gugo", "rental", "coin", "charge"]);
 
 export function PageAside({ tab, onSwitchTab, children }: { tab: string; onSwitchTab: (tab: string) => void; children?: ReactNode }) {
   const def = ASIDE[tab as AsideTab];

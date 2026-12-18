@@ -123,7 +123,10 @@ export function PanelEmpty({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-white/10 py-10 text-center">
+    <div className="panel-empty rounded-2xl border border-dashed border-white/10 py-10 text-center">
+      <span className="panel-empty-art" aria-hidden>
+        <i />
+      </span>
       <p className="text-sm text-neutral-500">{message}</p>
       {action ? <div className="mt-4">{action}</div> : null}
     </div>

@@ -83,7 +83,7 @@ export function UserLeaderboardTab({
     <div className="space-y-5">
       <div className="rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.05] via-transparent to-white/[0.02] p-5 sm:p-6">
         <div className="flex items-start gap-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/5">
+          <div className="flex shrink-0 items-center justify-center">
             <Trophy className="size-6 text-amber-300" />
           </div>
           <div>
@@ -120,12 +120,11 @@ export function UserLeaderboardTab({
         <motion.button
           type="button"
           onClick={onOpenAttendance}
-          className="mf-dark group relative flex w-full items-center gap-4 overflow-hidden rounded-3xl border border-amber-300/20 bg-[radial-gradient(120%_120%_at_0%_0%,rgba(251,191,36,0.18),transparent_55%),linear-gradient(180deg,rgba(24,18,12,0.9),rgba(10,9,8,0.95))] px-5 py-4 text-left"
-          whileHover={{ y: -2 }}
+          className="group relative flex w-full items-center gap-4 border-y border-white/10 py-4 text-left"
           whileTap={{ scale: 0.99 }}
         >
-          <span className="relative grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-b from-amber-200 to-amber-500 text-amber-950 shadow-[0_10px_30px_-8px_rgba(251,191,36,0.7)]">
-            <Gift className="size-6" />
+          <span className="relative grid shrink-0 place-items-center text-amber-400">
+            <Gift className="size-5" />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold text-white">오늘의 출석체크</span>
@@ -133,7 +132,7 @@ export function UserLeaderboardTab({
               다이아몬드 캐고 최대 3,000원 받기 · 연속 출석 기록
             </span>
           </span>
-          <ArrowRight className="size-4 shrink-0 text-amber-200 transition group-hover:translate-x-1" />
+          <ArrowRight className="size-4 shrink-0 text-neutral-500 transition group-hover:translate-x-1" />
         </motion.button>
       ) : null}
 

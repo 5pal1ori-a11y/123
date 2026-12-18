@@ -870,6 +870,28 @@ export function UserDashboard({
             </div>
           </div>
         </div>
+        <nav className="udx-strip" aria-label="메뉴">
+          <div className="udx-strip-in">
+            {NAV.map((item, i) => {
+              const active = tab === item.id;
+              const newGroup = i > 0 && item.group !== NAV[i - 1]?.group;
+              return (
+                <Fragment key={item.id}>
+                  {newGroup ? <i className="udx-strip-sep" aria-hidden /> : null}
+                  <button
+                    type="button"
+                    onClick={() => switchTab(item.id)}
+                    className={`udx-strip-item ${active ? "is-on" : ""}`}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    {item.label}
+                    {item.id === "attendance" && !active && !attendedToday ? <i className="udx-strip-dot" aria-hidden /> : null}
+                  </button>
+                </Fragment>
+              );
+            })}
+          </div>
+        </nav>
       </header>
 
       <main className="udx-main">

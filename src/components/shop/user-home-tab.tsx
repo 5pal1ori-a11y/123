@@ -8,16 +8,13 @@ import {
   ArrowUpRight,
   BellRing,
   CalendarCheck,
-  Check,
   Clock,
   Coins,
   Crown,
   Package,
   Percent,
   Receipt,
-  ShieldHalf,
   ShoppingBag,
-  Sparkle,
   TrendingUp,
   Wallet,
 } from "lucide-react";
@@ -112,129 +109,72 @@ export function UserHomeTab({
         </div>
       ) : null}
 
-      <div className="mf-shell">
-        <aside className="mf-side">
-          <div className="mf-side-head">
-            <span className="mf-brand-sm">DOES POINT</span>
-            <span className="mf-chip is-dark">
-              <Check />
-              {tierLoading ? "회원" : (tier?.name ?? "일반 회원")}
-            </span>
-          </div>
-
-          <div className="mf-stage">
-            <motion.span
-              className="mf-coin"
-              aria-hidden
-              animate={reduce ? undefined : { y: [0, -10, 0], rotateY: [0, 180, 360] }}
-              transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
-            >
-              <Coins />
-            </motion.span>
-            <span className="mf-stage-floor" />
-            <p className="mf-stage-label">보유 포인트</p>
-            <p className="mf-stage-amount">
-              <CountUp value={points} />
-            </p>
-          </div>
-
-          <div className="mf-identity">
-            <span className="mf-identity-name">
-              <span className="mf-avatar">{(userName || "?").slice(0, 1).toUpperCase()}</span>
-              <span className="min-w-0">
-                <b>{userName}</b>
-                <small>{shopName}</small>
-              </span>
-            </span>
-            <button type="button" className="mf-btn is-sm" onClick={() => onSwitchTab("charge")}>
-              <Coins />
-              충전
-            </button>
-          </div>
-          <p className="mf-caption">
-            <Sparkle />
-            오늘도 좋은 하루 보내세요
+      {/* 인사 — 큰 제목 왼쪽, 행동 오른쪽 */}
+      <header className="hx-hello">
+        <div className="min-w-0">
+          <p className="hx-eyebrow">
+            {shopName}
+            <i aria-hidden />
+            {tierLoading ? "회원" : (tier?.name ?? "일반 회원")}
           </p>
-        </aside>
+          <h1>
+            <Greeting />,<br className="sm:hidden" /> {userName}님
+          </h1>
+          <p className="hx-lead">{welcomeMessage || "포인트로 바로 사고, 출석으로 매일 포인트를 받아가세요."}</p>
+        </div>
+        <div className="hx-hello-cta">
+          <button type="button" className="hx-btn" onClick={() => onSwitchTab("products")}>
+            쇼핑하기 <ArrowRight className="size-4" />
+          </button>
+          <button type="button" className="hx-link" onClick={() => onSwitchTab("charge")}>
+            포인트 충전
+          </button>
+        </div>
+      </header>
 
-        <section className="mf-info">
-          <header className="mf-info-head">
-            <div>
-              <h1>
-                <Greeting />, {userName}님
-              </h1>
-              <p>{welcomeMessage || "포인트로 바로 사고, 출석으로 매일 포인트를 받아가세요."}</p>
-            </div>
-            <button type="button" className="mf-btn is-primary" onClick={() => onSwitchTab("products")}>
-              <ShoppingBag />
-              <span>쇼핑하기</span>
-            </button>
-          </header>
-
-          <div className="mf-fields">
-            {fields.map((f, i) => {
-              const Icon = f.icon;
-              return (
-                <motion.div key={f.label} className="mf-field" {...rise(i)}>
-                  <span className="mf-field-icon">
-                    <Icon />
-                  </span>
-                  <span className="mf-field-body">
-                    <span className="mf-field-label">{f.label}</span>
-                    <span className="mf-field-value">{f.value}</span>
-                  </span>
-                </motion.div>
-              );
-            })}
-          </div>
-
-          <motion.button
-            type="button"
-            className="mf-notice is-button"
-            onClick={() => onSwitchTab("attendance")}
-            {...rise(4)}
-          >
-            <span className="mf-notice-icon">
-              <CalendarCheck />
-            </span>
-            <span className="min-w-0 flex-1 text-left">
-              <b>오늘 출석체크 하셨나요?</b>
-              <p>매일 한 번 다이아몬드를 캐고 최대 3,000원을 받아가세요.</p>
-            </span>
-            <ArrowRight className="mf-notice-arrow" />
-          </motion.button>
-
-          <motion.div className="mf-quick-links" {...rise(5)}>
-            {quick.map((q) => {
-              const Icon = q.icon;
-              return (
-                <button key={q.tab} type="button" className="mf-quick" onClick={() => onSwitchTab(q.tab)}>
-                  <span className="mf-q-icon">
-                    <Icon />
-                  </span>
-                  <span>
-                    <b>{q.title}</b>
-                    <small>{q.desc}</small>
-                  </span>
-                  <ArrowUpRight className="mf-q-arrow" />
-                </button>
-              );
-            })}
-            <Link href="/verify" className="mf-quick">
-              <span className="mf-q-icon">
-                <ShieldHalf />
-              </span>
-              <span>
-                <b>서버 인증</b>
-                <small>인증봇 · 복구키</small>
-              </span>
-              <ArrowUpRight className="mf-q-arrow" />
-            </Link>
+      {/* 숫자 — 한 줄에 나란히, 세로선으로 나눔 */}
+      <section className="hx-figures">
+        <div className="hx-figure is-main">
+          <span>보유 포인트</span>
+          <strong>
+            <CountUp value={points} />
+          </strong>
+        </div>
+        {fields.slice(1).map((f, i) => (
+          <motion.div key={f.label} className="hx-figure" {...rise(i)}>
+            <span>{f.label}</span>
+            <strong>{f.value}</strong>
           </motion.div>
-        </section>
-      </div>
+        ))}
+      </section>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* 출석 — 한 줄 */}
+      <motion.button type="button" className="hx-strip" onClick={() => onSwitchTab("attendance")} {...rise(4)}>
+        <CalendarCheck className="size-4 shrink-0" />
+        <b>오늘 출석체크 하셨나요?</b>
+        <span className="hidden sm:inline">매일 한 번 다이아몬드를 캐고 최대 3,000원을 받아가세요.</span>
+        <ArrowRight className="ml-auto size-4 shrink-0" />
+      </motion.button>
+
+      {/* 바로가기 — 4칸, 세로선 */}
+      <motion.nav className="hx-quick" {...rise(5)}>
+        {quick.map((q, i) => (
+          <button key={q.tab} type="button" onClick={() => onSwitchTab(q.tab)}>
+            <em>0{i + 1}</em>
+            <b>{q.title}</b>
+            <small>{q.desc}</small>
+            <ArrowUpRight className="hx-quick-arrow" />
+          </button>
+        ))}
+        <Link href="/verify">
+          <em>04</em>
+          <b>서버 인증</b>
+          <small>인증봇 · 복구키</small>
+          <ArrowUpRight className="hx-quick-arrow" />
+        </Link>
+      </motion.nav>
+
+      <div className="hx-cols">
         <motion.section className="mf-card" {...rise(6)}>
           <CardHead icon={Receipt} title="최근 구매" action="전체 내역" onAction={() => onSwitchTab("history")} />
           {ordersLoading ? (

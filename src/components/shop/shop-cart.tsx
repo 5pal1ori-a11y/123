@@ -196,7 +196,7 @@ export function ShopCartBar({
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-              className="cart-sheet"
+              className="cart-sheet ux mfa-light"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="cart-head">

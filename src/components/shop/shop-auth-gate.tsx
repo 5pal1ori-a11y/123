@@ -47,7 +47,7 @@ export function ShopAuthGate({
 
   if (subscription === "expired") {
     return (
-      <div className="auth-stage flex min-h-dvh items-center justify-center px-4 py-8">
+      <div className="auth-stage ux mfa-light ux-auth flex min-h-dvh items-center justify-center px-4 py-8">
         <div className="auth-panel w-full max-w-md space-y-5 p-8 text-center">
           <VendixLogo size={48} priority className="mx-auto" />
           <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold tracking-tight">
@@ -89,7 +89,7 @@ export function ShopAuthGate({
 
   if (!user) {
     return (
-      <div className="auth-stage relative min-h-dvh overflow-x-hidden overflow-y-auto overscroll-y-contain">
+      <div className="auth-stage ux mfa-light ux-auth relative min-h-dvh overflow-x-hidden overflow-y-auto overscroll-y-contain">
         <div className="auth-stage__glow" aria-hidden />
         <div className="auth-stage__grain" aria-hidden />
 

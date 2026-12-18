@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Heart, Package, ShoppingCart, User } from "lucide-react";
+import { ArrowUpRight, Heart, ShoppingCart, User } from "lucide-react";
+import { GeoPlaceholder } from "./geo";
 import type { ProductWithStock, StockStatus } from "@/lib/types";
 import type { McAccountInfo, McCapeInfo } from "@/lib/mc-account";
 import { useCapeFace } from "@/components/capes/cape-face";
@@ -214,13 +215,13 @@ export function McAccountCard({
               // eslint-disable-next-line @next/next/no-img-element
               <img src={capeSrc} alt={product.name} className="sc-cape" style={{ imageRendering: "pixelated" }} />
             ) : (
-              <Package className="sc-placeholder" />
+              <GeoPlaceholder seed={product.id} className="sc-placeholder" />
             )
           ) : product.thumbnail?.trim() ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={product.thumbnail.trim()} alt="" loading="lazy" referrerPolicy="no-referrer" className="sc-thumb" />
           ) : (
-            <Package className="sc-placeholder" />
+            <GeoPlaceholder seed={product.id} className="sc-placeholder" />
           )}
         </ViewWrap>
 

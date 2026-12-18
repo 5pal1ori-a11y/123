@@ -12,6 +12,7 @@ import { PanelPrimaryBtn } from "@/components/admin/admin-panel-ui";
 import { McAccountCard } from "./mc-account-card";
 import { MfaGroupCard } from "./mfa-group-card";
 import { CapeGallery, type CapeStock } from "@/components/capes/cape-gallery";
+import { GeoArt } from "./geo";
 
 export type ProductSort = "default" | "price_asc" | "price_desc" | "popular";
 export type ProductSection = "general" | "mc_account" | "mc_cape";
@@ -122,21 +123,64 @@ export function ShopProductsTab({
     capeStock[p.capeType] = { count, price: calcProductPrice(p, tier, eventByProduct.get(p.id) ?? null).finalPrice, href: shopPath(base, `/product/${p.slug}`) };
   }
 
+  const renderCard = (p: ProductWithStock, idx: number) => {
+    const ev = eventByProduct.get(p.id);
+    const live = liveStock[p.id];
+    const stockStatus = live?.status ?? p.stockStatus;
+    const { finalPrice, totalDiscountPercent } = calcProductPrice(p, tier, ev ?? null);
+    return (
+      <McAccountCard
+        key={p.id}
+        product={p}
+        index={idx}
+        shopName={shopName}
+        priceText={finalPrice.toLocaleString("ko-KR")}
+        originalPriceText={totalDiscountPercent > 0 ? p.price.toLocaleString("ko-KR") : null}
+        discountPercent={totalDiscountPercent}
+        stockStatus={stockStatus}
+        sold={shopSummary?.sold ?? salesCounts[p.id] ?? 0}
+        rating={shopSummary?.rating ?? null}
+        wishlisted={wishlistIds.has(p.id)}
+        onToggleWishlist={() => onToggleWishlist(p.id)}
+        onAddToCart={() => onAddToCart?.(p.id)}
+      />
+    );
+  };
+  // 필터·검색이 없을 때만 보여 주는 진열: 실제 판매량 · 실제 할인만 쓴다
+  const browsing = !productQuery.trim() && productCategory === "all";
+  const popular = browsing
+    ? onSaleMc.filter((p) => (salesCounts[p.id] ?? 0) > 0).sort((a, b) => (salesCounts[b.id] ?? 0) - (salesCounts[a.id] ?? 0)).slice(0, 4)
+    : [];
+  const onDeal = browsing
+    ? onSaleMc.filter((p) => calcProductPrice(p, tier, eventByProduct.get(p.id) ?? null).totalDiscountPercent > 0).slice(0, 4)
+    : [];
+
   return (
     <div className="sp-root">
-      <section className="sp-head">
-        <div className="sp-stat">
-          <span>보유 포인트</span>
-          <strong>{formatKRW(userPoints)}</strong>
+      <section className="sp-hero">
+        <div className="sp-hero-body">
+          <p className="sp-hero-eyebrow">
+            <span aria-hidden />
+            {shopName} 스토어
+          </p>
+          <h2>필요한 계정과 아이템을 한곳에서</h2>
+          <p className="sp-hero-lead">포인트로 바로 결제하고, 구매한 상품은 이용 내역에서 언제든 다시 확인해요.</p>
+          <dl className="sp-hero-stats">
+            <div>
+              <dt>보유 포인트</dt>
+              <dd>{formatKRW(userPoints)}</dd>
+            </div>
+            <div>
+              <dt>찜한 상품</dt>
+              <dd>{wishlistIds.size}개</dd>
+            </div>
+            <div>
+              <dt>전체 상품</dt>
+              <dd>{products.length}개</dd>
+            </div>
+          </dl>
         </div>
-        <div className="sp-stat">
-          <span>찜한 상품</span>
-          <strong>{wishlistIds.size}</strong>
-        </div>
-        <div className="sp-stat">
-          <span>전체 상품</span>
-          <strong>{products.length}</strong>
-        </div>
+        <GeoArt />
       </section>
 
       {purchasePending ? (
@@ -308,8 +352,26 @@ export function ShopProductsTab({
           </div>
         ) : (
           <>
+            {popular.length > 0 ? (
+              <section className="sp-feature">
+                <header className="sp-group-head">
+                  <h3>많이 팔린 상품</h3>
+                  <em>인기</em>
+                </header>
+                <ul className="sp-grid">{popular.map((p, i) => renderCard(p, i))}</ul>
+              </section>
+            ) : null}
+            {onDeal.length > 0 ? (
+              <section className="sp-feature">
+                <header className="sp-group-head">
+                  <h3>지금 할인 중</h3>
+                  <em className="is-sale">SALE</em>
+                </header>
+                <ul className="sp-grid">{onDeal.map((p, i) => renderCard(p, i))}</ul>
+              </section>
+            ) : null}
             {[
-              { key: "on", title: "판매중", list: onSaleMc, show: onSaleMc.length + groupMc.length },
+              { key: "on", title: popular.length || onDeal.length ? "전체 상품" : "판매중", list: onSaleMc, show: onSaleMc.length + groupMc.length },
               { key: "sold", title: "판매완료", list: soldMc, show: soldMc.length },
             ].map((grp) =>
               grp.show === 0 ? null : (

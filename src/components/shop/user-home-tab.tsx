@@ -13,6 +13,7 @@ import {
   Crown,
   Package,
   Percent,
+  ShieldCheck,
   Receipt,
   ShoppingBag,
   TrendingUp,
@@ -23,6 +24,8 @@ import type { ProductWithStock, ShopEvent, ShopTier } from "@/lib/types";
 import type { UserOrder } from "./user-dashboard-types";
 import { MypageBannerAds } from "@/components/shop/mypage-banner-ads";
 import { McHero } from "@/components/shop/mc-hero";
+import { GeoArt, GeoPlaceholder } from "@/components/shop/geo";
+import { shopPath, useShopBase } from "@/lib/shop-nav";
 
 type HomeTab = "products" | "charge" | "history" | "attendance";
 
@@ -68,108 +71,118 @@ export function UserHomeTab({
     transition: { duration: 0.6, ease, delay: 0.25 + i * 0.07 },
   });
 
-  const fields = [
-    { icon: Wallet, label: "보유 포인트", value: formatKRW(points) },
-    { icon: TrendingUp, label: "누적 충전", value: formatKRW(totalCharged) },
-    { icon: Crown, label: "회원 등급", value: tierLoading ? "…" : (tier?.name ?? "일반") },
-    { icon: Receipt, label: "최근 구매", value: ordersLoading ? "…" : `${recentOrders.length}건` },
-  ];
 
   const quick: { tab: HomeTab; icon: typeof Wallet; title: string; desc: string }[] = [
     { tab: "products", icon: ShoppingBag, title: "쇼핑하기", desc: "포인트로 바로 구매" },
     { tab: "charge", icon: Coins, title: "포인트 충전", desc: "계좌 · 상품권 · 코인" },
+    { tab: "attendance", icon: CalendarCheck, title: "출석체크", desc: "매일 최대 3,000원" },
     { tab: "history", icon: Receipt, title: "이용 내역", desc: "구매 · 충전 기록" },
   ];
+  const base = useShopBase();
+  const recommended = products
+    .filter((p) => p.stockStatus !== "sold_out" && p.productKind !== "mc_cape")
+    .slice(0, 4);
 
   return (
     <div className="mf-home">
       {shopSlug === "mfa" ? <McHero onShop={() => onSwitchTab("products")} /> : null}
       <MypageBannerAds shopSlug={shopSlug} points={points} onPointsChange={onPointsChange} />
 
-      {restockNotes.length > 0 ? (
-        <div className="grid gap-2">
-          {restockNotes.slice(0, 3).map((n, i) => (
-            <motion.button
-              key={n.id}
-              type="button"
-              {...rise(i)}
-              onClick={() => onSwitchTab("products")}
-              className="mf-field is-button"
-            >
-              <span className="mf-field-icon">
-                <BellRing />
-              </span>
-              <span className="mf-field-body">
-                <span className="mf-field-label">재입고 알림</span>
-                <span className="mf-field-value is-text">{n.title}</span>
-              </span>
-              <ArrowUpRight className="mf-arrow" />
-            </motion.button>
-          ))}
-        </div>
-      ) : null}
+      {/* 1행: 환영 + 포인트 */}
+      <div className="hx-top">
+        <section className="hx-welcome">
+          <div className="hx-welcome-body">
+            <p className="hx-eyebrow">
+              <span className="hx-dot" aria-hidden />
+              {shopName}
+              <i aria-hidden />
+              {tierLoading ? "회원" : (tier?.name ?? "일반 회원")}
+            </p>
+            <h1>
+              <Greeting />, {userName}님
+            </h1>
+            <p className="hx-lead">{welcomeMessage || "포인트로 바로 사고, 출석으로 매일 포인트를 받아가세요."}</p>
+            <div className="hx-actions">
+              <button type="button" className="ux-btn is-primary" onClick={() => onSwitchTab("products")}>
+                <ShoppingBag className="size-4" />
+                쇼핑하기
+              </button>
+              <button type="button" className="ux-btn" onClick={() => onSwitchTab("attendance")}>
+                <CalendarCheck className="size-4" />
+                출석체크
+              </button>
+            </div>
+          </div>
+          <GeoArt />
+        </section>
 
-      {/* 인사 — 큰 제목 왼쪽, 행동 오른쪽 */}
-      <header className="hx-hello">
-        <div className="min-w-0">
-          <p className="hx-eyebrow">
-            {shopName}
-            <i aria-hidden />
-            {tierLoading ? "회원" : (tier?.name ?? "일반 회원")}
-          </p>
-          <h1>
-            <Greeting />,<br className="sm:hidden" /> {userName}님
-          </h1>
-          <p className="hx-lead">{welcomeMessage || "포인트로 바로 사고, 출석으로 매일 포인트를 받아가세요."}</p>
-        </div>
-        <div className="hx-hello-cta">
-          <button type="button" className="hx-btn" onClick={() => onSwitchTab("products")}>
-            쇼핑하기 <ArrowRight className="size-4" />
-          </button>
-          <button type="button" className="hx-link" onClick={() => onSwitchTab("charge")}>
-            포인트 충전
-          </button>
-        </div>
-      </header>
-
-      {/* 숫자 — 한 줄에 나란히, 세로선으로 나눔 */}
-      <section className="hx-figures">
-        <div className="hx-figure is-main">
-          <span>보유 포인트</span>
-          <strong>
+        <section className="hx-wallet">
+          <div className="hx-wallet-head">
+            <span>보유 포인트</span>
+            <Wallet className="size-4" />
+          </div>
+          <strong className="hx-wallet-amount">
             <CountUp value={points} />
           </strong>
-        </div>
-        {fields.slice(1).map((f, i) => (
-          <motion.div key={f.label} className="hx-figure" {...rise(i)}>
-            <span>{f.label}</span>
-            <strong>{f.value}</strong>
-          </motion.div>
-        ))}
+          <dl className="hx-wallet-meta">
+            <div>
+              <dt>누적 충전</dt>
+              <dd>{formatKRW(totalCharged)}</dd>
+            </div>
+          </dl>
+          <button type="button" className="ux-btn is-accent w-full" onClick={() => onSwitchTab("charge")}>
+            <Coins className="size-4" />
+            포인트 충전
+          </button>
+        </section>
+      </div>
+
+      {/* 2행: 핵심 통계 — 카드 하나 안에 세로선으로 */}
+      <section className="hx-stats">
+        {[
+          { icon: Crown, label: "회원 등급", value: tierLoading ? "…" : (tier?.name ?? "일반") },
+          { icon: TrendingUp, label: "누적 충전", value: formatKRW(totalCharged) },
+          { icon: Receipt, label: "최근 구매", value: ordersLoading ? "…" : `${recentOrders.length}건` },
+          { icon: Percent, label: "진행 중 이벤트", value: `${activeEvents.length}개` },
+        ].map((f, i) => {
+          const Icon = f.icon;
+          return (
+            <motion.div key={f.label} className="hx-stat" {...rise(i)}>
+              <span className="hx-stat-label">
+                <Icon className="size-3.5" />
+                {f.label}
+              </span>
+              <strong>{f.value}</strong>
+            </motion.div>
+          );
+        })}
       </section>
 
-      {/* 출석 — 한 줄 */}
-      <motion.button type="button" className="hx-strip" onClick={() => onSwitchTab("attendance")} {...rise(4)}>
-        <CalendarCheck className="size-4 shrink-0" />
-        <b>오늘 출석체크 하셨나요?</b>
-        <span className="hidden sm:inline">매일 한 번 다이아몬드를 캐고 최대 3,000원을 받아가세요.</span>
-        <ArrowRight className="ml-auto size-4 shrink-0" />
-      </motion.button>
-
-      {/* 바로가기 — 4칸, 세로선 */}
-      <motion.nav className="hx-quick" {...rise(5)}>
-        {quick.map((q, i) => (
-          <button key={q.tab} type="button" onClick={() => onSwitchTab(q.tab)}>
-            <em>0{i + 1}</em>
-            <b>{q.title}</b>
-            <small>{q.desc}</small>
-            <ArrowUpRight className="hx-quick-arrow" />
-          </button>
-        ))}
+      {/* 3행: 주요 서비스 */}
+      <motion.nav className="hx-quick" {...rise(4)}>
+        {quick.map((q) => {
+          const Icon = q.icon;
+          return (
+            <button key={q.tab} type="button" onClick={() => onSwitchTab(q.tab)}>
+              <span className="hx-quick-ico">
+                <Icon className="size-[18px]" />
+              </span>
+              <span className="min-w-0">
+                <b>{q.title}</b>
+                <small>{q.desc}</small>
+              </span>
+              <ArrowUpRight className="hx-quick-arrow" />
+            </button>
+          );
+        })}
         <Link href="/verify">
-          <em>04</em>
-          <b>서버 인증</b>
-          <small>인증봇 · 복구키</small>
+          <span className="hx-quick-ico">
+            <ShieldCheck className="size-[18px]" />
+          </span>
+          <span className="min-w-0">
+            <b>서버 인증</b>
+            <small>인증봇 · 복구키</small>
+          </span>
           <ArrowUpRight className="hx-quick-arrow" />
         </Link>
       </motion.nav>
@@ -218,36 +231,69 @@ export function UserHomeTab({
         </motion.section>
 
         <motion.section className="mf-card" {...rise(7)}>
-          <CardHead icon={Percent} title="진행 중 이벤트" action="제품 보기" onAction={() => onSwitchTab("products")} />
-          {activeEvents.length === 0 ? (
-            <EmptyState icon={Percent} text="진행 중인 이벤트가 없어요" />
+          <CardHead icon={BellRing} title="공지 · 이벤트" action="상품 보기" onAction={() => onSwitchTab("products")} />
+          {activeEvents.length === 0 && restockNotes.length === 0 ? (
+            <EmptyState icon={BellRing} text="새 소식이 없어요" />
           ) : (
-            <ul className="grid gap-2">
-              {activeEvents.slice(0, 5).map((ev, i) => {
+            <ul className="grid gap-1">
+              {restockNotes.slice(0, 3).map((n) => (
+                <li key={n.id}>
+                  <button type="button" className="mf-row w-full text-left" onClick={() => onSwitchTab("products")}>
+                    <span className="hx-tag is-accent">재입고</span>
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{n.title}</span>
+                    <ArrowRight className="size-4 shrink-0 opacity-40" />
+                  </button>
+                </li>
+              ))}
+              {activeEvents.slice(0, 4).map((ev) => {
                 const product = products.find((p) => p.id === ev.productId);
                 return (
-                  <motion.li
-                    key={ev.id}
-                    className="mf-row"
-                    initial={reduce ? false : { opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5, ease, delay: 0.55 + i * 0.06 }}
-                  >
-                    <span className="mf-row-icon">
-                      <Percent />
-                    </span>
+                  <li key={ev.id} className="mf-row">
+                    <span className="hx-tag">이벤트</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-semibold">{product?.name ?? ev.title}</span>
+                      <span className="block truncate text-[14px] font-medium">{product?.name ?? ev.title}</span>
                       <span className="mf-row-sub">{ev.title}</span>
                     </span>
-                    <span className="mf-chip is-dark">-{ev.discountPercent}%</span>
-                  </motion.li>
+                    <span className="hx-off">-{ev.discountPercent}%</span>
+                  </li>
                 );
               })}
             </ul>
           )}
         </motion.section>
       </div>
+
+      {recommended.length > 0 ? (
+        <section className="hx-rec">
+          <header className="hx-sec-head">
+            <h2>추천 상품</h2>
+            <button type="button" onClick={() => onSwitchTab("products")}>
+              전체 보기 <ArrowRight className="size-3.5" />
+            </button>
+          </header>
+          <ul className="hx-rec-grid">
+            {recommended.map((p) => (
+              <li key={p.id}>
+                <Link href={shopPath(base, `/product/${p.slug}`)} className="hx-rec-card">
+                  <span className="hx-rec-media">
+                    {p.thumbnail?.trim() ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={p.thumbnail.trim()} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                    ) : (
+                      <GeoPlaceholder seed={p.id} />
+                    )}
+                  </span>
+                  <span className="hx-rec-body">
+                    <small>{p.category || "상품"}</small>
+                    <b>{p.name}</b>
+                    <em>{formatKRW(p.price)}</em>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

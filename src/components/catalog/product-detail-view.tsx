@@ -1,5 +1,7 @@
 "use client";
 
+import { GeoPlaceholder } from "@/components/shop/geo";
+
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -15,7 +17,6 @@ import {
   Plus,
   Share2,
   ShieldCheck,
-  ShoppingBag,
   ShoppingCart,
   Sparkles,
   Zap,
@@ -35,16 +36,29 @@ import { fadeUp, vxTransition } from "@/lib/motion";
 import { addToCart, CART_ADD_EVENT, loadCart } from "@/components/shop/shop-cart";
 import { useShopUser } from "@/components/shop/user-context";
 
+export type RelatedProduct = {
+  id: string;
+  slug: string;
+  name: string;
+  price: number;
+  category: string;
+  thumbnail: string | null;
+  productKind: string | null;
+  mcVersion: string | null;
+};
+
 export function ProductDetailView({
   product,
   shopSlug,
   backHref,
   eventDiscountPercent = 0,
+  related = [],
 }: {
   product: ProductWithStock;
   shopSlug: string;
   backHref: string;
   eventDiscountPercent?: number;
+  related?: RelatedProduct[];
 }) {
   const router = useRouter();
   const base = useShopBase();
@@ -167,7 +181,7 @@ export function ProductDetailView({
     <img src={imageUrl} alt={product.name} referrerPolicy="no-referrer" className="pd-media-img" />
   ) : (
     <div className="pd-media-empty">
-      <ShoppingBag className="size-14 text-neutral-700" strokeWidth={1.4} />
+      <GeoPlaceholder seed={product.id} />
     </div>
   );
 
@@ -184,7 +198,7 @@ export function ProductDetailView({
   );
 
   return (
-    <div className="pd-screen">
+    <div className="pd-screen ux mfa-light">
       <AnimatePresence>
         {toast ? (
           <motion.div
@@ -364,8 +378,76 @@ export function ProductDetailView({
               </motion.div>
             ) : null}
           </AnimatePresence>
+
+          {/* 구매 안내 */}
+          <div className="pd-section-head is-static">
+            <span>구매 안내</span>
+            <i aria-hidden />
+          </div>
+          <dl className="pd-guide">
+            <div>
+              <dt>
+                <Zap className="size-4" />
+                지급
+              </dt>
+              <dd>{manual ? "결제 후 관리자가 확인하고 지급해요." : "결제가 끝나면 바로 자동으로 발급돼요."}</dd>
+            </div>
+            <div>
+              <dt>
+                <BadgeCheck className="size-4" />
+                확인
+              </dt>
+              <dd>구매한 상품은 이용 내역에서 언제든 다시 확인할 수 있어요.</dd>
+            </div>
+            <div>
+              <dt>
+                <Headphones className="size-4" />
+                문의
+              </dt>
+              <dd>문제가 있으면 1:1 문의로 알려 주세요.</dd>
+            </div>
+          </dl>
         </motion.section>
       </main>
+
+      {related.length > 0 ? (
+        <section className="pd-related">
+          <header>
+            <h2>함께 보면 좋은 상품</h2>
+            <Link href={shopPath(base, backHref)}>
+              전체 보기 <ChevronRight className="size-3.5" />
+            </Link>
+          </header>
+          <ul>
+            {related.map((r) => {
+              const img =
+                r.thumbnail?.trim() ||
+                (r.productKind === "mc_account"
+                  ? `/api/mc-account/${encodeURIComponent(r.id)}?asset=skin&v=${encodeURIComponent(r.mcVersion ?? "0")}`
+                  : null);
+              return (
+                <li key={r.id}>
+                  <Link href={shopPath(base, `/product/${r.slug}`)} className="pd-related-card">
+                    <span className={`pd-related-media ${r.productKind === "mc_account" ? "is-skin" : ""}`}>
+                      {img ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={img} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                      ) : (
+                        <GeoPlaceholder seed={r.id} />
+                      )}
+                    </span>
+                    <span className="pd-related-body">
+                      <small>{r.category || "상품"}</small>
+                      <b>{r.name}</b>
+                      <em>{formatKRW(r.price)}</em>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
 
       {/* 모바일 하단 구매 바 */}
       <div className="pd-bottom-bar">{actions}</div>

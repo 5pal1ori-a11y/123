@@ -1,9 +1,11 @@
 "use client";
 
+import { GeoPlaceholder } from "@/components/shop/geo";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check, Copy, Loader2, MessageSquarePlus, ShoppingBag } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Copy, Loader2, MessageSquarePlus } from "lucide-react";
 import type { ProductWithStock } from "@/lib/types";
 import { formatKRW } from "@/lib/utils";
 import { productDiscountPercent } from "@/lib/pricing";
@@ -183,7 +185,7 @@ export function CheckoutClient({
 
   if (done) {
     return (
-      <div className="ck-screen">
+      <div className="ck-screen ux mfa-light">
         <div className="ck-wrap">
           <p className="ck-eyebrow">주문 완료</p>
           <h1 className="ck-title">구매가 완료됐어요</h1>
@@ -275,7 +277,7 @@ export function CheckoutClient({
   }
 
   return (
-    <div className="ck-screen">
+    <div className="ck-screen ux mfa-light">
       <header className="ck-topbar">
         <Link href={shopPath(base, `/product/${product.slug}`)} className="ck-back" aria-label="뒤로">
           <ArrowLeft className="size-4" />
@@ -299,7 +301,7 @@ export function CheckoutClient({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={imageUrl} alt="" referrerPolicy="no-referrer" />
               ) : (
-                <ShoppingBag className="size-6 text-neutral-600" strokeWidth={1.25} />
+                <GeoPlaceholder seed={product.id} />
               )}
             </div>
             <div className="min-w-0 flex-1">

@@ -1,5 +1,7 @@
 "use client";
 
+import { PageAside, SPLIT_TABS } from "./page-aside";
+import { GeoPlaceholder } from "./geo";
 import { UserPremiumTab } from "./user-premium-tab";
 import { mcAccountCategory } from "@/lib/mc-account";
 import { useMcCategories } from "@/lib/use-mc-categories";
@@ -7,6 +9,8 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExt
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  Bell,
+  Headphones,
   AlertCircle,
   BadgeCheck,
   CalendarCheck,
@@ -218,6 +222,7 @@ export function UserDashboard({
   const [newPassword, setNewPassword] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
   const [productQuery, setProductQuery] = useState("");
   const [productCategory, setProductCategory] = useState("all");
   const [productSort, setProductSort] = useState<ProductSort>("default");
@@ -657,7 +662,8 @@ export function UserDashboard({
   }
 
   const meta = META[tab];
-  const TabIcon = NAV.find((n) => n.id === tab)?.icon ?? Home;
+  const navItem = NAV.find((n) => n.id === tab);
+  const TabIcon = navItem?.icon ?? Home;
   const initial = (displayName || viewer.email).slice(0, 1).toUpperCase();
   const msgIsError = msg ? /실패|오류|없|못/.test(msg) : false;
   const dockSide: { id: UserTab; label: string; icon: typeof Home }[][] = [
@@ -774,22 +780,89 @@ export function UserDashboard({
             <span className="mf-logo-word">DOES</span>
           </button>
 
-          <span className="udx-bar-title">
-            <TabIcon className="size-[18px]" />
-            {meta.title}
-          </span>
+          <nav className="udx-crumb" aria-label="현재 위치">
+            <button type="button" onClick={() => switchTab("main")}>
+              {shopName}
+            </button>
+            {navItem?.group ? (
+              <>
+                <ChevronRight className="size-3.5" aria-hidden />
+                <span>{navItem.group}</span>
+              </>
+            ) : null}
+            <ChevronRight className="size-3.5" aria-hidden />
+            <b>{navItem?.label ?? meta.title}</b>
+          </nav>
 
           <div className="udx-bar-right">
             <span className="mf-secure">
               <span className="mf-pulse" />
               보안 연결
             </span>
-            <Link href="/verify" className="udx-round" aria-label="서버 인증" title="서버 인증">
+            <button
+              type="button"
+              className="udx-round udx-hide-m"
+              aria-label="고객지원"
+              title="고객지원"
+              onClick={() => window.dispatchEvent(new Event("does-open-inquiry"))}
+            >
+              <Headphones className="size-[18px]" />
+            </button>
+            <div className="relative">
+              <button
+                type="button"
+                className="udx-round"
+                aria-label="알림"
+                title="알림"
+                aria-expanded={bellOpen}
+                onClick={() => setBellOpen((v) => !v)}
+              >
+                <Bell className="size-[18px]" />
+                {restockNotes.length > 0 ? <i className="udx-bell-dot" aria-hidden /> : null}
+              </button>
+              <AnimatePresence>
+                {bellOpen ? (
+                  <>
+                    <button type="button" className="udx-menu-scrim" aria-label="닫기" onClick={() => setBellOpen(false)} />
+                    <motion.div
+                      className="udx-menu udx-bell"
+                      initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                      transition={{ duration: 0.18 }}
+                    >
+                      <p className="udx-bell-head">
+                        알림 <em>{restockNotes.length}</em>
+                      </p>
+                      {restockNotes.length === 0 ? (
+                        <p className="udx-bell-empty">새 알림이 없어요</p>
+                      ) : (
+                        restockNotes.slice(0, 6).map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            className="udx-bell-item"
+                            onClick={() => {
+                              setBellOpen(false);
+                              switchTab("products");
+                            }}
+                          >
+                            <b>{n.title}</b>
+                            {n.body ? <small>{n.body}</small> : null}
+                          </button>
+                        ))
+                      )}
+                    </motion.div>
+                  </>
+                ) : null}
+              </AnimatePresence>
+            </div>
+            <Link href="/verify" className="udx-round udx-hide-m" aria-label="서버 인증" title="서버 인증">
               <ShieldCheck className="size-[18px]" />
             </Link>
             <button
               type="button"
-              className="udx-round"
+              className="udx-round udx-hide-m"
               onClick={() => saveDarkTheme(!darkTheme)}
               aria-label={themeLabel}
               title={themeLabel}
@@ -870,31 +943,9 @@ export function UserDashboard({
             </div>
           </div>
         </div>
-        <nav className="udx-strip" aria-label="메뉴">
-          <div className="udx-strip-in">
-            {NAV.map((item, i) => {
-              const active = tab === item.id;
-              const newGroup = i > 0 && item.group !== NAV[i - 1]?.group;
-              return (
-                <Fragment key={item.id}>
-                  {newGroup ? <i className="udx-strip-sep" aria-hidden /> : null}
-                  <button
-                    type="button"
-                    onClick={() => switchTab(item.id)}
-                    className={`udx-strip-item ${active ? "is-on" : ""}`}
-                    aria-current={active ? "page" : undefined}
-                  >
-                    {item.label}
-                    {item.id === "attendance" && !active && !attendedToday ? <i className="udx-strip-dot" aria-hidden /> : null}
-                  </button>
-                </Fragment>
-              );
-            })}
-          </div>
-        </nav>
       </header>
 
-      <main className="udx-main">
+      <main className="udx-main" data-tab={tab}>
         {needDiscord ? (
           <div className="udx-discord-gate" role="alert">
             <span className="udx-discord-gate-icon">
@@ -948,12 +999,13 @@ export function UserDashboard({
           <AnimatePresence mode="wait">
             <motion.div
               key={tab}
-              className={tab === "main" ? undefined : "ud-tab"}
+              className={tab === "main" ? undefined : `ud-tab ${SPLIT_TABS.has(tab) ? "ux-split" : ""}`}
               initial={reduceMotion ? false : { opacity: 0, y: 18, filter: "blur(8px)" }}
               animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
               exit={reduceMotion ? undefined : { opacity: 0, y: -8, filter: "blur(6px)" }}
               transition={tabTransition}
             >
+              <div className="ux-split-main">
               {tab === "main" && (
                 <UserHomeTab
                   userName={viewer.name}
@@ -1049,10 +1101,15 @@ export function UserDashboard({
               )}
 
               {isGuest && LOGIN_TABS.has(tab) ? (
-                <div className="admin-bento mx-auto max-w-md p-6">
-                  <LoginRequiredNotice className="mb-5" />
-                  <UserAuthPanel shopSlug={shopSlug} hideGuest />
-                </div>
+                <section className="ux-guest">
+                  <div className="ux-guest-intro">
+                    <GeoPlaceholder seed={tab} className="ux-guest-art" />
+                    <LoginRequiredNotice />
+                  </div>
+                  <div className="ux-guest-login">
+                    <UserAuthPanel shopSlug={shopSlug} hideGuest />
+                  </div>
+                </section>
               ) : null}
 
 
@@ -1177,6 +1234,8 @@ export function UserDashboard({
               )}
 
               {user && tab === "island" && <UserIslandTab shopSlug={shopSlug} userName={user.name || user.email} />}
+              </div>
+              {SPLIT_TABS.has(tab) ? <PageAside tab={tab} onSwitchTab={(t) => switchTab(t as UserTab)} /> : null}
             </motion.div>
           </AnimatePresence>
         )}
@@ -1338,6 +1397,9 @@ export function UserDashboard({
                   <b>{displayName}</b>
                   <small>{user?.discordUsername ? "Discord 연동됨" : viewer.email}</small>
                 </span>
+                <button type="button" className="udx-round" onClick={() => saveDarkTheme(!darkTheme)} aria-label={themeLabel} title={themeLabel}>
+                  <ThemeIcon className="size-4" />
+                </button>
                 <button type="button" className="udx-round" onClick={() => setSheetOpen(false)} aria-label="닫기">
                   <X className="size-4" />
                 </button>

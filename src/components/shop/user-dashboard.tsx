@@ -1,5 +1,6 @@
 "use client";
 
+import { WelcomeSplash } from "./welcome-splash";
 import { HIDDEN_TABS } from "@/lib/hidden-features";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { PageAside, SPLIT_TABS } from "./page-aside";
@@ -681,6 +682,7 @@ export function UserDashboard({
 
   return (
     <div ref={rootRef} className="udash udx mfa-light" onPointerMove={trackPointer}>
+      <WelcomeSplash name={user ? displayName : null} ready={!loading} />
       <div className="mf-bg" aria-hidden>
         <span className="mf-bg-grid" />
         <span className="mf-bg-orb is-a" />

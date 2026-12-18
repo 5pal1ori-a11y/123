@@ -6625,3 +6625,26 @@ html.mfa-dark.mfa-light .support-chat-bubble--human { border-color: rgba(34, 197
 .pd-screen :is(.pd-specs, .pd-order, .pd-guide, .pd-media-frame, .pd-related-card),
 .ck-screen .ck-section { border-color: transparent !important; box-shadow: var(--ux-elev) !important; }
 .pd-screen .pd-media-frame { border-radius: 22px; }
+
+/* ── 첫 방문 인트로 ───────────────────────────────────────── */
+.welcome-splash {
+  position: fixed; inset: 0; z-index: 2000;
+  display: grid; place-items: center;
+  background: #f7f7f8;
+  cursor: pointer;
+  overflow: hidden;
+  perspective: 900px;
+}
+.ws-glow { position: absolute; left: 50%; top: 46%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 999px; background: radial-gradient(closest-side, rgba(114, 87, 232, 0.18), transparent); animation: g3d-glow 4s ease-in-out infinite; }
+.ws-grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(114, 87, 232, 0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(114, 87, 232, 0.06) 1px, transparent 1px); background-size: 32px 32px; mask-image: radial-gradient(circle at 50% 46%, #000, transparent 60%); }
+.ws-stage { position: relative; display: flex; flex-direction: column; align-items: center; gap: 26px; transform-style: preserve-3d; }
+.ws-logo { position: relative; display: grid; place-items: center; width: 132px; height: 132px; border-radius: 34px; background: #fff; box-shadow: 0 1px 2px rgba(22, 20, 40, 0.05), 0 30px 60px -28px rgba(60, 40, 160, 0.45); transform-style: preserve-3d; will-change: transform; }
+.ws-logo-ring { position: absolute; inset: -14px; border-radius: 44px; border: 1px dashed rgba(114, 87, 232, 0.35); animation: empty-orbit 20s linear infinite; }
+.ws-text { display: flex; flex-direction: column; align-items: center; gap: 16px; min-height: 64px; }
+.ws-greet { font-size: clamp(22px, 4vw, 34px); font-weight: 700; letter-spacing: -0.03em; color: #191919; text-align: center; padding: 0 20px; }
+.ws-bar { display: block; width: 120px; height: 3px; border-radius: 3px; background: #7257e8; transform-origin: left center; }
+.ws-skip { position: absolute; bottom: 28px; font-size: 12.5px; color: #b4b4bc; }
+.mfa-dark .welcome-splash, html.mfa-dark .welcome-splash { background: #0f0f12; }
+.mfa-dark .ws-greet, html.mfa-dark .ws-greet { color: #f4f4f6; }
+.mfa-dark .ws-logo, html.mfa-dark .ws-logo { background: #1b1b20; }
+@media (prefers-reduced-motion: reduce) { .ws-glow, .ws-logo-ring { animation: none; } }

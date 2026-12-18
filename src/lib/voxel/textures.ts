@@ -113,9 +113,9 @@ function leaves(base: RGB, seed: number, holes = 0.2) {
   return p;
 }
 function rock(base: RGB, seed: number, spots: RGB[] = [], chance = 0.1) {
-  const p = blank();
   const r = mulberry32(seed);
-  noisy(p, base, r, 0.09);
+  // 점마다 무작위가 아니라 덩어리진 얼룩 + 약한 알갱이
+  const p = cloudy(base, seed * 7 + 3, 0.07, 0.045);
   for (const c of spots) speckle(p, c, r, chance);
   return p;
 }
@@ -1362,6 +1362,242 @@ for (const [c, , hex] of COLORS) {
     for (let k = 0; k < 4; k++) set(p, 2 + Math.floor(r() * 12), 2 + Math.floor(r() * 12), col);
     return p;
   };
+}
+
+/* ───────────── 다듬은 기본 텍스처 ─────────────
+   점 하나하나 무작위인 노이즈 대신 덩어리 노이즈 · 돌 모양(보로노이) · 광맥을 써서
+   멀리서도 블록끼리 잘 구분되게 한다. (16칸 안에서 이어지게 감싼다) */
+
+/** 이어지는 값 노이즈: 셀 크기 8 · 4 · 2 를 섞는다 → 0..1 */
+function cloud(seed: number, weights: [number, number, number] = [0.5, 0.33, 0.17]) {
+  const r = mulberry32(seed);
+  const grids = [8, 4, 2].map((cell) => {
+    const n = T / cell;
+    return { cell, n, v: Array.from({ length: n * n }, () => r()) };
+  });
+  const sm = (t: number) => t * t * (3 - 2 * t);
+  return (x: number, y: number) => {
+    let out = 0;
+    grids.forEach((g, i) => {
+      const gx = x / g.cell;
+      const gy = y / g.cell;
+      const x0 = Math.floor(gx);
+      const y0 = Math.floor(gy);
+      const tx = sm(gx - x0);
+      const ty = sm(gy - y0);
+      const at = (a: number, b: number) => g.v[(((b % g.n) + g.n) % g.n) * g.n + (((a % g.n) + g.n) % g.n)]!;
+      const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * tx;
+      const bot = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * tx;
+      out += (top + (bot - top) * ty) * weights[i]!;
+    });
+    return out;
+  };
+}
+
+/** 이어지는 보로노이: 칸마다 가까운 점 번호와 경계까지 거리 */
+function cells(seed: number, count: number) {
+  const r = mulberry32(seed);
+  const pts = Array.from({ length: count }, () => [r() * T, r() * T, r()] as const);
+  return (x: number, y: number) => {
+    let best = 1e9;
+    let second = 1e9;
+    let id = 0;
+    pts.forEach(([px, py], i) => {
+      const dx = Math.min(Math.abs(x + 0.5 - px), T - Math.abs(x + 0.5 - px));
+      const dy = Math.min(Math.abs(y + 0.5 - py), T - Math.abs(y + 0.5 - py));
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d < best) {
+        second = best;
+        best = d;
+        id = i;
+      } else if (d < second) second = d;
+    });
+    return { id, tone: pts[id]![2], edge: second - best };
+  };
+}
+
+/** 덩어리 노이즈로 칠한 바탕 */
+function cloudy(base: RGB, seed: number, amount: number, grain = 0.04) {
+  const p = blank();
+  const n = cloud(seed);
+  const r = mulberry32(seed ^ 0x9e37);
+  for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) set(p, x, y, shade(base, 1 + (n(x, y) - 0.5) * amount * 2 + (r() - 0.5) * grain * 2));
+  return p;
+}
+
+/** 돌멩이 모양 (조약돌 · 자갈): 테두리는 어둡고 위왼쪽은 밝게 */
+function stones(base: RGB, mortar: RGB, seed: number, count: number, toneVar: number, tints: RGB[] = [], gap = 0.6) {
+  const p = blank();
+  const v = cells(seed, count);
+  const r = mulberry32(seed ^ 0x51ed);
+  for (let y = 0; y < T; y++)
+    for (let x = 0; x < T; x++) {
+      const c = v(x, y);
+      if (c.edge < gap) {
+        set(p, x, y, shade(mortar, 0.9 + r() * 0.2));
+        continue;
+      }
+      const up = v(x, y - 1);
+      const left = v(x - 1, y);
+      const down = v(x, y + 1);
+      const right = v(x + 1, y);
+      let f = 1 + (c.tone - 0.5) * toneVar * 2 + (r() - 0.5) * 0.08;
+      if (up.id !== c.id || left.id !== c.id) f += 0.14;
+      else if (down.id !== c.id || right.id !== c.id) f -= 0.12;
+      const col = tints.length ? tints[c.id % tints.length]! : base;
+      set(p, x, y, shade(col, f));
+    }
+  return p;
+}
+
+/** 광맥: 꼬불꼬불 이어진 2~3 톤 덩어리 */
+function veins(base: Pixels, light: RGB, mid: RGB, dark: RGB, seed: number, count = 5) {
+  const p = copy(base);
+  const r = mulberry32(seed);
+  const on = new Set<number>();
+  for (let v = 0; v < count; v++) {
+    // 2×2 덩어리에 이웃 몇 칸을 붙인 작은 광석 덩어리
+    const cx = 1 + Math.floor(r() * 13);
+    const cy = 1 + Math.floor(r() * 13);
+    const shape = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0], [2, 1], [0, -1], [1, 2], [-1, 1], [2, 0]];
+    const n = 4 + Math.floor(r() * 4);
+    for (let k = 0; k < shape.length && k < n + 2; k++) {
+      if (k >= 4 && r() < 0.45) continue;
+      const x = cx + shape[k]![0]!;
+      const y = cy + shape[k]![1]!;
+      if (x >= 0 && y >= 0 && x < T && y < T) on.add(y * T + x);
+    }
+  }
+  const has = (x: number, y: number) => on.has(y * T + x);
+  for (const k of on) {
+    const x = k % T;
+    const y = Math.floor(k / T);
+    const lit = !has(x, y - 1) || !has(x - 1, y);
+    const shadow = !has(x, y + 1) || !has(x + 1, y);
+    set(p, x, y, lit && !shadow ? light : shadow && !lit ? dark : mid);
+    // 광맥 아래 · 오른쪽 바위에 그림자
+    if (!has(x + 1, y + 1)) {
+      const i = ((y + 1) * T + x + 1) * 4;
+      if (x + 1 < T && y + 1 < T && !on.has((y + 1) * T + x + 1)) set(p, x + 1, y + 1, [p[i]! * 0.72, p[i + 1]! * 0.72, p[i + 2]! * 0.72]);
+    }
+  }
+  return p;
+}
+
+const STONE_RGB: RGB = [125, 125, 125];
+function stoneTile(base: RGB, seed: number) {
+  const p = cloudy(base, seed, 0.11, 0.05);
+  const r = mulberry32(seed + 1);
+  // 짧은 금 · 얼룩
+  for (let k = 0; k < 6; k++) {
+    let x = Math.floor(r() * T);
+    const y = Math.floor(r() * T);
+    const len = 2 + Math.floor(r() * 4);
+    for (let i = 0; i < len; i++, x++) set(p, x % T, y, shade(base, 0.8));
+    set(p, x % T, (y + 1) % T, shade(base, 1.1));
+  }
+  return p;
+}
+function dirtTile(seed: number) {
+  const base: RGB = [134, 96, 67];
+  const p = cloudy(base, seed, 0.12, 0.06);
+  const v = cells(seed + 7, 22);
+  const r = mulberry32(seed + 3);
+  for (let y = 0; y < T; y++)
+    for (let x = 0; x < T; x++) {
+      const c = v(x, y);
+      if (c.edge < 0.7 && r() < 0.6) set(p, x, y, shade(base, 0.74));
+      else if (c.tone > 0.9 && r() < 0.5) set(p, x, y, [168, 128, 92]);
+    }
+  return p;
+}
+const GRASS_RGB: RGB = [93, 155, 52];
+
+Object.assign(GEN, {
+  stone: () => stoneTile(STONE_RGB, 901),
+  smooth_stone: () => {
+    const p = cloudy([160, 160, 160], 902, 0.05, 0.03);
+    frame(p, [118, 118, 118]);
+    return p;
+  },
+  cobblestone: () => stones([128, 128, 128], [84, 84, 84], 903, 8, 0.16),
+  mossy_cobblestone: () => {
+    const p = stones([128, 128, 128], [84, 84, 84], 903, 8, 0.16);
+    const n = cloud(904);
+    const r = mulberry32(905);
+    for (let y = 0; y < T; y++)
+      for (let x = 0; x < T; x++) if (n(x, y) + (y < 5 ? 0.1 : 0) > 0.6) set(p, x, y, shade([82, 118, 52], 0.8 + r() * 0.35));
+    return p;
+  },
+  cobbled_deepslate: () => stones([78, 78, 84], [46, 46, 52], 906, 10, 0.14),
+  gravel: () => stones([132, 124, 120], [94, 86, 84], 907, 20, 0.22, [[132, 124, 120], [150, 146, 142], [116, 104, 98], [140, 130, 126]], 0.45),
+  dirt: () => dirtTile(908),
+  sand: () => {
+    const p = cloudy([219, 207, 163], 909, 0.05, 0.05);
+    speckle(p, [196, 180, 134], mulberry32(910), 0.06);
+    return p;
+  },
+  grass_block_top: () => {
+    // 회색으로 그리고 생물 군계 색이 입혀진다
+    const p = cloudy([176, 176, 176], 913, 0.1, 0.12);
+    const r = mulberry32(914);
+    for (let k = 0; k < 40; k++) {
+      const x = Math.floor(r() * T);
+      const y = Math.floor(r() * T);
+      set(p, x, y, shade([176, 176, 176], r() < 0.5 ? 0.78 : 1.16));
+      set(p, x, (y + 1) % T, shade([176, 176, 176], 0.86));
+    }
+    return p;
+  },
+  grass_block_side: () => {
+    const p = dirtTile(908);
+    const r = mulberry32(915);
+    for (let x = 0; x < T; x++) {
+      const depth = 3 + (r() < 0.35 ? 1 : 0) + (r() < 0.15 ? 2 : 0);
+      for (let y = 0; y < depth; y++) set(p, x, y, shade(GRASS_RGB, (y === depth - 1 ? 0.78 : 0.92) + r() * 0.2));
+    }
+    return p;
+  },
+  coal_ore: () => veins(GEN.stone!(), [70, 70, 70], [44, 44, 44], [22, 22, 22], 921),
+  iron_ore: () => veins(GEN.stone!(), [236, 206, 186], [216, 172, 142], [156, 112, 86], 922),
+  copper_ore: () => veins(GEN.stone!(), [236, 150, 110], [196, 106, 70], [92, 156, 116], 923),
+  gold_ore: () => veins(GEN.stone!(), [255, 248, 120], [250, 210, 40], [190, 130, 20], 924),
+  redstone_ore: () => veins(GEN.stone!(), [255, 90, 80], [230, 20, 14], [140, 8, 4], 925),
+  lapis_ore: () => veins(GEN.stone!(), [90, 140, 240], [36, 84, 210], [20, 44, 130], 926),
+  diamond_ore: () => veins(GEN.stone!(), [200, 255, 252], [96, 236, 224], [30, 160, 150], 927),
+  emerald_ore: () => veins(GEN.stone!(), [150, 255, 170], [40, 210, 90], [14, 120, 50], 928),
+  deepslate_coal_ore: () => veins(GEN.deepslate!(), [56, 56, 56], [34, 34, 34], [16, 16, 16], 931),
+  deepslate_iron_ore: () => veins(GEN.deepslate!(), [236, 206, 186], [216, 172, 142], [156, 112, 86], 932),
+  deepslate_copper_ore: () => veins(GEN.deepslate!(), [236, 150, 110], [196, 106, 70], [92, 156, 116], 933),
+  deepslate_gold_ore: () => veins(GEN.deepslate!(), [255, 248, 120], [250, 210, 40], [190, 130, 20], 934),
+  deepslate_redstone_ore: () => veins(GEN.deepslate!(), [255, 90, 80], [230, 20, 14], [140, 8, 4], 935),
+  deepslate_lapis_ore: () => veins(GEN.deepslate!(), [90, 140, 240], [36, 84, 210], [20, 44, 130], 936),
+  deepslate_diamond_ore: () => veins(GEN.deepslate!(), [200, 255, 252], [96, 236, 224], [30, 160, 150], 937),
+  deepslate_emerald_ore: () => veins(GEN.deepslate!(), [150, 255, 170], [40, 210, 90], [14, 120, 50], 938),
+  andesite: () => {
+    const p = cloudy([136, 136, 138], 941, 0.1, 0.06);
+    speckle(p, [112, 112, 114], mulberry32(942), 0.12);
+    speckle(p, [160, 160, 162], mulberry32(943), 0.08);
+    return p;
+  },
+  white_wool: () => woolTile([234, 236, 237], 950),
+});
+
+/** 양털: 실이 엮인 듯한 사선 무늬 */
+function woolTile(base: RGB, seed: number) {
+  const n = cloud(seed, [0.2, 0.4, 0.4]);
+  const r = mulberry32(seed + 1);
+  const p = blank();
+  for (let y = 0; y < T; y++)
+    for (let x = 0; x < T; x++) {
+      const weave = (x + y * 2) % 4 === 0 ? -0.07 : (x - y + 16) % 4 === 0 ? 0.04 : 0;
+      set(p, x, y, shade(base, 1 + (n(x, y) - 0.5) * 0.14 + weave + (r() - 0.5) * 0.04));
+    }
+  return p;
+}
+for (const [c, , hex] of COLORS) {
+  const col = rgb(hex);
+  GEN[`${c}_wool`] = () => woolTile(col, hashString(c));
 }
 
 const cache = new Map<string, Pixels>();

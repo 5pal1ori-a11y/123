@@ -6,12 +6,15 @@ export { WorldRoom } from "./worker/world-room";
 export { PushbulletBridge } from "./worker/pushbullet-bridge";
 export { GiveawayHub } from "./worker/giveaway-hub";
 export { TicketGateway } from "./worker/ticket-gateway";
+export { StatusWatch } from "./worker/status-watch";
+export { OnceLock } from "./worker/once-lock";
 
 type Env = {
   PRESENCE: DurableObjectNamespace;
   WORLD: DurableObjectNamespace;
   PB_BRIDGE: DurableObjectNamespace;
   TICKET_GW: DurableObjectNamespace;
+  STATUS_WATCH: DurableObjectNamespace;
   AUTH_SECRET?: string;
   AOS_BRIDGE_SECRET?: string;
   [key: string]: unknown;
@@ -69,7 +72,24 @@ async function syncDiscordCommands(env: Env, ctx: ExecutionContext) {
   console.log("discord command sync", res.status, (await res.text()).slice(0, 200));
 }
 
-/** AI 가 켜진 열린 티켓이 있으면 TicketGateway 를 붙여 두고, 없으면 닫는다 */
+/**
+ * 도스.com — shop · mc · admin 이 로그인 하나로 이어지도록, 쿠키를 도스.com 전체(하위 주소 포함)에 붙인다.
+ * 쿠키는 앱이 host 전용으로 만들고, 여기서 Domain 만 덧붙인다 (다른 도메인은 그대로).
+ */
+const DOES_COOKIE_ROOT = "xn--hq1b35z.com";
+function shareDoesCookies(request: Request, res: Response): Response {
+  const host = new URL(request.url).hostname.toLowerCase();
+  if (host !== DOES_COOKIE_ROOT && !host.endsWith(`.${DOES_COOKIE_ROOT}`)) return res;
+  if (res.status === 101) return res;
+  const cookies = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
+  if (!cookies.length) return res;
+  const headers = new Headers(res.headers);
+  headers.delete("set-cookie");
+  for (const c of cookies) headers.append("set-cookie", /;\s*domain=/i.test(c) ? c : `${c}; Domain=${DOES_COOKIE_ROOT}`);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+/** AI 가 켜진 열린 티켓이 있거나 "도스야" 채팅 봇이 켜져 있으면 TicketGateway 를 붙여 두고, 없으면 닫는다 */
 async function syncTicketGateway(env: Env, ctx: ExecutionContext) {
   const secret = (env.AOS_BRIDGE_SECRET || env.AUTH_SECRET || "").trim();
   if (secret.length < 8) return;
@@ -86,13 +106,80 @@ async function syncTicketGateway(env: Env, ctx: ExecutionContext) {
     console.log("ticket gateway config failed", res.status);
     return;
   }
-  const config = (await res.json()) as { token?: string; channels?: string[] };
+  const config = (await res.json()) as { token?: string; channels?: string[]; chat?: boolean };
   const stub = env.TICKET_GW.get(env.TICKET_GW.idFromName("does"));
+  // 티켓 AI 채널이 있거나 "도스야" 채팅 봇이 켜져 있으면 붙여 둔다
   const r = await stub.fetch("https://ticket-gateway/", {
     method: "POST",
-    body: JSON.stringify(config.channels?.length ? config : { stop: true }),
+    body: JSON.stringify(config.token && (config.channels?.length || config.chat) ? config : { stop: true }),
   });
-  console.log("ticket gateway sync", config.channels?.length ?? 0, r.status);
+  console.log("ticket gateway sync", config.channels?.length ?? 0, config.chat ? "chat" : "", r.status);
+}
+
+/** /서버상황 패널이 있으면 StatusWatch 를 붙여 두고, 없으면 닫는다 */
+async function syncStatusWatch(env: Env, ctx: ExecutionContext) {
+  const secret = (env.AOS_BRIDGE_SECRET || env.AUTH_SECRET || "").trim();
+  if (secret.length < 8) return;
+  const res: Response = await handler.fetch(
+    new Request("https://vendix.team/api/discord/server-status", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-vendix-bridge-secret": secret },
+      body: JSON.stringify({ op: "config" }),
+    }),
+    env,
+    ctx,
+  );
+  if (!res.ok) {
+    console.log("status watch config failed", res.status);
+    return;
+  }
+  const config = (await res.json()) as { token?: string; guildId?: string; userIds?: string[] };
+  // STATUS_WATCH_ENABLED=1(유료 플랜)이면 봇 '온라인' 표시용 상시 연결, 아니면 닫아 둔다
+  try {
+    const stub = env.STATUS_WATCH.get(env.STATUS_WATCH.idFromName("does"));
+    const r = await stub.fetch("https://status-watch/", {
+      method: "POST",
+      body: JSON.stringify(config.token ? config : { stop: true }),
+    });
+    console.log("status watch sync", r.status, (await r.text()).slice(0, 120));
+  } catch (err) {
+    // Durable Object 한도 초과 등
+    console.log("status watch sync failed", String(err));
+  }
+}
+
+/** 1분마다: 코인대행 패널(재고 · 김프 · 누적)을 새로 그리고, 지갑 입고를 확인한다 */
+async function refreshCoinPanel(env: Env, ctx: ExecutionContext) {
+  const secret = (env.AOS_BRIDGE_SECRET || env.AUTH_SECRET || "").trim();
+  if (secret.length < 8) return;
+  const r: Response = await handler.fetch(
+    new Request("https://vendix.team/api/discord/server-status", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-vendix-bridge-secret": secret },
+      body: JSON.stringify({ op: "coin" }),
+    }),
+    env,
+    ctx,
+  );
+  console.log("coin panel", r.status, (await r.text()).slice(0, 120));
+}
+
+/** 3분마다: /서버상황 패널이 있으면 관리자 상태를 잠깐 접속해서 확인 */
+async function pollServerStatus(env: Env, ctx: ExecutionContext) {
+  const secret = (env.AOS_BRIDGE_SECRET || env.AUTH_SECRET || "").trim();
+  if (secret.length < 8) return;
+  {
+    const poll: Response = await handler.fetch(
+      new Request("https://vendix.team/api/discord/server-status", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-vendix-bridge-secret": secret },
+        body: JSON.stringify({ op: "poll" }),
+      }),
+      env,
+      ctx,
+    );
+    console.log("status poll", poll.status, (await poll.text()).slice(0, 160));
+  }
 }
 
 export default {
@@ -113,11 +200,20 @@ export default {
       const id = env.PRESENCE.idFromName(roomName(url));
       return env.PRESENCE.get(id).fetch(request);
     }
-    return handler.fetch(request, env, ctx);
+    return shareDoesCookies(request, await handler.fetch(request, env, ctx));
   },
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    if (controller.cron === "* * * * *") {
+      ctx.waitUntil(refreshCoinPanel(env, ctx));
+      return;
+    }
+    if (controller.cron === "*/3 * * * *") {
+      ctx.waitUntil(pollServerStatus(env, ctx));
+      return;
+    }
     ctx.waitUntil(syncPushbulletBridges(env, ctx));
     ctx.waitUntil(syncDiscordCommands(env, ctx));
     ctx.waitUntil(syncTicketGateway(env, ctx));
+    ctx.waitUntil(syncStatusWatch(env, ctx));
   },
 } satisfies ExportedHandler<Env>;

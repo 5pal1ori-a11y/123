@@ -14,5 +14,3 @@ next-env.d.ts
 .open-next/
 .dev.vars*
 .wrangler/
-# npm 에서 내려간 패키지를 저장소에 보관 (빌드된 dist 포함)
-!vendor/**/dist/

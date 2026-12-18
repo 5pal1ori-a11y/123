@@ -1,4 +1,6 @@
+import { MFA_SITE_ORIGIN } from "@/lib/domain";
 import { NextResponse } from "next/server";
+import { ensureAppEmojis, plainEmoji } from "@/lib/discord/app-emojis";
 import {
   DISCORD_API,
   InteractionResponseType,
@@ -109,6 +111,8 @@ function needsSyncModalResponse(interaction: DiscordInteraction) {
   }
   if (interaction.type === InteractionType.APPLICATION_COMMAND) {
     if (interaction.data?.name === "버튼") return true;
+    // /안전거래 → 링크 만들기 모달 즉시 오픈
+    if (interaction.data?.name === "안전거래") return true;
     // /충전 (금액 없음) → 모달 즉시 오픈
     if (interaction.data?.name === "충전") {
       const opts = interaction.data.options;
@@ -124,6 +128,36 @@ function needsSyncModalResponse(interaction: DiscordInteraction) {
   const parsed = parseCid(interaction.data?.custom_id ?? "");
   const action = parsed?.action;
   return (
+    // 재고 요청 '직접 적어서 요청' 은 입력 창(모달)을 바로 열어야 한다
+    action === "sr_custom" ||
+    // 프록시 등록하기 · 승인 · 거절 → 입력 창(모달)
+    action === "px_reg" ||
+    action === "px_ok" ||
+    action === "px_no" ||
+    // 코인대행 구매 · 송금 · 거절 → 입력 창(모달)
+    action === "cn_buy" ||
+    action === "cn_pick" ||
+    action === "cn_rev" ||
+    // 구해드림 신청 · 납품 · 거절 → 입력 창(모달)
+    action === "gg_new" ||
+    action === "gg_off" ||
+    action === "gg_rej" ||
+    // 매입가 제시 · 반려 → 입력 창(모달)
+    action === "bb_off" ||
+    action === "bb_rej" ||
+    // 케어 보상 승인 · 거절 → 입력 창(모달)
+    action === "cr_ok" ||
+    action === "cr_no" ||
+    // 렌탈 상품 등록 · 반납 완료 → 입력 창(모달)
+    action === "rt_add" ||
+    action === "rt_done" ||
+    // 안전거래 링크 만들기 · 도스마켓 문제 신고 · 도스플랜 키 입력 → 입력 창(모달)
+    action === "sx_new" ||
+    action === "vp_req" ||
+    action === "dm_rep" ||
+    action === "pl_key" ||
+    action === "cn_send" ||
+    action === "cn_rej" ||
     action === "chg_custom" ||
     action === "menu_charge" ||
     action === "menu_coupon" ||
@@ -157,12 +191,41 @@ async function chargeNeedsDepositorModal(interaction: DiscordInteraction) {
 
 /** 누른 메시지를 그 자리에서 고쳐 쓰는 동작 — 나머지는 버튼자판기처럼 새 ephemeral 응답 */
 const UPDATE_IN_PLACE = new Set([
+  // 렌탈: 기간 확인 · 결제 · 연장 · 반납 → 그 창을, 관리자 버튼 · 반납 모달 → 카드를 그 자리에서 바꾼다
+  "rt_day",
+  "rt_go",
+  "rt_x",
+  "rt_ext",
+  "rt_ret",
+  "rt_hide",
+  "rt_del",
+  "rt_donem",
+  // 안전거래 취소 · 관리자 처리 / 도스마켓 매물 상세 / 도스플랜 구독 확정
+  "sx_cancel",
+  "sx_rel",
+  "sx_ref",
+  "sx_paid",
+  "dm_pick",
+  "pl_ok",
+  // 시즌패스 ◀ ▶ · 보상 받기 · 패스 구매
+  "sp_pg",
+  "sp_claim",
+  "sp_buy",
+  // 프록시 승인·거절 모달 → 관리자 채널의 신청 카드를 그 자리에서 결과로 바꾼다
+  "px_okm",
+  "px_nom",
+  // 코인대행: 견적 확정·취소 → 견적 메시지를, 송금·거절 모달 → 관리자 카드를 그 자리에서 바꾼다
+  "cn_ok",
+  "cn_cancel",
+  "cn_sendm",
+  "cn_rejm",
   "emb_modal",
   "emb_send",
   "emb_back",
   "emb_reset",
   "emb_ch",
   "stock_refresh",
+  "stock_pg",
   "tk_cat",
   "tk_roles",
   "tk_log",
@@ -182,11 +245,13 @@ function shouldDeferUpdate(interaction: DiscordInteraction) {
 function deferredEphemeral(interaction: DiscordInteraction) {
   if (interaction.type === InteractionType.APPLICATION_COMMAND) {
     // /자판기 is public Components V2
-    if (interaction.data?.name === "자판기" || interaction.data?.name === "랜덤박스" || interaction.data?.name === "island") return false;
+    const publicCommands = ["자판기", "island", "추천인", "재고요청", "인증", "인증하기", "출석상점"];
+    if (publicCommands.includes(interaction.data?.name ?? "")) return false;
   }
   if (interaction.type === InteractionType.MODAL_SUBMIT) {
     const action = parseCid(interaction.data?.custom_id ?? "")?.action;
     // /버튼 모달 제출 → 공개 패널
+    // (재고 요청 접수 안내는 요청한 사람에게만 보여야 해서 여기서 빼지 않는다)
     if (action === "btn_modal") return false;
   }
   if (interaction.type === InteractionType.MESSAGE_COMPONENT) {
@@ -228,10 +293,52 @@ async function editOriginalInteraction(
   }
 }
 
+/** 결과를 바로 보여 주지 않고 '여는 중…' 을 5초 보여 준 뒤 공개하는 동작 */
+function suspenseFor(interaction: DiscordInteraction): { title: string; gif: string } | null {
+  const origin = `${MFA_SITE_ORIGIN}`;
+  if (interaction.type === 2) {
+    const name = interaction.data?.name ?? "";
+    if (name === "출석") return { title: `${plainEmoji("does_gift")} 출석 상자를 여는 중…`, gif: `${origin}/brand/suspense-checkin-3d.gif` };
+    if (name === "도박") return { title: `${plainEmoji("does_jackpot")} 슬롯을 돌리는 중…`, gif: `${origin}/brand/suspense-gamble-3d.gif` };
+    return null;
+  }
+  const parsed = parseCid(interaction.data?.custom_id ?? "");
+  if (parsed?.action === "gacha_draw") return { title: `${plainEmoji("does_gift")} 뽑는 중…`, gif: `${origin}/brand/gacha3d2-idle.gif` };
+  if (parsed?.action === "rbox_open" || parsed?.action === "mine_paid") return { title: `${plainEmoji("does_pickaxe")} 곡괭이질 하는 중…`, gif: `${origin}/api/discord/rbox/idle-3d2.gif` };
+  return null;
+}
+
+const SUSPENSE_MS = 5000;
+
 async function processDeferred(interaction: DiscordInteraction) {
   try {
     await initStore({ force: true });
+    await ensureAppEmojis().catch(() => null);
+    const suspense = suspenseFor(interaction);
+    const started = Date.now();
+    if (suspense) {
+      await editOriginalInteraction(interaction.application_id, interaction.token, {
+        content: null,
+        embeds: [],
+        flags: MessageFlags.IS_COMPONENTS_V2,
+        components: [
+          {
+            type: 17,
+            accent_color: 0xa855f7,
+            components: [
+              { type: 12, items: [{ media: { url: suspense.gif } }] },
+              { type: 10, content: `## ${suspense.title}` },
+              { type: 10, content: "-# 5초 뒤에 결과가 나와요" },
+            ],
+          },
+        ],
+      }).catch(() => null);
+    }
     const response = await handleDiscordInteraction(interaction);
+    if (suspense) {
+      const wait = SUSPENSE_MS - (Date.now() - started);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    }
     const type = (response as { type?: number }).type;
     const data = (response as { data?: Record<string, unknown> }).data;
 

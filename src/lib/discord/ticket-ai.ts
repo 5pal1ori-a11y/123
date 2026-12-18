@@ -1,6 +1,7 @@
+import { container, mediaGallery, MessageFlags, textDisplay } from "@/lib/discord/components";
 import { doesDiscordEnvAsync } from "@/lib/discord/does-env";
 import { generateShopInquiryReply } from "@/lib/shop-inquiry-ai";
-import { getShopBySlug, getShopSettings, initStore, MFA_DISCORD_GUILD_ID, MFA_SHOP_SLUG } from "@/lib/store";
+import { getShopBySlug, getShopSettings, getUserByDiscordId, initStore, MFA_DISCORD_GUILD_ID, MFA_SHOP_SLUG } from "@/lib/store";
 import { fetchChannelMessages, postTicketChannelMessage, ticketBotRest, withTicketBotToken } from "@/lib/ticket-bot/rest";
 import {
   getTicketByChannel,
@@ -17,8 +18,12 @@ import type { ShopInquiryMessage } from "@/lib/types";
 
 const AI_FOOTER = "-# 안내 AI · 관리자가 답하면 AI는 꺼져요";
 const GREETING =
-  "안녕하세요! 안내 AI가 먼저 도와드릴게요. 궁금한 내용을 편하게 적어 주세요.\n-# 상품·충전·인증을 찾아보고 답해요. 관리자가 답하면 AI는 바로 꺼져요.";
+  "### 안녕하세요, 안내 AI예요\n문의하실 내용을 편하게 적어 주세요. 상품·충전·인증은 바로 찾아서 답해 드려요.\n-# 관리자가 답하면 AI는 바로 꺼져요.";
 const GREET_WINDOW_MS = 15 * 60_000;
+
+function appOrigin() {
+  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "");
+}
 const PLACEHOLDER_RE = /^\((첨부 파일|봇 메시지|내용 없음[^)]*)\)$/;
 
 export type TicketAiEvent = {
@@ -51,9 +56,11 @@ function aiTickets(shopId: string) {
 /** 게이트웨이가 지켜볼 채널 목록 (없으면 연결을 닫는다) */
 export async function ticketAiBridgeConfig() {
   const shop = await boot();
-  if (!shop) return { token: "", channels: [] as string[] };
+  if (!shop) return { token: "", channels: [] as string[], chat: false };
   const channels = aiTickets(shop.id).map((t) => t.channelId);
-  return { token: channels.length ? (await doesDiscordEnvAsync()).botToken : "", channels };
+  // "도스야" 채팅 봇이 켜져 있으면 티켓이 없어도 게이트웨이를 붙여 둔다
+  const chat = !getShopSettings(shop.id).dosyaDisabled;
+  return { token: channels.length || chat ? (await doesDiscordEnvAsync()).botToken : "", channels, chat };
 }
 
 async function greetNewTickets(shopId: string, token: string) {
@@ -63,7 +70,15 @@ async function greetNewTickets(shopId: string, token: string) {
   for (const t of fresh) t.aiGreetedAt = new Date().toISOString();
   await persistTicketStore();
   await withTicketBotToken(token, () =>
-    Promise.all(fresh.map((t) => postTicketChannelMessage(t.channelId, { content: GREETING, allowed_mentions: { parse: [] } }))),
+    Promise.all(
+      fresh.map((t) =>
+        postTicketChannelMessage(t.channelId, {
+          flags: MessageFlags.IS_COMPONENTS_V2,
+          components: [container([mediaGallery([`${appOrigin()}/brand/mc/ticket.png`]), textDisplay(GREETING)])],
+          allowed_mentions: { parse: [] },
+        }),
+      ),
+    ),
   );
 }
 
@@ -81,7 +96,7 @@ export async function kickTicketGateway() {
     if (!ns) return;
     await ns.get(ns.idFromName("does")).fetch("https://ticket-gateway/", {
       method: "POST",
-      body: JSON.stringify(config.channels.length ? config : { stop: true }),
+      body: JSON.stringify(config.token ? config : { stop: true }),
     });
   } catch (err) {
     console.log("ticket gateway kick failed", String(err));
@@ -133,6 +148,7 @@ export async function handleTicketAiMessage(event: TicketAiEvent) {
       shopId: shop.id,
       query,
       messages: threadFrom(history, ticket.openerId),
+      userId: getUserByDiscordId(shop.id, ticket.openerId)?.id ?? null,
     });
     await postTicketChannelMessage(event.channelId, {
       content: `${reply.slice(0, 2000 - AI_FOOTER.length - 1)}\n${AI_FOOTER}`,

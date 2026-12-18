@@ -100,6 +100,8 @@ export type ShopSettings = {
   nowpaymentsApiKey: string | null;
   nowpaymentsIpnSecret: string | null;
   nowpaymentsPayCurrency: string | null;
+  /** 본인인증 (토스 공식 KYC) — 켜면 코인대행 첫 주문 전에 인증을 요구한다. 키는 env(TOSS_CLIENT_KEY/TOSS_SECRET_KEY) */
+  identityVerifyEnabled?: boolean;
   depositSuffixPhrase: string;
   /** 관리자 로그인 허용 IP (비어 있으면 전체 허용, * 와일드카드 지원) */
   adminIpWhitelist: string[];
@@ -125,6 +127,76 @@ export type ShopSettings = {
   discordRandomBoxLogChannelId: string | null;
   discordStockChannelId: string | null;
   discordStockMessageId: string | null;
+  /** /계정등록 — 채널을 만들 카테고리와 기본 접두사 */
+  accountCategoryId?: string | null;
+  accountPrefix?: string | null;
+  /** /서버상황 — 온라인 여부를 지켜볼 디스코드 사용자 ID, 올라가 있는 패널들, 마지막 상태 */
+  serverStatusUserId?: string | null;
+  /** /재고요청 — 손님 요청을 받을 채널 */
+  stockRequestChannelId?: string | null;
+  /** /프록시등록 — 대리판매 신청 승인·거절 카드를 올릴 관리자 채널 */
+  proxyAdminChannelId?: string | null;
+  /** /프록시등록 — 숫자를 다시 그릴 패널 위치 */
+  proxyPanel?: { channelId: string; messageId: string } | null;
+  /** /코인대행 — 주문 승인 카드를 올릴 관리자 채널 */
+  coinAdminChannelId?: string | null;
+  /** /코인대행 — 송금 완료 로그 · 코인 입고 로그 · 후기 채널 */
+  coinLogChannelId?: string | null;
+  coinRestockChannelId?: string | null;
+  coinReviewChannelId?: string | null;
+  /** /구해드림 — 주문 카드를 받을 관리자 채널 */
+  gugoAdminChannelId?: string | null;
+  /** /매입 — 매입 · 보상판매 신청 카드를 받을 관리자 채널 */
+  buybackAdminChannelId?: string | null;
+  /** /케어 — 보상 신청 카드를 받을 관리자 채널 */
+  careAdminChannelId?: string | null;
+  /** 계정 렌탈 — 반납 · 등록 카드 채널 · 패널 위치 */
+  rentalAdminChannelId?: string | null;
+  rentalPanel?: { channelId: string; messageId: string } | null;
+  /** /전광판 — 5분마다 다시 그리는 거래소 전광판 위치 */
+  boardPanel?: { channelId: string; messageId: string } | null;
+  /** /vip설정 — VIP 전용 채널 카테고리 · 매니저 역할 */
+  vipCategoryId?: string | null;
+  vipManagerRoleId?: string | null;
+  /** 도스야 채팅 봇 끄기 */
+  dosyaDisabled?: boolean;
+  /** /랭킹관리 — 구매 랭킹 · 리더보드에서 뺀 디스코드 ID */
+  rankingExcludedDiscordIds?: string[];
+  /** /코인대행 — 숫자를 다시 그릴 패널 위치 */
+  coinPanel?: { channelId: string; messageId: string } | null;
+  /** /환영설정 — 새 멤버 환영 패널 */
+  welcome?: {
+    channelId: string;
+    verifyChannelId?: string | null;
+    rulesChannelId?: string | null;
+    shopChannelId?: string | null;
+    ticketChannelId?: string | null;
+    siteUrl?: string | null;
+  } | null;
+  /** /랜덤뽑기 — 한 번 가격(원)과 상품 · 확률(가중치). points 가 있으면 그만큼 잔액으로 바로 지급 */
+  gacha?: {
+    price: number;
+    prizes: { id: string; label: string; weight: number; points: number }[];
+  } | null;
+  /** /초대로그 — 누가 누구를 초대했는지 올리는 채널 */
+  inviteLogChannelId?: string | null;
+  /** /초대랭킹 판들 — 1시간마다 고쳐 쓴다 */
+  inviteRankPanels?: { channelId: string; messageId: string; guildId: string }[];
+  /** /뽑기로그 — 누가 무엇을 뽑았는지 올리는 채널 */
+  gachaLogChannelId?: string | null;
+  /** /랜덤박스 패널들 — 10분마다 TOP 3 를 고쳐 쓴다 */
+  randomBoxPanels?: { channelId: string; messageId: string }[];
+  /** 다이아 캐기 서버 공동 목표 (이번 주 채굴 횟수) */
+  mineGoal?: { target: number } | null;
+  /** 목표를 달성한 주에 열리는 채굴 축제 (보상 2배) */
+  mineFestival?: { weekKey: string; until: string } | null;
+  /** /문의대기 — 3분마다 고쳐 쓰는 문의 대기 현황 패널들 */
+  ticketQueuePanels?: { channelId: string; messageId: string; guildId: string }[];
+  serverStatusPanels?: { channelId: string; messageId: string }[];
+  serverStatusLast?: { status: "online" | "idle" | "dnd" | "offline"; since: string } | null;
+  /** 실시간 구매 랭킹(집계판) 채널 · 고쳐 쓰는 메시지 */
+  discordLeaderboardChannelId?: string | null;
+  discordLeaderboardMessageId?: string | null;
   spendRoles: SpendRoleRule[];
   discordAdminRoleId: string | null;
   /** 상점 전용 Discord Application (Pro+) */
@@ -279,6 +351,12 @@ export type RandomBoxClaim = {
   amount: number;
   jackpot: boolean;
   createdAt: string;
+  /** 다이아 캐기: 캔 광석 · 배율 적용 전 금액 · 배율 (프리미엄 × 채굴 축제) */
+  ore?: string;
+  base?: number;
+  mult?: number;
+  /** 500P 유료 채굴 (하루 1회 무료 채굴과 따로 센다) */
+  paid?: boolean;
 };
 
 export type ShopCategory = {
@@ -403,6 +481,8 @@ export const ALL_STAFF_PERMISSIONS: StaffPermission[] = [
 export type ShopUser = {
   id: string;
   shopId: string;
+  /** 다이아 캐기 곡괭이 등급 (0 나무 ~ 4 네더라이트) */
+  pickaxeLevel?: number;
   email: string;
   passwordHash: string | null;
   googleId: string | null;
@@ -431,6 +511,8 @@ export type ShopUser = {
   isSubAdmin: boolean;
   /** 스태프 권한 (isSubAdmin일 때). 비어 있으면 전체 허용(레거시) */
   staffPermissions: StaffPermission[];
+  /** 프리미엄 플랜 (BASIC PASS · DOES PASS+) — 라이선스 키로 30일씩 켠다 */
+  premium?: { plan: "basic" | "plus"; startedAt: string; expiresAt: string; lastPointsAt: string | null } | null;
   /** 제재 */
   banned: boolean;
   banReason: string | null;
@@ -444,6 +526,10 @@ export type ShopUser = {
   referredBy?: string | null;
   /** 추천 보상으로 받은 포인트 합계 */
   referralEarned?: number;
+  /** 코인대행 누적 지출액(원) */
+  totalCoinSpent?: number;
+  /** 코인대행 VIP 등급 (0-5, 0=일반) */
+  vipTier?: number;
   createdAt: string;
 };
 
@@ -500,7 +586,12 @@ export type PointCharge = {
   /** 유저가 받은 충전 안내 응답 — 자동충전 시 완료로 수정 (15분 유효) */
   discordApplicationId: string | null;
   discordInteractionToken: string | null;
+  /** 신청보다 먼저 들어와 있던 입금으로 승인된 경우, 그 입금 시각 */
+  earlyDepositAt?: string | null;
 };
+
+/** 상품 종류: 기타상품 / 마인크래프트 계정 */
+export type ProductKind = "general" | "mc_account" | "mc_cape";
 
 export type Product = {
   id: string;
@@ -533,6 +624,30 @@ export type Product = {
   /** MFA MARKET 재고 캐시 */
   mfaStock?: number | null;
   mfaStockAt?: string | null;
+  /** 상품 자체 할인율 % (0~90, 없으면 0) — 목록에 원가 취소선 + 할인가로 표시 */
+  discountPercent?: number | null;
+  /** 상품 종류 (기본: 기타상품) */
+  productKind?: ProductKind;
+  /** 마크계정상품: 계정 닉네임 (관리자 전용 — 공개 목록에서는 제거됨) */
+  /** 구매할 때 손님에게 받는 정보 (서버 초대 링크 · 이메일 등). 없으면 받지 않음 */
+  buyerInput?: { kind: "url" | "email" | "text"; label: string } | null;
+  /** 마크계정상품: 관리자가 직접 지정한 망토 종류 목록 (없으면 닉네임으로 자동 감지) */
+  mcCapes?: string[] | null;
+  /** 망토상품: 망토 종류 (예: aurora) */
+  capeType?: string | null;
+  mcNickname?: string | null;
+  /** 마크계정상품: 공개용 마스킹 닉네임 (예: BO*******5) */
+  mcMaskedName?: string | null;
+  /** 마크계정상품: true 면 공개 목록에 닉네임을 가리지 않고 그대로 보여 준다 (대리판매 신청자가 선택) */
+  mcShowName?: boolean;
+  /** 마크계정상품: true 면 개별 카드 대신 「MFA 계정」 묶음 카드 안에 들어가고, 상세에서 계정을 골라 산다 */
+  mcGroup?: boolean;
+  /** 마크계정상품: 관리자가 체크한 밴 여부 (null/없음 = 표시 안 함) */
+  mcStatus?: { hypixelBanned?: boolean | null; hypixelReason?: string | null; donutBanned?: boolean | null } | null;
+  /** 대리판매로 올라온 상품 — 신청 id · 판매자(디스코드/회원) · 정산 정보 */
+  resale?: { requestId: string; sellerUserId: string | null; sellerDiscordId: string | null; feePercent: number; payout: number } | null;
+  /** 마크계정상품: 닉네임이 바뀌면 달라지는 짧은 값 — 스킨·망토 이미지 캐시를 새로 받게 한다 */
+  mcVersion?: string | null;
   createdAt: string;
 };
 
@@ -579,6 +694,8 @@ export type Order = {
   accessToken: string | null;
   createdAt: string;
   paidAt: string | null;
+  /** 구매할 때 손님이 넣은 정보 (상품의 buyerInput) */
+  buyerInput?: { label: string; value: string } | null;
 };
 
 export type SystemLog = {
@@ -618,6 +735,7 @@ export type PublicUser = Pick<
   | "minecraftUuid"
   | "minecraftName"
   | "minecraftManual"
+  | "premium"
 >;
 
 export type WishlistItem = {
@@ -635,7 +753,7 @@ export type UserNotification = {
   id: string;
   shopId: string;
   userId: string;
-  type: "restock" | "tier_upgrade" | "welcome";
+  type: "restock" | "tier_upgrade" | "welcome" | "resale" | "premium";
   title: string;
   body: string;
   productId: string | null;
@@ -671,7 +789,7 @@ export type AuthSession = {
 export type AdminNotification = {
   id: string;
   shopId: string;
-  type: "low_stock" | "license_expiry" | "sales_digest";
+  type: "low_stock" | "license_expiry" | "sales_digest" | "resale_request" | "premium_request" | "checklock";
   title: string;
   body: string;
   read: boolean;

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { customShopDomain, getRootDomain, isManageHost, isMfaSiteHost, isSecurityHost, isTicketHost, isVerifyHost, MFA_SITE_HOST, MFA_VERIFY_HOST, slugFromHost } from "@/lib/domain";
+import { customShopDomain, DOES_ADMIN_HOST, DOES_MC_HOST, DOES_ROOT, DOES_SHOP_HOST, getRootDomain, isDoesDomainHost, isManageHost, isMfaSiteHost, isSecurityHost, isTicketHost, isVerifyHost, MFA_VERIFY_HOST, slugFromHost } from "@/lib/domain";
 import { findShopBySlugEdge } from "@/lib/store-edge";
 import { initStoreKvOnly } from "@/lib/store-init";
 import { refreshSessionCookies } from "@/lib/session-cookie";
@@ -52,6 +52,17 @@ function securityHeaders(response: NextResponse) {
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  return response;
+}
+
+/** 디스코드 액티비티 — 디스코드 앱 안(iframe)에서만 열리도록 허용한다 */
+function activityHeaders(response: NextResponse) {
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set(
+    "Content-Security-Policy",
+    "frame-ancestors https://discord.com https://*.discord.com https://*.discordsays.com https://discordapp.com https://*.discordapp.com",
+  );
   return response;
 }
 
@@ -149,12 +160,44 @@ export async function middleware(request: Request) {
   }
 
   const customDomain = slug && root !== "localhost" ? customShopDomain(slug) : null;
-  if (customDomain && host.split(":")[0]?.toLowerCase() !== customDomain && request.method === "GET") {
+  // DOES 는 주소가 여러 개(shop · mc · admin · 예전 doesmc.xyz)라 여기서 한 주소로 몰지 않는다
+  if (customDomain && !isMfaSiteHost(host) && host.split(":")[0]?.toLowerCase() !== customDomain && request.method === "GET") {
     const target = new URL(url);
     target.protocol = "https:";
     target.host = customDomain;
     return securityHeaders(NextResponse.redirect(target, 308));
   }
+
+  // 디스코드 액티비티: 디스코드가 URL 매핑 루트(/)를 frame_id · instance_id 와 함께 열면 /activity 로 보낸다
+  const activityLaunch = pathname === "/" && url.searchParams.has("frame_id") && url.searchParams.has("instance_id");
+  if (activityLaunch || pathname === "/activity") {
+    return activityHeaders(activityLaunch ? NextResponse.rewrite(new URL(`/activity${url.search}`, request.url)) : NextResponse.next());
+  }
+
+  // ───────── 도스.com 주소별 역할 ─────────
+  const hn = host.split(":")[0]?.toLowerCase() ?? "";
+  const isPage = request.method === "GET" && !pathname.startsWith("/api/") && !pathname.startsWith("/_next/") && !/\.[a-z0-9]{2,5}$/i.test(pathname);
+  const toHost = (h: string, path = pathname) => {
+    const dest = new URL(url);
+    dest.protocol = "https:";
+    dest.host = h;
+    dest.port = "";
+    dest.pathname = path;
+    return securityHeaders(NextResponse.redirect(dest, 308));
+  };
+  // 도스.com · www.도스.com → 소개 페이지 (그 밖의 페이지는 상점으로)
+  if (hn === DOES_ROOT || hn === `www.${DOES_ROOT}`) {
+    if (pathname === "/") return securityHeaders(NextResponse.rewrite(new URL(`/does-intro${url.search}`, request.url)));
+    if (pathname === "/does-intro" || !isPage) return securityHeaders(NextResponse.next());
+    return toHost(DOES_SHOP_HOST);
+  }
+  // admin.도스.com → 어드민만 (다른 페이지는 상점으로)
+  if (hn === DOES_ADMIN_HOST && isPage) {
+    if (pathname === "/") return toHost(DOES_ADMIN_HOST, "/admin");
+    if (!(pathname === "/admin" || pathname.startsWith("/admin/"))) return toHost(DOES_SHOP_HOST);
+  }
+  // shop.도스.com/admin → admin.도스.com
+  if (hn === DOES_SHOP_HOST && isPage && (pathname === "/admin" || pathname.startsWith("/admin/"))) return toHost(DOES_ADMIN_HOST);
 
   // Discord interaction validation is latency-sensitive — skip KV/session work
   if (
@@ -224,6 +267,7 @@ export async function middleware(request: Request) {
         pathname === "/api/discord/sync-commands" ||
         pathname === "/api/discord/giveaway/end" ||
         pathname === "/api/discord/ticket-ai" ||
+        pathname === "/api/discord/server-status" ||
         pathname === "/api/verify-bot/interactions" ||
         pathname.startsWith("/api/verify-bot/") ||
         pathname === "/api/ticket-bot/interactions" ||
@@ -234,7 +278,9 @@ export async function middleware(request: Request) {
         pathname === "/api/manage-bot/interactions" ||
         pathname.startsWith("/api/manage-bot/") ||
         pathname.startsWith("/api/manage/") ||
-        pathname.startsWith("/api/auth/admin/discord/");
+        pathname.startsWith("/api/auth/admin/discord/") ||
+        // 디스코드 액티비티는 discordsays.com 에서 부르고, 쿠키가 아닌 Authorization 헤더 세션을 쓴다
+        pathname.startsWith("/api/discord-activity/");
       if (!skipCsrf) {
         const csrf = assertSameOrigin(request);
         if (csrf) return securityHeaders(csrf);
@@ -260,7 +306,8 @@ export async function middleware(request: Request) {
     if (hostname === MFA_VERIFY_HOST && !pathname.startsWith("/api/") && !pathname.startsWith("/_next/")) {
       const dest = new URL(url);
       dest.protocol = "https:";
-      dest.host = MFA_SITE_HOST;
+      // 인증봇 패널은 예전 주소에 남긴다 (OAuth 콜백 · 쿠키가 거기 있다)
+      dest.host = "doesmc.xyz";
       dest.pathname = pathname.startsWith("/verify")
         ? pathname
         : pathname === "/"
@@ -272,6 +319,25 @@ export async function middleware(request: Request) {
     // doesmc.xyz/verify — shop host but verify panel
     if (isMfaSiteHost(host) && (pathname === "/verify" || pathname.startsWith("/verify/"))) {
       return withSessionRefresh(NextResponse.next(), request, null);
+    }
+
+    // doesmc.xyz/verify-identity · /coin-calculator · /coin-trade — DOES 전역 최상위 페이지 (상점 rewrite 제외)
+    if (
+      isMfaSiteHost(host) &&
+      (pathname === "/verify-identity" ||
+        pathname.startsWith("/verify-identity/") ||
+        pathname === "/coin-calculator" ||
+        pathname.startsWith("/coin-calculator/") ||
+        pathname === "/coin-trade" ||
+        pathname.startsWith("/coin-trade/") ||
+        pathname === "/passport" ||
+        pathname.startsWith("/passport/") ||
+        pathname.startsWith("/safe/") ||
+        pathname === "/mc" ||
+        pathname.startsWith("/mc/") ||
+        pathname === "/board")
+    ) {
+      return withSessionRefresh(NextResponse.next(), request, slug);
     }
 
     // verify.vendix.team → /verify/*
@@ -388,10 +454,16 @@ export async function middleware(request: Request) {
     }
 
     // DOES 첫 화면은 랜딩. 로그인 실패 안내 등 쿼리가 붙은 링크는 전처럼 월드(로그인 화면)로 보낸다
-    const mfaLanding = pathname === "/" && slug === "mfa";
-    if (mfaLanding && url.search) {
+    // 도스.com: shop.도스.com 첫 화면은 상점(대시보드), mc.도스.com 첫 화면은 웹마크
+    if (pathname === "/" && slug === "mfa" && url.search) {
       return redirectResponse(request, `/main${url.search}`, slug);
     }
+    if (pathname === "/" && hn === DOES_MC_HOST) {
+      const mcHeaders = new Headers(request.headers);
+      mcHeaders.set("x-orel-shop", slug);
+      return shopRewriteResponse(request, url, slug, "/main", mcHeaders);
+    }
+    const mfaLanding = pathname === "/" && slug === "mfa" && !isDoesDomainHost(host);
     const shortcut = mfaLanding ? undefined : SHOP_SHORTCUTS[pathname];
     if (shortcut) {
       return redirectResponse(request, shortcut, slug);

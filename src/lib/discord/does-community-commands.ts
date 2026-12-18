@@ -384,8 +384,9 @@ export const DOES_COMMUNITY_COMMANDS = [
   {
     "options": [],
     "name": "출석상점",
-    "description": "출석 포인트로 뽑기권을 구매할 수 있는 상점을 엽니다",
-    "type": 1
+    "description": "출석 상점 패널을 이 채널에 올립니다 (관리자) · 버튼은 누구나 사용",
+    "type": 1,
+    "default_member_permissions": "8"
   },
   {
     "options": [
@@ -419,41 +420,6 @@ export const DOES_COMMUNITY_COMMANDS = [
     ],
     "name": "도박",
     "description": "포인트를 걸고 배당을 노립니다",
-    "type": 1
-  },
-  {
-    "options": [
-      {
-        "type": 4,
-        "name": "숫자",
-        "description": "맞출 숫자",
-        "required": true
-      },
-      {
-        "channel_types": [
-          0
-        ],
-        "name": "채널",
-        "description": "게임 채널",
-        "required": true,
-        "type": 7
-      }
-    ],
-    "name": "숫자",
-    "description": "채널에서 숫자 맞추기 게임을 시작합니다",
-    "type": 1
-  },
-  {
-    "options": [
-      {
-        "type": 4,
-        "name": "숫자",
-        "description": "입력할 숫자",
-        "required": true
-      }
-    ],
-    "name": "맞추기",
-    "description": "숫자 맞추기 게임에 숫자를 입력합니다",
     "type": 1
   },
   {
@@ -555,19 +521,6 @@ export const DOES_COMMUNITY_COMMANDS = [
     ],
     "name": "구매기록",
     "description": "유저의 구매 내역을 기록합니다 (관리자 전용)",
-    "type": 1
-  },
-  {
-    "options": [
-      {
-        "name": "유저",
-        "description": "확인할 유저 (관리자 전용)",
-        "required": false,
-        "type": 6
-      }
-    ],
-    "name": "내정보",
-    "description": "잔액 / 총 구매내역 / 후기 수 / 출석 정보를 확인합니다",
     "type": 1
   },
   {
@@ -705,7 +658,7 @@ export const DOES_COMMUNITY_COMMANDS = [
   }
 ] as const;
 
-export const DOES_COMMUNITY_NAMES = new Set(["roles","say","deal","list","offer","bin","edit","바우처","말하기","출석","출석상점","도박","숫자","맞추기","이벤트","잔액","잔액관리","구매기록","내정보","채널설정","백업","후기복구"]);
+export const DOES_COMMUNITY_NAMES = new Set(["roles","say","deal","list","offer","bin","edit","바우처","말하기","출석","출석상점","도박","이벤트","잔액","잔액관리","구매기록","채널설정","백업","후기복구"]);
 
 const RENAME_TO_DOES: Record<string, string> = { 채널설정: "설정", 후기복구: "복구" };
 

@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { UserPremiumTab } from "./user-premium-tab";
+import { mcAccountCategory } from "@/lib/mc-account";
+import { useMcCategories } from "@/lib/use-mc-categories";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -10,6 +13,12 @@ import {
   CheckCircle2,
   ChevronRight,
   Coins,
+  Bitcoin,
+  LineChart,
+  Sparkles,
+  Store,
+  Repeat,
+  Crown,
   Home,
   LayoutGrid,
   Loader2,
@@ -25,13 +34,28 @@ import {
   TreePine,
   Trophy,
   X,
+  KeyRound,
+  Medal,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { vxTransitionMobile } from "@/lib/motion";
 import { useShopUser } from "./user-context";
 import { ChargePageClient } from "./charge-page-client";
-import { ShopProductsTab, type ProductSort } from "./shop-products-tab";
+import {
+  ShopProductsTab,
+  type ProductSection,
+  type ProductSort,
+  type ShopListingSummary,
+} from "./shop-products-tab";
 import { ShopCartBar, addToCart } from "./shop-cart";
+import { CoinTradeClient } from "./coin-trade-client";
+import { MarketChartClient } from "./market-chart-client";
+import { MockStockClient } from "./mock-stock-client";
+import { GugoClient } from "./gugo-client";
+import { DosMarketHub } from "./dosmarket-hub";
+import { RentalClient } from "./rental-client";
+import { SeasonPassClient } from "./season-pass-client";
+import { VipCard } from "./vip-card";
 import { UserHomeTab } from "./user-home-tab";
 import { UserHistoryTab } from "./user-history-tab";
 import { UserAccountTab } from "./user-account-tab";
@@ -40,6 +64,9 @@ import { UserAttendanceTab } from "./user-attendance-tab";
 import { UserReviewsTab } from "./user-reviews-tab";
 import { UserIslandTab } from "./island/user-island-tab";
 import { ShopInquiryChatWidget } from "./shop-inquiry-chat-widget";
+import { UserAuthPanel } from "./user-auth-panel";
+import { SELLABLE_CAPES } from "@/lib/sellable-capes";
+import { LoginRequiredNotice } from "./login-required-notice";
 import { VendixLogo } from "@/components/ui/vendix-logo";
 import type { UserCharge, UserOrder, UserTab } from "./user-dashboard-types";
 import { shopHeaders } from "@/lib/shop-client";
@@ -77,24 +104,51 @@ function saveDarkTheme(dark: boolean) {
   themeListeners.forEach((listener) => listener());
 }
 
-const NAV: { id: UserTab; label: string; icon: typeof Home }[] = [
+const NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }[] = [
   { id: "main", label: "홈", icon: Home },
-  { id: "products", label: "쇼핑", icon: Package },
-  { id: "charge", label: "충전", icon: Coins },
-  { id: "attendance", label: "출석", icon: CalendarCheck },
-  { id: "reviews", label: "후기", icon: Star },
-  { id: "island", label: "내 섬", icon: TreePine },
-  { id: "history", label: "내역", icon: Receipt },
-  { id: "leaderboard", label: "랭킹", icon: Trophy },
-  { id: "account", label: "계정", icon: Settings },
+  { id: "products", label: "쇼핑", icon: Package, group: "쇼핑 및 거래" },
+  { id: "dosmarket", label: "도스마켓", icon: Store, group: "쇼핑 및 거래" },
+  { id: "rental", label: "렌탈", icon: KeyRound, group: "쇼핑 및 거래" },
+  { id: "gugo", label: "구해드림", icon: Sparkles, group: "쇼핑 및 거래" },
+  { id: "market", label: "시세", icon: LineChart, group: "쇼핑 및 거래" },
+  { id: "charge", label: "충전", icon: Coins, group: "쇼핑 및 거래" },
+  { id: "coin", label: "코인대행", icon: Bitcoin, group: "쇼핑 및 거래" },
+  { id: "season", label: "시즌패스", icon: Medal, group: "혜택 및 활동" },
+  { id: "premium", label: "프리미엄 플랜", icon: Crown, group: "혜택 및 활동" },
+  { id: "attendance", label: "출석", icon: CalendarCheck, group: "혜택 및 활동" },
+  { id: "island", label: "내 섬", icon: TreePine, group: "혜택 및 활동" },
+  { id: "leaderboard", label: "랭킹", icon: Trophy, group: "혜택 및 활동" },
+  { id: "reviews", label: "후기", icon: Star, group: "혜택 및 활동" },
+  { id: "history", label: "내역", icon: Receipt, group: "내 정보" },
+  { id: "account", label: "계정", icon: Settings, group: "내 정보" },
 ];
 
 const TABS = NAV.map((n) => n.id);
 
+/** 로그인해야 열 수 있는 탭 — 게스트는 홈·쇼핑·후기·랭킹만 */
+const LOGIN_TABS = new Set<UserTab>(["charge", "coin", "gugo", "attendance", "island", "history", "account"]);
+
+/** 로그인 전 화면에 쓰는 자리표시 사용자 */
+const GUEST_VIEWER = {
+  name: "게스트",
+  email: "로그인하면 구매할 수 있어요",
+  points: 0,
+  totalCharged: 0,
+};
+
 const META: Record<UserTab, { title: string; sub: string }> = {
   main: { title: "홈", sub: "오늘도 좋은 하루 보내세요" },
   products: { title: "쇼핑", sub: "포인트로 바로 구매하고 즉시 받아보세요" },
+  premium: { title: "프리미엄 플랜", sub: "BASIC PASS · DOES PASS+ 로 더 많은 혜택을 받아보세요" },
   charge: { title: "포인트 충전", sub: "계좌 · 문화상품권 · 코인으로 간편하게" },
+  coin: { title: "코인대행", sub: "포인트로 코인을 사서 내 지갑으로 받아보세요" },
+  market: { title: "계정 차트", sub: "망토 · 계정 종류별 시세와 내일 추세" },
+  gugo: { title: "구해드림", sub: "원하는 계정을 조건 · 예산으로 주문하면 구해 드려요" },
+  buyback: { title: "계정 매입 · 보상판매", sub: "내 계정 시세 조회 · 매입 · 더 좋은 계정으로 바꾸기" },
+  care: { title: "DOES 케어", sub: "계정이 잠기거나 도난 · 정지돼도 보상받는 구독" },
+  rental: { title: "계정 렌탈", sub: "비싼 망토 · 랭크 계정을 필요한 기간만 빌려 쓰세요" },
+  season: { title: "시즌패스", sub: "활동으로 레벨을 올리고 일반 · 패스 보상을 받으세요" },
+  dosmarket: { title: "도스마켓", sub: "계정 판매 · 매입 · 보상판매 · DOES 케어" },
   attendance: { title: "출석체크", sub: "매일 한 번, 랜덤 포인트 상자를 열어보세요" },
   reviews: { title: "후기내역", sub: "디스코드에 남겨진 후기를 실시간으로 모아봤어요" },
   island: { title: "내 섬", sub: "활동으로 블록을 모아 나만의 스카이블럭 섬을 꾸며보세요" },
@@ -105,6 +159,8 @@ const META: Record<UserTab, { title: string; sub: string }> = {
 
 function normalizeTab(value: string | null): UserTab {
   if (value === "purchase") return "products";
+  if (value === "buyback" || value === "care") return "dosmarket";
+  if (value === "seasonpass" || value === "pass") return "season";
   if (value !== null && TABS.includes(value as UserTab)) return value as UserTab;
   return "main";
 }
@@ -168,6 +224,8 @@ export function UserDashboard({
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
   const [liveStock, setLiveStock] = useState<Record<string, { count: number; status: StockStatus }>>({});
   const [salesCounts, setSalesCounts] = useState<Record<string, number>>({});
+  const [shopSummary, setShopSummary] = useState<ShopListingSummary | null>(null);
+  const [productSection, setProductSection] = useState<ProductSection>("mc_account");
   const [loginHistory, setLoginHistory] = useState<
     { id: string; ip: string; deviceLabel: string; createdAt: string }[]
   >([]);
@@ -202,15 +260,41 @@ export function UserDashboard({
     return map;
   }, [activeEvents]);
 
-  const productCategories = useMemo(() => {
-    const set = new Set(products.map((p) => p.category).filter(Boolean));
-    return ["all", ...Array.from(set).sort()];
+  const sectionProducts = useMemo(
+    () =>
+      products.filter((p) =>
+        productSection === "mc_account"
+          ? p.productKind === "mc_account"
+          : productSection === "mc_cape"
+            ? p.productKind === "mc_cape"
+            : p.productKind !== "mc_account" && p.productKind !== "mc_cape",
+      ),
+    [products, productSection],
+  );
+
+  const sectionCounts = useMemo(() => {
+    const mcAll = products.filter((p) => p.productKind === "mc_account");
+    // 팔린 마크 계정(MFA 묶음 제외)은 목록에서 빠지므로 개수에서도 뺀다
+    const mc = mcAll.filter((p) => p.mcGroup || p.stockStatus !== "sold_out").length;
+    const cape = products.filter((p) => p.productKind === "mc_cape").length;
+    return { general: products.length - mcAll.length - cape, mc_account: mc, mc_cape: SELLABLE_CAPES.length };
   }, [products]);
+
+  const { categories: mcCategories } = useMcCategories(shopSlug);
+  const productCategories = useMemo(() => {
+    // 마크 계정은 정해진 카테고리 탭 (일반 · OG · Minecon · Hypixel · 대리판매 · 기타)
+    if (productSection === "mc_account") return ["all", ...mcCategories];
+    const set = new Set(sectionProducts.map((p) => p.category).filter(Boolean));
+    return ["all", ...Array.from(set).sort()];
+  }, [sectionProducts, productSection, mcCategories]);
 
   const filteredProducts = useMemo(() => {
     const q = productQuery.trim().toLowerCase();
-    let list = products.filter((p) => {
-      if (productCategory !== "all" && p.category !== productCategory) return false;
+    let list = sectionProducts.filter((p) => {
+      if (productCategory !== "all") {
+        const cat = p.productKind === "mc_account" ? mcAccountCategory(p.category, mcCategories) : p.category;
+        if (cat !== productCategory) return false;
+      }
       if (!q) return true;
       return (
         p.name.toLowerCase().includes(q) ||
@@ -229,7 +313,7 @@ export function UserDashboard({
       list = [...list].sort((a, b) => (salesCounts[b.id] ?? 0) - (salesCounts[a.id] ?? 0));
     }
     return list;
-  }, [products, productQuery, productCategory, productSort, tier, eventByProduct, salesCounts]);
+  }, [sectionProducts, productQuery, productCategory, productSort, tier, eventByProduct, salesCounts, mcCategories]);
 
   const recentOrders = useMemo(() => orders.slice(0, 3), [orders]);
 
@@ -301,6 +385,23 @@ export function UserDashboard({
   const needDiscord = shopSlug.toLowerCase() === "mfa" && Boolean(user) && !user?.discordId;
   const discordLinkHref = `/api/auth/user/discord/start?shop=${encodeURIComponent(shopSlug)}&next=${encodeURIComponent("/dashboard")}&link=1`;
   const [discordGate, setDiscordGate] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const isGuest = !user;
+  const viewer = user ?? GUEST_VIEWER;
+  // 로그인하면 디스코드 닉네임을 우선 보여 준다 (연동 전에는 기존 이름)
+  const displayName = (user?.discordUsername?.trim() || viewer.name || viewer.email) as string;
+  const requireLogin = useCallback(() => {
+    setMenuOpen(false);
+    setSheetOpen(false);
+    setLoginOpen(true);
+  }, []);
+
+  // 다른 컴포넌트(문의 위젯 등)에서 로그인 요청 시 로그인 창을 연다
+  useEffect(() => {
+    const onReq = () => requireLogin();
+    window.addEventListener("does-require-login", onReq);
+    return () => window.removeEventListener("does-require-login", onReq);
+  }, [requireLogin]);
 
   useEffect(() => {
     if (!needDiscord) return;
@@ -355,13 +456,15 @@ export function UserDashboard({
   }, [msg]);
 
   useEffect(() => {
-    if (!user || tab !== "products") return;
+    if (tab !== "products") return;
     const poll = async () => {
       const res = await fetch("/api/products/stock", { headers: shopHeaders(shopSlug, false) });
       if (!res.ok) return;
       const data = (await res.json()) as {
         products?: { id: string; count: number; status: StockStatus; sales: number }[];
+        summary?: ShopListingSummary;
       };
+      if (data.summary) setShopSummary(data.summary);
       if (!data.products) return;
       const stock: typeof liveStock = {};
       const sales: Record<string, number> = {};
@@ -378,6 +481,10 @@ export function UserDashboard({
   }, [user, tab, shopSlug]);
 
   async function toggleWishlist(productId: string) {
+    if (!user) {
+      requireLogin();
+      return;
+    }
     const res = await fetch("/api/wishlist", {
       method: "POST",
       credentials: "include",
@@ -405,6 +512,10 @@ export function UserDashboard({
   }
 
   function switchTab(next: UserTab) {
+    if (!user && LOGIN_TABS.has(next)) {
+      requireLogin();
+      return;
+    }
     setTab(next);
     setMsg(null);
     setSheetOpen(false);
@@ -429,6 +540,10 @@ export function UserDashboard({
   }
 
   async function buyProduct(productId: string) {
+    if (!user) {
+      requireLogin();
+      return;
+    }
     if (needDiscord) {
       setDiscordGate(true);
       return;
@@ -541,11 +656,9 @@ export function UserDashboard({
     rootRef.current?.style.setProperty("--my", `${e.clientY}px`);
   }
 
-  if (!user) return null;
-
   const meta = META[tab];
   const TabIcon = NAV.find((n) => n.id === tab)?.icon ?? Home;
-  const initial = (user.name || user.email).slice(0, 1).toUpperCase();
+  const initial = (displayName || viewer.email).slice(0, 1).toUpperCase();
   const msgIsError = msg ? /실패|오류|없|못/.test(msg) : false;
   const dockSide: { id: UserTab; label: string; icon: typeof Home }[][] = [
     [
@@ -579,7 +692,7 @@ export function UserDashboard({
         <button type="button" className="udx-side-wallet" onClick={() => switchTab("charge")}>
           <span className="min-w-0">
             <small>보유 포인트</small>
-            <b className="tabular-nums">{formatKRW(user.points)}</b>
+            <b className="tabular-nums">{formatKRW(viewer.points)}</b>
           </span>
           <span className="udx-side-wallet-cta">
             충전
@@ -588,12 +701,14 @@ export function UserDashboard({
         </button>
 
         <nav className="udx-side-nav" aria-label="마이페이지">
-          {NAV.map((item) => {
+          {NAV.map((item, i) => {
             const Icon = item.icon;
             const active = tab === item.id;
+            const header = item.group && item.group !== NAV[i - 1]?.group ? item.group : null;
             return (
+              <Fragment key={item.id}>
+              {header ? <p className="udx-side-group">{header}</p> : null}
               <button
-                key={item.id}
                 type="button"
                 onClick={() => switchTab(item.id)}
                 className={`udx-side-item ${active ? "is-on" : ""}`}
@@ -610,6 +725,7 @@ export function UserDashboard({
                 <span className="relative">{item.label}</span>
                 {item.id === "attendance" && !active && !attendedToday ? <i className="udx-side-dot" aria-hidden /> : null}
               </button>
+              </Fragment>
             );
           })}
         </nav>
@@ -633,14 +749,18 @@ export function UserDashboard({
           <button type="button" className="udx-side-me" onClick={() => switchTab("account")}>
             <span className="udx-avatar">{initial}</span>
             <span className="min-w-0">
-              <b>{user.name}</b>
-              <small>{user.email}</small>
+              <b>{displayName}</b>
+              <small>{user?.discordUsername ? "Discord 연동됨" : viewer.email}</small>
             </span>
             <Settings className="ml-auto size-4 shrink-0 opacity-50" />
           </button>
-          <button type="button" className="udx-side-logout" onClick={() => void handleLogout()}>
+          <button
+            type="button"
+            className="udx-side-logout"
+            onClick={() => (isGuest ? requireLogin() : void handleLogout())}
+          >
             <LogOut className="size-4" />
-            로그아웃
+            {isGuest ? "로그인" : "로그아웃"}
           </button>
         </div>
       </aside>
@@ -685,7 +805,7 @@ export function UserDashboard({
               <span className="udx-coin-icon">
                 <Coins className="size-3.5" />
               </span>
-              <span className="tabular-nums">{formatKRW(user.points)}</span>
+              <span className="tabular-nums">{formatKRW(viewer.points)}</span>
             </motion.button>
             <div className="relative">
               <button
@@ -716,8 +836,8 @@ export function UserDashboard({
                       <div className="udx-menu-me">
                         <span className="udx-avatar is-lg">{initial}</span>
                         <span className="min-w-0">
-                          <b>{user.name}</b>
-                          <small>{user.email}</small>
+                          <b>{displayName}</b>
+                          <small>{user?.discordUsername ? "Discord 연동됨" : viewer.email}</small>
                         </span>
                       </div>
                       <button type="button" onClick={() => switchTab("account")}>
@@ -735,9 +855,13 @@ export function UserDashboard({
                         서버 인증
                         <ChevronRight className="ml-auto size-4 opacity-50" />
                       </Link>
-                      <button type="button" className="is-danger" onClick={() => void handleLogout()}>
+                      <button
+                        type="button"
+                        className={isGuest ? undefined : "is-danger"}
+                        onClick={() => (isGuest ? requireLogin() : void handleLogout())}
+                      >
                         <LogOut className="size-4" />
-                        로그아웃
+                        {isGuest ? "로그인" : "로그아웃"}
                       </button>
                     </motion.div>
                   </>
@@ -810,11 +934,11 @@ export function UserDashboard({
             >
               {tab === "main" && (
                 <UserHomeTab
-                  userName={user.name}
+                  userName={viewer.name}
                   shopName={shopName}
                   welcomeMessage={welcomeMessage}
-                  points={user.points}
-                  totalCharged={user.totalCharged}
+                  points={viewer.points}
+                  totalCharged={viewer.totalCharged}
                   tier={tier}
                   tierLoading={profileLoading}
                   recentOrders={recentOrders}
@@ -834,6 +958,7 @@ export function UserDashboard({
               {tab === "products" && (
                 <>
                   <ShopProductsTab
+                    shopSlug={shopSlug}
                     products={products}
                     eventByProduct={eventByProduct}
                     filteredProducts={filteredProducts}
@@ -841,6 +966,15 @@ export function UserDashboard({
                     productCategory={productCategory}
                     productSort={productSort}
                     productCategories={productCategories}
+                    productSection={productSection}
+                    sectionCounts={sectionCounts}
+                    onSectionChange={(v) => {
+                      setProductSection(v);
+                      setProductCategory("all");
+                    }}
+                    shopName={shopName}
+                    salesCounts={salesCounts}
+                    shopSummary={shopSummary}
                     liveStock={liveStock}
                     wishlistIds={wishlistIds}
                     tier={tier}
@@ -848,7 +982,7 @@ export function UserDashboard({
                     onCategoryChange={setProductCategory}
                     onSortChange={setProductSort}
                     onToggleWishlist={(id) => void toggleWishlist(id)}
-                    userPoints={user.points}
+                    userPoints={viewer.points}
                     buyBusyId={buyBusyId}
                     purchaseCode={purchaseCode}
                     purchasePending={purchasePending}
@@ -857,18 +991,23 @@ export function UserDashboard({
                     onBuy={(id) => void buyProduct(id)}
                     onCopyCode={() => void copyPurchaseCode()}
                     onAddToCart={(id) => {
+                      if (!user) {
+                        requireLogin();
+                        return;
+                      }
                       addToCart(shopSlug, id);
                       setCartTick((n) => n + 1);
                       setMsg("장바구니에 담았어요");
                     }}
                   />
+                  {user ? (
                   <ShopCartBar
                     key={cartTick}
                     shopSlug={shopSlug}
                     products={products}
                     eventByProduct={eventByProduct}
                     tier={tier}
-                    userPoints={user.points}
+                    userPoints={viewer.points}
                     onPurchased={(codes) => {
                       if (codes.length === 0) {
                         setPurchasePending(true);
@@ -883,10 +1022,19 @@ export function UserDashboard({
                       void loadProfile();
                     }}
                   />
+                  ) : null}
                 </>
               )}
 
-              {tab === "charge" && (
+              {isGuest && LOGIN_TABS.has(tab) ? (
+                <div className="admin-bento mx-auto max-w-md p-6">
+                  <LoginRequiredNotice className="mb-5" />
+                  <UserAuthPanel shopSlug={shopSlug} hideGuest />
+                </div>
+              ) : null}
+
+
+              {user && tab === "charge" && (
                 <div className="user-mypage-charge w-full">
                   <ChargePageClient
                     shopSlug={shopSlug}
@@ -900,7 +1048,44 @@ export function UserDashboard({
                 </div>
               )}
 
-              {tab === "history" && (
+              {tab === "rental" && (
+                <div className="w-full">
+                  <RentalClient />
+                </div>
+              )}
+
+              {tab === "season" && (
+                <div className="w-full">
+                  <SeasonPassClient />
+                </div>
+              )}
+
+              {tab === "dosmarket" && (
+                <div className="w-full">
+                  <DosMarketHub shopSlug={shopSlug} />
+                </div>
+              )}
+
+              {user && tab === "gugo" && (
+                <div className="w-full">
+                  <GugoClient />
+                </div>
+              )}
+
+              {tab === "market" && (
+                <div className="w-full space-y-4">
+                  <MarketChartClient />
+                  <MockStockClient />
+                </div>
+              )}
+
+              {user && tab === "coin" && (
+                <div className="w-full">
+                  <CoinTradeClient />
+                </div>
+              )}
+
+              {user && tab === "history" && (
                 <UserHistoryTab
                   shopSlug={shopSlug}
                   onReviewed={() => void loadProfile()}
@@ -913,7 +1098,7 @@ export function UserDashboard({
                 />
               )}
 
-              {tab === "account" && (
+              {user && tab === "account" && (
                 <UserAccountTab
                   shopSlug={shopSlug}
                   user={user}
@@ -947,7 +1132,7 @@ export function UserDashboard({
                 />
               )}
 
-              {tab === "attendance" && (
+              {user && tab === "attendance" && (
                 <UserAttendanceTab
                   shopSlug={shopSlug}
                   onClaimed={(pts) => {
@@ -959,7 +1144,17 @@ export function UserDashboard({
 
               {tab === "reviews" && <UserReviewsTab shopSlug={shopSlug} />}
 
-              {tab === "island" && <UserIslandTab shopSlug={shopSlug} userName={user.name || user.email} />}
+              {tab === "premium" && user ? <VipCard /> : null}
+              {tab === "premium" && (
+                <UserPremiumTab
+                  shopSlug={shopSlug}
+                  loggedIn={Boolean(user)}
+                  onPointsChanged={() => void loadProfile()}
+                  onGoCharge={() => switchTab("charge")}
+                />
+              )}
+
+              {user && tab === "island" && <UserIslandTab shopSlug={shopSlug} userName={user.name || user.email} />}
             </motion.div>
           </AnimatePresence>
         )}
@@ -1006,6 +1201,41 @@ export function UserDashboard({
               </a>
               <button type="button" className="udx-gate-later" onClick={() => setDiscordGate(false)}>
                 나중에 할게요
+              </button>
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {loginOpen && isGuest ? (
+          <motion.div
+            className="udx-gate-back"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={(e) => e.target === e.currentTarget && setLoginOpen(false)}
+          >
+            <motion.div
+              className="udx-gate-card"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="udx-login-title"
+              initial={reduceMotion ? false : { opacity: 0, y: 24, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: 12, scale: 0.97 }}
+              transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            >
+              <button type="button" className="udx-gate-x" onClick={() => setLoginOpen(false)} aria-label="닫기">
+                <X className="size-4" />
+              </button>
+              <h2 id="udx-login-title" className="sr-only">로그인이 필요합니다</h2>
+              <LoginRequiredNotice className="w-full" />
+              <div className="mt-4 w-full text-left">
+                <UserAuthPanel shopSlug={shopSlug} hideGuest />
+              </div>
+              <button type="button" className="udx-gate-later" onClick={() => setLoginOpen(false)}>
+                계속 둘러보기
               </button>
             </motion.div>
           </motion.div>
@@ -1083,8 +1313,8 @@ export function UserDashboard({
               <div className="udx-sheet-me">
                 <span className="udx-avatar is-lg">{initial}</span>
                 <span className="min-w-0 flex-1">
-                  <b>{user.name}</b>
-                  <small>{user.email}</small>
+                  <b>{displayName}</b>
+                  <small>{user?.discordUsername ? "Discord 연동됨" : viewer.email}</small>
                 </span>
                 <button type="button" className="udx-round" onClick={() => setSheetOpen(false)} aria-label="닫기">
                   <X className="size-4" />
@@ -1093,7 +1323,7 @@ export function UserDashboard({
               <button type="button" className="udx-sheet-wallet" onClick={() => switchTab("charge")}>
                 <span>
                   <small>보유 포인트</small>
-                  <b className="tabular-nums">{formatKRW(user.points)}</b>
+                  <b className="tabular-nums">{formatKRW(viewer.points)}</b>
                 </span>
                 <span className="udx-sheet-wallet-cta">
                   <Coins className="size-4" />
@@ -1133,9 +1363,13 @@ export function UserDashboard({
                   </Link>
                 </motion.div>
               </div>
-              <button type="button" className="udx-sheet-logout" onClick={() => void handleLogout()}>
+              <button
+                type="button"
+                className="udx-sheet-logout"
+                onClick={() => (isGuest ? requireLogin() : void handleLogout())}
+              >
                 <LogOut className="size-4" />
-                로그아웃
+                {isGuest ? "로그인" : "로그아웃"}
               </button>
             </motion.div>
           </>

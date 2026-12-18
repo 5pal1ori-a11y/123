@@ -1,7 +1,8 @@
 "use client";
 
+import { BrandLoader, EmptyVoxels } from "@/components/shop/brand";
 import { useCallback, useEffect, useState } from "react";
-import { CalendarCheck, Copy, Flag, Gem, Gift, Loader2, Maximize2, Minimize2, Sparkles, TreePine } from "lucide-react";
+import { CalendarCheck, Copy, Flag, Gem, Gift, Maximize2, Minimize2, Sparkles, TreePine } from "lucide-react";
 import { shopHeaders } from "@/lib/shop-client";
 import type { IslandView } from "@/lib/island/world";
 import { IslandWorld } from "./island-world";
@@ -62,9 +63,7 @@ export function UserIslandTab({ shopSlug, userName }: { shopSlug: string; userNa
     return (
       <div className="mf-card">
         <div className="mf-empty">
-          <span>
-            <TreePine />
-          </span>
+          <EmptyVoxels />
           {error}
         </div>
       </div>
@@ -73,7 +72,7 @@ export function UserIslandTab({ shopSlug, userName }: { shopSlug: string; userNa
   if (!island) {
     return (
       <div className="mf-card isl-tab-loading">
-        <Loader2 className="animate-spin" />
+        <BrandLoader label="섬 불러오는 중" />
       </div>
     );
   }

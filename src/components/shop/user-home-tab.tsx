@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyVoxels } from "@/components/shop/brand";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -339,21 +340,19 @@ function CardHead({
 }
 
 function EmptyState({
-  icon: Icon,
   text,
   cta,
   onCta,
 }: {
-  icon: typeof Wallet;
+  /** 예전 아이콘 지정 — 이제 공통 복셀 일러스트를 써요 */
+  icon?: typeof Wallet;
   text: string;
   cta?: string;
   onCta?: () => void;
 }) {
   return (
     <div className="mf-empty">
-      <span>
-        <Icon />
-      </span>
+      <EmptyVoxels />
       <p>{text}</p>
       {cta ? (
         <button type="button" className="mf-btn is-primary is-sm mt-3" onClick={onCta}>

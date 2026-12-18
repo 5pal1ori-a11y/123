@@ -1,5 +1,6 @@
 "use client";
 
+import { isHiddenHref } from "@/lib/hidden-features";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Activity, ArrowDownRight, ArrowUpRight, Loader2 } from "lucide-react";
@@ -138,7 +139,9 @@ export function BoardClient() {
 
         <div className="flex flex-wrap justify-center gap-2 font-sans text-sm">
           <Link href="/dashboard?tab=products" className="rounded-xl bg-emerald-500 px-4 py-2 font-bold text-white">지금 매물 보기</Link>
-          <Link href="/dashboard?tab=market" className="rounded-xl bg-white/10 px-4 py-2 font-bold">계정 차트</Link>
+          {isHiddenHref("/dashboard?tab=market") ? null : (
+            <Link href="/dashboard?tab=market" className="rounded-xl bg-white/10 px-4 py-2 font-bold">계정 차트</Link>
+          )}
           <Link href="/mc" className="rounded-xl bg-white/10 px-4 py-2 font-bold">닉네임 조회</Link>
         </div>
       </div>

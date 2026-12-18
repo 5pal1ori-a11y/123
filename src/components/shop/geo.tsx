@@ -1,3 +1,4 @@
+import { VoxelCube } from "./brand";
 /**
  * 브랜드 기하학 요소 — 원 · 사각형 · 삼각형 · 가는 선.
  * 장식은 빈 이미지 자리, 홈 환영 영역, 빈 상태에만 쓴다.
@@ -17,49 +18,17 @@ function hash(seed: string) {
 /** 상품 이미지가 없을 때: 상품마다 조금씩 다른 도형 구성 */
 export function GeoPlaceholder({ seed, className = "" }: { seed: string; className?: string }) {
   const h = hash(seed || "x");
-  const variant = h % 4;
-  const rot = (h >> 3) % 4 * 15;
+  const variant = h % 3;
   return (
-    <svg
-      viewBox="0 0 120 120"
-      className={`geo-ph ${className}`}
-      aria-hidden
-      preserveAspectRatio="xMidYMid slice"
-    >
-      <defs>
-        <pattern id={`g${h}`} width="12" height="12" patternUnits="userSpaceOnUse">
-          <circle cx="1" cy="1" r="0.45" fill="currentColor" opacity="0.22" />
-        </pattern>
-      </defs>
-      <rect width="120" height="120" fill={`url(#g${h})`} />
-      <g transform="translate(15 15) scale(0.75)">
-      {variant === 0 ? (
-        <>
-          <circle cx="52" cy="62" r="22" fill="none" stroke="currentColor" strokeWidth="1.25" opacity="0.5" />
-          <rect x="62" y="38" width="22" height="22" rx="3" fill={ACCENT} opacity="0.9" transform={`rotate(${rot} 73 49)`} />
-          <circle cx="40" cy="84" r="3" fill="currentColor" opacity="0.7" />
-        </>
-      ) : variant === 1 ? (
-        <>
-          <path d="M60 34 L84 76 L36 76 Z" fill="none" stroke="currentColor" strokeWidth="1.25" opacity="0.5" />
-          <circle cx="72" cy="46" r="9" fill={ACCENT} opacity="0.9" />
-          <line x1="30" y1="86" x2="90" y2="86" stroke="currentColor" strokeWidth="1" opacity="0.35" />
-        </>
-      ) : variant === 2 ? (
-        <>
-          <rect x="38" y="40" width="40" height="40" rx="4" fill="none" stroke="currentColor" strokeWidth="1.25" opacity="0.5" transform={`rotate(${rot} 58 60)`} />
-          <circle cx="58" cy="60" r="8" fill={ACCENT} opacity="0.9" />
-          <circle cx="86" cy="36" r="2.5" fill="currentColor" opacity="0.6" />
-        </>
-      ) : (
-        <>
-          <circle cx="48" cy="56" r="16" fill={ACCENT} opacity="0.85" />
-          <circle cx="68" cy="64" r="20" fill="none" stroke="currentColor" strokeWidth="1.25" opacity="0.5" />
-          <path d="M80 30 l6 10 h-12 z" fill="currentColor" opacity="0.55" />
-        </>
-      )}
-      </g>
-    </svg>
+    <span className={`geo-ph vox-ph is-v${variant} ${className}`} aria-hidden>
+      <span className="vox-ph-grid" />
+      <span className="vox-ph-stack">
+        <VoxelCube tone="violet" size={64} className="vp-a" />
+        <VoxelCube tone={variant === 1 ? "mint" : "lilac"} size={40} className="vp-b" />
+        <VoxelCube tone="ink" size={26} className="vp-c" />
+      </span>
+      <span className="vox-ph-floor" />
+    </span>
   );
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyVoxels } from "@/components/shop/brand";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -161,9 +162,7 @@ export function UserLeaderboardTab({
         <p className="py-10 text-center text-sm text-red-400">{error}</p>
       ) : rows.length === 0 ? (
         <div className="mf-empty">
-          <span>
-            <Trophy />
-          </span>
+          <EmptyVoxels />
           <p>아직 순위 데이터가 없어요</p>
         </div>
       ) : (

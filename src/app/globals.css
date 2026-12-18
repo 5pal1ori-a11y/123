@@ -6466,3 +6466,162 @@ html.mfa-dark.mfa-light .support-chat-bubble--human { border-color: rgba(34, 197
 .udash.udx .panel-empty-art i { width: 16px; height: 16px; border-radius: 4px; border: 1.6px solid var(--ux-ink); rotate: 12deg; }
 .udash.udx .panel-empty p { color: var(--ux-2) !important; font-weight: 500; }
 
+
+/* ═════════════════════════════════════════════════════════════
+   DOES v4 — 마인크래프트 프리미엄 커머스 (복셀 브랜드)
+   ═════════════════════════════════════════════════════════════ */
+:root, .ux, .udash.udx {
+  --ux-elev: 0 1px 2px rgba(22, 20, 40, 0.04), 0 10px 28px -20px rgba(22, 20, 40, 0.16);
+  --ux-elev-hover: 0 2px 4px rgba(22, 20, 40, 0.04), 0 18px 36px -20px rgba(60, 40, 160, 0.28);
+}
+
+/* ── 아이콘 스타일 통일 ─────────────────────────────────── */
+.udash.udx svg.lucide, .ux svg.lucide { stroke-width: 1.75; }
+
+/* ── 카드·테두리 줄이기: 바깥 카드는 선 대신 아주 옅은 그림자 ── */
+.udash.udx :is(.admin-bento, .admin-card, .user-dash-card, .glass, .glass-thick, .quartz-card, .att-card, .inquiry-hero, .mf-card, .charge-panel-inset, .rbx-card) {
+  border-color: transparent !important;
+  box-shadow: var(--ux-elev) !important;
+}
+.udash.udx .udx-main :is(div, section, article, form, li)[class*="rounded-"][class*="border"]:not([class*="rounded-full"]):not(:is(.admin-bento, .mf-card, .att-card, [class*="rounded-"][class*="border"]) *) {
+  border-color: transparent !important;
+  box-shadow: var(--ux-elev) !important;
+}
+.udash.udx :is(.hx-stats, .hx-quick-row, .hx-welcome, .hx-wallet, .sp-hero, .mk-kpis, .ux-hero-card) { border-color: transparent !important; box-shadow: var(--ux-elev); }
+.udash.udx .hx-stats, .udash.udx .mk-kpis { background: var(--ux-surface); }
+.udash.udx .udx-hero-icon, .udash.udx .udx-hero > span:first-child { border-color: transparent !important; box-shadow: var(--ux-elev); }
+
+/* ── 사이드 지갑: 정교한 퍼플 그라데이션 + 광택 ─────────────── */
+@keyframes wallet-sheen { 0%, 62% { background-position: 160% 0, 0 0, 0 0; } 100% { background-position: -60% 0, 0 0, 0 0; } }
+.udash.udx .udx-side-wallet {
+  background:
+    linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, 0.22) 50%, transparent 62%),
+    radial-gradient(140px 90px at 92% -10%, rgba(214, 204, 255, 0.55), transparent 70%),
+    linear-gradient(140deg, #8a72ff 0%, #7257e8 38%, #5b41d0 70%, #3a2797 100%);
+  background-size: 260% 100%, 100% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  animation: wallet-sheen 7s ease-in-out infinite;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(20, 10, 60, 0.25), 0 14px 28px -16px rgba(91, 65, 208, 0.8);
+}
+.udash.udx .udx-side-wallet::before {
+  left: auto; right: 54px; bottom: -14px;
+  width: 30px; height: 30px; border-radius: 0;
+  rotate: 0deg;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 115'%3E%3Cpath d='M50 0L100 28.75L50 57.5L0 28.75Z' fill='%23fff' fill-opacity='.28'/%3E%3Cpath d='M0 28.75L50 57.5L50 115L0 86.25Z' fill='%23fff' fill-opacity='.14'/%3E%3Cpath d='M100 28.75L50 57.5L50 115L100 86.25Z' fill='%23fff' fill-opacity='.07'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ── 홈 3D 큐브: 복셀 결 + 떠다니는 블록 ─────────────────── */
+.g3d-cube i { background-image: linear-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.13) 1px, transparent 1px) !important; background-size: 21px 21px !important; border-radius: 6px; }
+.g3d-cube .f1 { background-color: #8a72ff; }
+.g3d-cube .f2 { background-color: #4b33bf; }
+.g3d-cube .f3 { background-color: #6a50e0; }
+.g3d-cube .f4 { background-color: #7a62f2; }
+.g3d-cube .f5 { background-color: #c4b6ff; }
+.g3d-cube .f6 { background-color: #3a2797; }
+@keyframes g3d-vox-float { 0%, 100% { translate: 0 0; rotate: 0deg; } 50% { translate: 0 -9px; rotate: -4deg; } }
+.g3d-vox { position: absolute; filter: drop-shadow(0 8px 8px rgba(40, 20, 120, 0.18)); animation: g3d-vox-float 5.2s ease-in-out infinite; }
+.g3d-vox.is-a { left: 8px; top: 58%; animation-delay: -1.2s; }
+.g3d-vox.is-b { right: 18px; top: 16%; animation-duration: 6.4s; }
+.g3d-vox.is-c { right: 34px; bottom: 26px; animation-duration: 4.6s; animation-delay: -2s; }
+
+/* ── 브랜드 로딩 · 빈 화면 · 이미지 자리 ─────────────────── */
+@keyframes vox-hop { 0%, 64%, 100% { translate: 0 0; } 28% { translate: 0 -12px; } 44% { translate: 0 1px; } }
+.bl-shapes { display: none; }
+.bl-voxels { display: flex; align-items: flex-end; gap: 6px; height: 40px; }
+.bl-voxels .voxel { animation: vox-hop 1.15s var(--ux-ease) infinite; filter: drop-shadow(0 6px 5px rgba(40, 20, 120, 0.16)); }
+.bl-voxels .voxel:nth-child(2) { animation-delay: 0.14s; }
+.bl-voxels .voxel:nth-child(3) { animation-delay: 0.28s; }
+
+.empty-voxels { position: relative; display: block; width: 96px; height: 78px; margin: 0 auto; }
+.empty-voxels .voxel { position: absolute; filter: drop-shadow(0 8px 8px rgba(40, 20, 120, 0.14)); }
+.empty-voxels .ev-a { left: 20px; top: 26px; }
+.empty-voxels .ev-b { left: 44px; top: 14px; animation: g3d-vox-float 5s ease-in-out infinite; }
+.empty-voxels .ev-c { left: 70px; top: 4px; animation: g3d-vox-float 4.2s ease-in-out infinite reverse; }
+.empty-voxels .ev-orbit { position: absolute; left: 6px; right: 0; bottom: 0; height: 26px; border-radius: 999px; border: 1px dashed rgba(114, 87, 232, 0.35); }
+.udash.udx .mf-empty { border: 0 !important; background: radial-gradient(300px 140px at 50% 10%, rgba(114, 87, 232, 0.07), transparent 70%) !important; padding: 30px 16px 28px; }
+.udash.udx .mf-empty > p { margin-top: 14px; }
+.udash.udx .panel-empty { border: 0 !important; }
+.udash.udx .panel-empty-art { width: auto; height: auto; margin: 0 auto 4px; background: none; box-shadow: none; display: block; }
+.udash.udx .panel-empty-art::before, .udash.udx .panel-empty-art::after { display: none; }
+
+.vox-ph { position: relative; display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; background: radial-gradient(70% 60% at 50% 40%, rgba(114, 87, 232, 0.1), transparent 70%); }
+.vox-ph-grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(114, 87, 232, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(114, 87, 232, 0.07) 1px, transparent 1px); background-size: 22px 22px; mask-image: radial-gradient(closest-side, #000, transparent); }
+.vox-ph-stack { position: relative; width: 120px; height: 110px; }
+.vox-ph-stack .voxel { position: absolute; filter: drop-shadow(0 10px 10px rgba(40, 20, 120, 0.18)); transition: translate 500ms var(--ux-ease); }
+.vox-ph-stack .vp-a { left: 28px; top: 30px; }
+.vox-ph-stack .vp-b { left: 4px; top: 54px; }
+.vox-ph-stack .vp-c { left: 86px; top: 18px; animation: g3d-vox-float 5s ease-in-out infinite; }
+.vox-ph.is-v1 .vp-b { left: 80px; top: 58px; }
+.vox-ph.is-v2 .vp-c { left: 10px; top: 10px; }
+.vox-ph-floor { position: absolute; left: 50%; bottom: 14%; width: 120px; height: 14px; margin-left: -60px; border-radius: 999px; background: radial-gradient(closest-side, rgba(25, 25, 25, 0.12), transparent); }
+:is(.sc-card, .pd-media, .pd-related-card, .hx-rec-card):hover .vox-ph-stack .vp-a { translate: 0 -5px; }
+:is(.sc-card, .pd-media, .pd-related-card, .hx-rec-card):hover .vox-ph-stack .vp-b { translate: -3px -2px; }
+.pd-media-empty .vox-ph-stack { scale: 1.8; }
+
+/* ── 쇼핑: 더 큰 상품 카드 + 무대형 이미지 영역 ──────────── */
+.sp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (min-width: 900px) { .sp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; } }
+@media (min-width: 1680px) { .sp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.sc-card { border-color: transparent !important; border-radius: 18px !important; box-shadow: var(--ux-elev); overflow: hidden; }
+.sc-card:hover { box-shadow: var(--ux-elev-hover); border-color: transparent !important; }
+.sc-media {
+  height: 220px;
+  border-bottom: 0 !important;
+  background:
+    radial-gradient(60% 55% at 50% 38%, rgba(114, 87, 232, 0.14), transparent 72%),
+    linear-gradient(180deg, #f3f1fb 0%, #eeecf6 100%) !important;
+}
+@media (min-width: 640px) { .sc-media { height: 280px; } }
+.mfa-dark .sc-media { background: radial-gradient(60% 55% at 50% 38%, rgba(140, 115, 255, 0.2), transparent 72%), linear-gradient(180deg, #1d1b26, #17161e) !important; }
+.sc-media::before {
+  content: "";
+  position: absolute; inset: 0;
+  background-image: linear-gradient(rgba(114, 87, 232, 0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(114, 87, 232, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: linear-gradient(180deg, transparent 0%, #000 55%, transparent 100%);
+  pointer-events: none;
+}
+.sc-media::after {
+  content: "";
+  position: absolute; left: 50%; bottom: 7%;
+  width: 46%; height: 16px; margin-left: -23%;
+  border-radius: 999px;
+  background: radial-gradient(closest-side, rgba(30, 20, 80, 0.2), transparent);
+  transition: scale 500ms var(--ux-ease), opacity 400ms;
+  pointer-events: none;
+}
+.sc-skin, .sc-cape, .sc-thumb { transition: translate 500ms var(--ux-ease), scale 500ms var(--ux-ease), filter 400ms ease !important; }
+.sc-card:hover .sc-skin, .sc-card:hover .sc-cape, .sc-card:hover .sc-thumb { transform: none !important; translate: 0 -6px; scale: 1.045; filter: drop-shadow(0 16px 14px rgba(40, 20, 120, 0.22)); }
+.sc-card:hover .sc-media::after { scale: 0.86; opacity: 0.7; }
+.sc-body { padding: 16px 18px 6px !important; }
+.sc-title { font-size: 16px !important; letter-spacing: -0.02em; }
+.sc-foot { padding: 12px 18px 16px !important; border-top: 0 !important; }
+.sc-price { font-size: 18px !important; letter-spacing: -0.02em; }
+
+/* ── 내 섬: 게임 화면 중심 몰입형 ─────────────────────────── */
+.udash.udx .isl-tab { grid-template-columns: 1fr; gap: 18px; }
+.udash.udx .isl-stage { height: calc(100vh - 150px); max-height: 860px; min-height: 480px; border: 0; border-radius: 22px; box-shadow: 0 30px 60px -36px rgba(40, 20, 120, 0.45); }
+.udash.udx .isl-stage.is-full { max-height: none; border-radius: 0; }
+.udash.udx .isl-side { grid-template-columns: 1fr; }
+@media (min-width: 1024px) { .udash.udx .isl-side { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); } .udash.udx .isl-earn { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.udx-main[data-tab="island"] .udx-main-in, .udx-main[data-tab="island"] .ud-tab { max-width: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .udash.udx .udx-side-wallet, .g3d-vox, .bl-voxels .voxel, .empty-voxels .voxel, .vox-ph-stack .voxel { animation: none !important; }
+}
+/* 쇼핑 배너: 복셀 계단 */
+.sp-hero .geo-art { display: none !important; }
+.sp-hero-vox { position: absolute; right: 56px; top: 50%; width: 200px; height: 170px; translate: 0 -50%; display: none; }
+@media (min-width: 900px) { .sp-hero-vox { display: block; } }
+.sp-hero-vox .voxel { position: absolute; filter: drop-shadow(0 10px 10px rgba(40, 20, 120, 0.16)); transition: translate 600ms var(--ux-ease); }
+.sp-hero-vox .sv-1 { left: 0; top: 76px; }
+.sp-hero-vox .sv-2 { left: 29px; top: 59px; }
+.sp-hero-vox .sv-3 { left: 58px; top: 42px; }
+.sp-hero-vox .sv-4 { left: 58px; top: 75px; }
+.sp-hero-vox .sv-5 { left: 128px; top: 6px; animation: g3d-vox-float 5s ease-in-out infinite; }
+.sp-hero:hover .sp-hero-vox .sv-3 { translate: 0 -8px; }
+.sp-hero:hover .sp-hero-vox .sv-2 { translate: 0 -4px; }
+/* 상세 · 결제: 선 대신 옅은 그림자 */
+.pd-screen :is(.pd-specs, .pd-order, .pd-guide, .pd-media-frame, .pd-related-card),
+.ck-screen .ck-section { border-color: transparent !important; box-shadow: var(--ux-elev) !important; }
+.pd-screen .pd-media-frame { border-radius: 22px; }

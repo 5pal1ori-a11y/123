@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { isHiddenHref } from "@/lib/hidden-features";
 import { ArrowRight, BadgeCheck, BarChart3, Box, Crown, Gamepad2, KeyRound, Link2, Medal, Search, ShieldCheck, Store } from "lucide-react";
 import { DOES_MC_ORIGIN, MFA_SITE_ORIGIN } from "@/lib/domain";
 import { getShopBySlug, initStore, MFA_SHOP_SLUG } from "@/lib/store";
@@ -94,7 +95,7 @@ export default async function DoesIntroPage() {
         <section className="py-12">
           <h2 className="text-center text-2xl font-black sm:text-3xl">DOES에서 할 수 있는 것</h2>
           <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {SERVICES.map(({ icon: Icon, title, body, href }) => (
+            {SERVICES.filter((s) => !isHiddenHref(s.href)).map(({ icon: Icon, title, body, href }) => (
               <a key={title} href={href} className="group rounded-2xl border border-white/10 bg-white/[0.03] p-5 transition hover:border-emerald-400/50 hover:bg-white/[0.05]">
                 <Icon className="size-6 text-emerald-400" />
                 <p className="mt-3 flex items-center gap-1 text-base font-bold">

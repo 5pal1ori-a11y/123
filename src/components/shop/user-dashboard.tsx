@@ -1,5 +1,6 @@
 "use client";
 
+import { HIDDEN_TABS } from "@/lib/hidden-features";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { PageAside, SPLIT_TABS } from "./page-aside";
 import { GeoPlaceholder } from "./geo";
@@ -108,7 +109,7 @@ function saveDarkTheme(dark: boolean) {
   themeListeners.forEach((listener) => listener());
 }
 
-const NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }[] = [
+const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }[] = [
   { id: "main", label: "홈", icon: Home },
   { id: "products", label: "쇼핑", icon: Package, group: "스토어" },
   { id: "dosmarket", label: "도스마켓", icon: Store, group: "스토어" },
@@ -126,6 +127,9 @@ const NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }[] =
   { id: "reviews", label: "후기", icon: Star, group: "커뮤니티" },
   { id: "account", label: "계정", icon: Settings, group: "내 정보" },
 ];
+
+/** 비공개 기능을 뺀 메뉴 */
+const NAV = ALL_NAV.filter((n) => !HIDDEN_TABS.has(n.id));
 
 const TABS = NAV.map((n) => n.id);
 
@@ -163,7 +167,7 @@ const META: Record<UserTab, { title: string; sub: string }> = {
 
 function normalizeTab(value: string | null): UserTab {
   if (value === "purchase") return "products";
-  if (value === "buyback" || value === "care") return "dosmarket";
+  if (value === "buyback" || value === "care") return HIDDEN_TABS.has("dosmarket") ? "main" : "dosmarket";
   if (value === "seasonpass" || value === "pass") return "season";
   if (value !== null && TABS.includes(value as UserTab)) return value as UserTab;
   return "main";
@@ -517,6 +521,7 @@ export function UserDashboard({
   }
 
   function switchTab(next: UserTab) {
+    if (HIDDEN_TABS.has(next)) next = "main";
     if (!user && LOGIN_TABS.has(next)) {
       requireLogin();
       return;

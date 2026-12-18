@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyVoxels } from "@/components/shop/brand";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { MessageSquareQuote, RefreshCw, Search } from "lucide-react";
@@ -118,16 +119,12 @@ export function UserReviewsTab({ shopSlug }: { shopSlug: string }) {
           </div>
         ) : error && !feed ? (
           <div className="mf-empty">
-            <span>
-              <MessageSquareQuote />
-            </span>
+            <EmptyVoxels />
             {error}
           </div>
         ) : items.length === 0 ? (
           <div className="mf-empty">
-            <span>
-              <MessageSquareQuote />
-            </span>
+            <EmptyVoxels />
             {feed?.total ? "조건에 맞는 후기가 없어요" : "아직 등록된 후기가 없어요"}
           </div>
         ) : (

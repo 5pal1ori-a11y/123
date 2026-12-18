@@ -13,7 +13,7 @@ import { PanelPrimaryBtn } from "@/components/admin/admin-panel-ui";
 import { McAccountCard } from "./mc-account-card";
 import { MfaGroupCard } from "./mfa-group-card";
 import { CapeGallery, type CapeStock } from "@/components/capes/cape-gallery";
-import { GeoArt } from "./geo";
+import { VoxelCube } from "./brand";
 
 export type ProductSort = "default" | "price_asc" | "price_desc" | "popular";
 export type ProductSection = "general" | "mc_account" | "mc_cape";
@@ -181,7 +181,13 @@ export function ShopProductsTab({
             </div>
           </dl>
         </div>
-        <GeoArt />
+        <span className="sp-hero-vox" aria-hidden>
+          <VoxelCube tone="lilac" size={58} className="sv-1" />
+          <VoxelCube tone="violet" size={58} className="sv-2" />
+          <VoxelCube tone="violet" size={58} className="sv-3" />
+          <VoxelCube tone="ink" size={58} className="sv-4" />
+          <VoxelCube tone="mint" size={30} className="sv-5" />
+        </span>
       </section>
 
       {purchasePending ? (

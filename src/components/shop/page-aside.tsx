@@ -1,5 +1,6 @@
 "use client";
 
+import { HIDDEN_TABS } from "@/lib/hidden-features";
 import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -172,9 +173,9 @@ export function PageAside({ tab, onSwitchTab, children }: { tab: string; onSwitc
           </ul>
         </div>
       ) : null}
-      {def.related ? (
+      {def.related?.some((r) => !HIDDEN_TABS.has(r.tab)) ? (
         <nav className="ux-related">
-          {def.related.map((r) => (
+          {def.related.filter((r) => !HIDDEN_TABS.has(r.tab)).map((r) => (
             <button key={r.tab} type="button" onClick={() => onSwitchTab(r.tab)}>
               {r.label}
               <ArrowRight className="size-3.5" />

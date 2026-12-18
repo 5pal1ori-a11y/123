@@ -1,5 +1,6 @@
 "use client";
 
+import { isHiddenHref } from "@/lib/hidden-features";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -155,7 +156,9 @@ export function NameMcProfile({ q }: { q: string }) {
                 ) : <p className="text-xs" style={muted}>보유한 망토가 없어요</p>}
               </div>
               <div className="flex flex-wrap gap-2 pt-1">
-                <Link href={`/dashboard?tab=dosmarket&sub=buyback&ign=${encodeURIComponent(d.name)}`} className="flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-white"><Sparkles className="size-3.5" /> 이 계정 시세 감정받기</Link>
+                {isHiddenHref("/dashboard?tab=dosmarket") ? null : (
+                  <Link href={`/dashboard?tab=dosmarket&sub=buyback&ign=${encodeURIComponent(d.name)}`} className="flex items-center gap-1 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-white"><Sparkles className="size-3.5" /> 이 계정 시세 감정받기</Link>
+                )}
                 <Link href="/dashboard?tab=products" className="rounded-xl px-3 py-2 text-xs font-bold" style={{ background: "rgba(127,127,127,0.12)", ...text }}>비슷한 계정 사기</Link>
               </div>
             </div>

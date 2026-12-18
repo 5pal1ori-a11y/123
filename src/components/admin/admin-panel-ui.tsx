@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyVoxels } from "@/components/shop/brand";
 import { AnimatePresence, motion } from "framer-motion";
 import { fadeUp, vxTransition } from "@/lib/motion";
 
@@ -124,8 +125,8 @@ export function PanelEmpty({
 }) {
   return (
     <div className="panel-empty rounded-2xl border border-dashed border-white/10 py-10 text-center">
-      <span className="panel-empty-art" aria-hidden>
-        <i />
+      <span className="panel-empty-art">
+        <EmptyVoxels />
       </span>
       <p className="text-sm text-neutral-500">{message}</p>
       {action ? <div className="mt-4">{action}</div> : null}

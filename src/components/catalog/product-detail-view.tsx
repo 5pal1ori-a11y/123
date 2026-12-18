@@ -6,13 +6,19 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
+  BadgeCheck,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  Headphones,
   Minus,
   Plus,
   Share2,
+  ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  Sparkles,
+  Zap,
 } from "lucide-react";
 import type { ProductWithStock } from "@/lib/types";
 import { formatKRW } from "@/lib/utils";
@@ -135,8 +141,50 @@ export function ProductDetailView({
     }
   }
 
+  const manual = product.fulfillment === "manual";
+  const specs: { label: string; value: React.ReactNode }[] = [
+    {
+      label: "재고",
+      value: (
+        <span className="flex items-center gap-2">
+          <StockBadge status={product.stockStatus} />
+          {!soldOut && !manual && product.availableCount > 0 ? <span className="tabular-nums text-neutral-400">{product.availableCount}개 남음</span> : null}
+        </span>
+      ),
+    },
+    { label: "지급 방식", value: manual ? <span className="text-amber-300">관리자 확인 후 지급</span> : <span>결제 즉시 자동 발급</span> },
+    ...(user ? [{ label: "내 포인트", value: <span className="tabular-nums">{formatKRW(user.points)}</span> }] : []),
+  ];
+
+  const media = isMc && !imageUrl ? (
+    <McSkinHero productId={product.id} version={product.mcVersion} alt={title} />
+  ) : !imageUrl && product.productKind === "mc_cape" && product.capeType && CAPE_BY_TYPE[product.capeType] ? (
+    <div className="pd-media-empty">
+      <CapeFaceImg hash={CAPE_BY_TYPE[product.capeType].hash} width={120} alt={product.name} />
+    </div>
+  ) : imageUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={imageUrl} alt={product.name} referrerPolicy="no-referrer" className="pd-media-img" />
+  ) : (
+    <div className="pd-media-empty">
+      <ShoppingBag className="size-14 text-neutral-700" strokeWidth={1.4} />
+    </div>
+  );
+
+  const actions = (
+    <div className="pd-actions">
+      <motion.button type="button" disabled={soldOut} onClick={handleAddCart} whileTap={{ scale: 0.97 }} className="pd-btn-ghost">
+        <ShoppingCart className="size-4" />
+        장바구니
+      </motion.button>
+      <motion.button type="button" disabled={soldOut} onClick={handleBuyNow} whileTap={{ scale: 0.98 }} className="pd-btn-primary">
+        {soldOut ? "품절" : `${formatKRW(total)} 바로구매`}
+      </motion.button>
+    </div>
+  );
+
   return (
-    <div className="product-detail-screen">
+    <div className="pd-screen">
       <AnimatePresence>
         {toast ? (
           <motion.div
@@ -144,7 +192,7 @@ export function ProductDetailView({
             initial={{ opacity: 0, y: -8, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6 }}
-            className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full border border-white/15 bg-black/85 px-4 py-2 text-xs text-white shadow-xl backdrop-blur"
+            className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full border border-white/10 bg-neutral-900/90 px-4 py-2 text-xs text-white shadow-xl backdrop-blur"
           >
             {toast}
           </motion.div>
@@ -160,188 +208,167 @@ export function ProductDetailView({
           transition={{ duration: 0.45 }}
           whileTap={{ scale: 0.94 }}
           onClick={() => router.push(shopPath(base, "/dashboard?tab=products"))}
-          className="fixed bottom-24 right-4 z-40 flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-100 shadow-lg backdrop-blur-md"
+          className="pd-cart-fab"
         >
           <ShoppingCart className="size-3.5" />
-          장바구니 {cartCount}
+          장바구니 <b className="tabular-nums">{cartCount}</b>
         </motion.button>
       ) : null}
 
-      <header className="product-detail-topbar">
-        <Link href={shopPath(base, backHref)} className="product-detail-back" aria-label="뒤로">
-          <ArrowLeft className="size-5" />
-        </Link>
-        <span className="truncate text-sm font-medium text-neutral-300">{product.name}</span>
-        <button type="button" onClick={() => void share()} className="product-detail-back" aria-label="공유">
-          <Share2 className="size-4" />
-        </button>
+      <header className="pd-topbar">
+        <div className="pd-topbar-in">
+          <Link href={shopPath(base, backHref)} className="pd-icon-btn" aria-label="뒤로">
+            <ArrowLeft className="size-[18px]" />
+          </Link>
+          <span className="truncate text-[13px] font-medium text-neutral-400">{product.category || "상품"}</span>
+          <button type="button" onClick={() => void share()} className="pd-icon-btn" aria-label="공유">
+            <Share2 className="size-4" />
+          </button>
+        </div>
       </header>
 
-      <motion.div
-        className="product-detail-hero"
-        initial={fadeUp.initial}
-        animate={fadeUp.animate}
-        transition={vxTransition}
-      >
-        {isMc && !imageUrl ? (
-          <McSkinHero productId={product.id} version={product.mcVersion} alt={title} />
-        ) : !imageUrl && product.productKind === "mc_cape" && product.capeType && CAPE_BY_TYPE[product.capeType] ? (
-          <div className="product-detail-image-placeholder" style={{ background: "radial-gradient(circle at 50% 40%, rgba(255,255,255,0.08), transparent 65%)" }}>
-            <CapeFaceImg hash={CAPE_BY_TYPE[product.capeType].hash} width={110} alt={product.name} />
+      <main className="pd-main">
+        <motion.section className="pd-media" initial={fadeUp.initial} animate={fadeUp.animate} transition={vxTransition}>
+          <div className="pd-media-frame">
+            {media}
+            {discount > 0 ? <span className="pd-sale-tag">{discount}% OFF</span> : null}
           </div>
-        ) : imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={imageUrl} alt={product.name} referrerPolicy="no-referrer" className="product-detail-image" />
-        ) : (
-          <div className="product-detail-image-placeholder">
-            <ShoppingBag className="size-14 text-neutral-600" />
-          </div>
-        )}
-        {discount > 0 ? (
-          <span className="absolute left-4 top-4 rounded-full bg-red-500 px-2.5 py-1 text-[11px] font-bold text-white">
-            {discount}% OFF
-          </span>
-        ) : null}
-      </motion.div>
+        </motion.section>
 
-      <div className="product-detail-body">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="product-detail-category">
-              {product.category || "상품"}
-              {product.fulfillment === "manual" ? " · 수동지급" : ""}
-            </p>
-            <h1 className="product-detail-title">{title}</h1>
-          </div>
-          <WishHeartButton active={wishlisted} onToggle={() => void toggleWish()} />
-        </div>
-
-        <div className="flex flex-wrap items-end gap-2">
-          {discount > 0 ? (
-            <>
-              <span className="text-sm text-neutral-500 line-through">{formatKRW(product.price)}</span>
-              <span className="text-lg font-bold text-red-400">{discount}%</span>
-            </>
-          ) : null}
-          <p className="product-detail-price">{formatKRW(finalPrice)}</p>
-        </div>
-        {isMc && product.mcGroup ? <MfaGroupPicker current={product} shopSlug={shopSlug} /> : null}
-        {isMc ? <McCapeChips productId={product.id} version={product.mcVersion} info={mcInfo} /> : null}
-        {isMc ? <McAccountDetails status={product.mcStatus} info={mcInfo} /> : null}
-        {isMc ? <McHypixelPanel info={mcInfo} /> : null}
-        {isMc ? (
-          <Link
-            href={`/main?try=${encodeURIComponent(product.id)}&slug=${encodeURIComponent(product.slug)}&name=${encodeURIComponent(title)}`}
-            className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-violet-400/30 bg-violet-500/[0.07] px-4 py-3 transition hover:bg-violet-500/[0.12]"
-          >
-            <span className="flex items-center gap-2.5">
-              <span className="flex size-9 items-center justify-center rounded-xl bg-violet-500/20 text-lg">🧪</span>
-              <span className="flex flex-col">
-                <span className="text-sm font-bold text-violet-400">웹마크에서 체험하기</span>
-                <span className="text-[11px] opacity-70">이 계정 스킨 · 망토를 입고 직접 돌아다녀 보기</span>
-              </span>
-            </span>
-            <span className="text-violet-400">→</span>
-          </Link>
-        ) : null}
-        {isMc ? (
-          <Link
-            href={`/passport/p/${product.id}`}
-            className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-amber-400/30 bg-amber-500/[0.07] px-4 py-3 transition hover:bg-amber-500/[0.12]"
-          >
-            <span className="flex items-center gap-2.5">
-              <span className="flex size-9 items-center justify-center rounded-xl bg-amber-500/20 text-lg">🛂</span>
-              <span className="flex flex-col">
-                <span className="text-sm font-bold text-amber-400">계정 여권 보기</span>
-                <span className="text-[11px] opacity-70">이력 · 밴 점검 · 보증 상태 · QR 진위 확인</span>
-              </span>
-            </span>
-            <span className="text-amber-400">→</span>
-          </Link>
-        ) : null}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <StockBadge status={product.stockStatus} />
-          {product.fulfillment === "manual" ? (
-            <span className="text-xs text-amber-300">구매 후 관리자가 직접 지급합니다</span>
-          ) : !soldOut && product.availableCount > 0 ? (
-            <span className="text-xs text-neutral-500">재고 {product.availableCount}개</span>
-          ) : null}
-          {user ? (
-            <span className="text-xs text-neutral-500">보유 {formatKRW(user.points)}</span>
-          ) : null}
-        </div>
-
-        <div className="product-detail-qty">
-          <span className="text-sm text-neutral-400">구매 수량</span>
-          <div className="product-detail-qty-controls">
-            <motion.button type="button" whileTap={{ scale: 0.88 }} onClick={() => changeQty(-1)} disabled={quantity <= 1 || soldOut}>
-              <Minus className="size-4" />
-            </motion.button>
-            <motion.span key={quantity} initial={{ scale: 0.85, opacity: 0.5 }} animate={{ scale: 1, opacity: 1 }}>
-              {quantity}
-            </motion.span>
-            <motion.button type="button" whileTap={{ scale: 0.88 }} onClick={() => changeQty(1)} disabled={quantity >= maxQty || soldOut}>
-              <Plus className="size-4" />
-            </motion.button>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-neutral-400">총 상품금액</span>
-            <span className="text-lg font-bold text-white">{formatKRW(total)}</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          className="product-detail-desc-toggle"
-          onClick={() => setDescOpen((v) => !v)}
+        <motion.section
+          className="pd-info"
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ ...vxTransition, delay: 0.06 }}
         >
-          <span>상품 정보</span>
-          {descOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
-        </button>
-        {descOpen ? (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            className="product-detail-desc"
-          >
-            {product.description || "상세 설명이 없습니다."}
-          </motion.div>
-        ) : null}
-      </div>
+          {/* 머리말 */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <p className="pd-eyebrow">
+                <span>{product.category || "상품"}</span>
+                {manual ? <span className="pd-eyebrow-tag">수동지급</span> : null}
+              </p>
+              <h1 className="pd-title">{title}</h1>
+            </div>
+            <WishHeartButton active={wishlisted} onToggle={() => void toggleWish()} />
+          </div>
 
-      <div className="product-detail-checkout !space-y-0">
-        <div className="grid grid-cols-[1fr_1.35fr] gap-2">
-          <motion.button
-            type="button"
-            disabled={soldOut}
-            onClick={handleAddCart}
-            whileTap={{ scale: 0.96 }}
-            className="flex items-center justify-center gap-2 rounded-2xl border border-white/20 bg-transparent py-3.5 text-sm font-semibold text-white disabled:opacity-35"
-          >
-            <motion.span
-              key={toast?.includes("장바구니") ? toast : "cart"}
-              animate={toast?.includes("장바구니") ? { scale: [1, 1.25, 1], rotate: [0, -10, 0] } : {}}
-              transition={{ duration: 0.35 }}
-            >
-              <ShoppingCart className="size-4" />
-            </motion.span>
-            장바구니
-          </motion.button>
-          <motion.button
-            type="button"
-            disabled={soldOut}
-            onClick={handleBuyNow}
-            whileTap={{ scale: 0.97 }}
-            className="product-detail-buy !w-full"
-          >
-            {soldOut ? "품절" : "바로구매"}
-          </motion.button>
-        </div>
-      </div>
+          <div className="pd-price-row">
+            {discount > 0 ? (
+              <div className="flex items-center gap-2">
+                <span className="pd-discount">{discount}%</span>
+                <span className="text-sm text-neutral-500 line-through tabular-nums">{formatKRW(product.price)}</span>
+              </div>
+            ) : null}
+            <p className="pd-price">{formatKRW(finalPrice)}</p>
+          </div>
+
+
+          {/* 상품 정보 표 */}
+          <dl className="pd-specs">
+            {specs.map((r) => (
+              <div key={r.label} className="pd-spec">
+                <dt>{r.label}</dt>
+                <dd>{r.value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          {isMc ? (
+            <div className="pd-block">
+              {product.mcGroup ? <MfaGroupPicker current={product} shopSlug={shopSlug} /> : null}
+              <McCapeChips productId={product.id} version={product.mcVersion} info={mcInfo} />
+              <McAccountDetails status={product.mcStatus} info={mcInfo} />
+              <McHypixelPanel info={mcInfo} />
+              <div className="pd-links">
+                <Link
+                  href={`/main?try=${encodeURIComponent(product.id)}&slug=${encodeURIComponent(product.slug)}&name=${encodeURIComponent(title)}`}
+                  className="pd-link"
+                >
+                  <span className="pd-link-ico text-violet-300">
+                    <Sparkles className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <b>웹마크에서 체험하기</b>
+                    <small>이 계정 스킨 · 망토를 입고 직접 돌아다녀 보기</small>
+                  </span>
+                  <ChevronRight className="size-4 text-neutral-600" />
+                </Link>
+                <Link href={`/passport/p/${product.id}`} className="pd-link">
+                  <span className="pd-link-ico text-amber-300">
+                    <BadgeCheck className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <b>계정 여권 보기</b>
+                    <small>이력 · 밴 점검 · 보증 상태 · QR 진위 확인</small>
+                  </span>
+                  <ChevronRight className="size-4 text-neutral-600" />
+                </Link>
+              </div>
+            </div>
+          ) : null}
+
+          {/* 주문 요약 */}
+          <div className="pd-order">
+            <div className="pd-order-row">
+              <span>수량</span>
+              <div className="pd-qty">
+                <motion.button type="button" whileTap={{ scale: 0.88 }} onClick={() => changeQty(-1)} disabled={quantity <= 1 || soldOut} aria-label="수량 줄이기">
+                  <Minus className="size-3.5" />
+                </motion.button>
+                <motion.span key={quantity} initial={{ scale: 0.85, opacity: 0.5 }} animate={{ scale: 1, opacity: 1 }}>
+                  {quantity}
+                </motion.span>
+                <motion.button type="button" whileTap={{ scale: 0.88 }} onClick={() => changeQty(1)} disabled={quantity >= maxQty || soldOut} aria-label="수량 늘리기">
+                  <Plus className="size-3.5" />
+                </motion.button>
+              </div>
+            </div>
+            <div className="pd-order-row is-total">
+              <span>총 결제금액</span>
+              <b>{formatKRW(total)}</b>
+            </div>
+            <div className="pd-actions-inline">{actions}</div>
+          </div>
+
+          <ul className="pd-trust">
+            <li>
+              <ShieldCheck className="size-4" />
+              안전 결제
+            </li>
+            <li>
+              <Zap className="size-4" />
+              {manual ? "확인 후 지급" : "즉시 발급"}
+            </li>
+            <li>
+              <Headphones className="size-4" />
+              1:1 문의
+            </li>
+          </ul>
+
+          {/* 상세 설명 */}
+          <button type="button" className="pd-section-head" onClick={() => setDescOpen((v) => !v)} aria-expanded={descOpen}>
+            <span>상품 정보</span>
+            <i aria-hidden />
+            {descOpen ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+          </button>
+          <AnimatePresence initial={false}>
+            {descOpen ? (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                className="pd-desc"
+              >
+                {product.description || "상세 설명이 없습니다."}
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        </motion.section>
+      </main>
+
+      {/* 모바일 하단 구매 바 */}
+      <div className="pd-bottom-bar">{actions}</div>
     </div>
   );
 }

@@ -163,7 +163,7 @@ export function ShopCartBar({
         animate={{ scale: bump ? [1, 1.18, 0.94, 1.06, 1] : 1 }}
         transition={{ duration: 0.48, ease: [0.22, 1.2, 0.36, 1] }}
         whileTap={{ scale: 0.94 }}
-        className="fixed bottom-5 right-4 z-40 flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-4 py-2.5 text-sm font-semibold text-emerald-100 shadow-lg backdrop-blur-md lg:bottom-8 lg:right-8"
+        className="cart-fab"
       >
         <motion.span
           animate={bump ? { rotate: [0, -18, 12, 0] } : { rotate: 0 }}
@@ -185,29 +185,31 @@ export function ShopCartBar({
       <AnimatePresence>
         {open ? (
           <motion.div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center"
+            className="cart-scrim"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setOpen(false)}
           >
             <motion.div
-              initial={{ opacity: 0, y: 28, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 16, scale: 0.98 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="w-full max-w-md overflow-hidden rounded-3xl border border-white/10 bg-[#101214] shadow-2xl"
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+              className="cart-sheet"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between border-b border-white/8 px-4 py-3">
-                <p className="text-sm font-semibold text-white">장바구니</p>
+              <div className="cart-head">
+                <p>
+                  장바구니 <em>{count}</em>
+                </p>
                 <button type="button" onClick={() => setOpen(false)} className="text-neutral-500 hover:text-white">
                   <X className="size-4" />
                 </button>
               </div>
-              <div className="max-h-[50vh] space-y-2 overflow-y-auto p-4">
+              <div className="cart-list">
                 {lines.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-neutral-500">장바구니가 비어 있어요</p>
+                  <p className="py-16 text-center text-sm text-neutral-500">장바구니가 비어 있어요</p>
                 ) : (
                   <AnimatePresence initial={false}>
                     {lines.map((line) => (
@@ -217,16 +219,16 @@ export function ShopCartBar({
                         initial={{ opacity: 0, x: 12 }}
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: -12, height: 0 }}
-                        className="flex items-center gap-3 rounded-2xl border border-white/8 bg-white/[0.03] px-3 py-2.5"
+                        className="cart-line"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-white">{line.product.name}</p>
-                          <p className="text-xs text-neutral-500">{formatKRW(line.price)}</p>
+                          <p className="truncate text-[15px] font-medium text-white">{line.product.name}</p>
+                          <p className="mt-0.5 text-xs text-neutral-500 tabular-nums">{formatKRW(line.price)}</p>
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="cart-qty">
                           <button
                             type="button"
-                            className="rounded-lg bg-white/5 p-1 transition active:scale-90"
+                            className="transition active:scale-90"
                             onClick={() =>
                               update(
                                 items
@@ -241,10 +243,10 @@ export function ShopCartBar({
                           >
                             <Minus className="size-3.5" />
                           </button>
-                          <span className="w-6 text-center text-sm">{line.quantity}</span>
+                          <span>{line.quantity}</span>
                           <button
                             type="button"
-                            className="rounded-lg bg-white/5 p-1 transition active:scale-90"
+                            className="transition active:scale-90"
                             onClick={() =>
                               update(
                                 items.map((i) =>
@@ -259,7 +261,7 @@ export function ShopCartBar({
                           </button>
                           <button
                             type="button"
-                            className="ml-1 rounded-lg p-1 text-red-400 transition active:scale-90"
+                            className="ml-2 text-neutral-600 transition hover:text-red-400"
                             onClick={() => update(items.filter((i) => i.productId !== line.productId))}
                           >
                             <Trash2 className="size-3.5" />
@@ -270,19 +272,19 @@ export function ShopCartBar({
                   </AnimatePresence>
                 )}
               </div>
-              <div className="border-t border-white/8 p-4">
-                <div className="mb-3 flex items-center justify-between text-sm">
-                  <span className="text-neutral-400">합계</span>
+              <div className="cart-foot">
+                <div className="cart-total">
+                  <span>합계</span>
                   <motion.span
                     key={total}
                     initial={{ opacity: 0.4, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="font-bold text-white"
+                    className="text-[22px] font-semibold tracking-[-0.02em] text-white tabular-nums"
                   >
                     {formatKRW(total)}
                   </motion.span>
                 </div>
-                <p className="mb-3 text-[11px] text-neutral-500">보유 {formatKRW(userPoints)}</p>
+                <p className="cart-points">보유 포인트 {formatKRW(userPoints)}</p>
                 <TermsConsent
                   checked={agree}
                   onChange={(v) => {
@@ -297,7 +299,7 @@ export function ShopCartBar({
                   disabled={busy || !lines.length || !agree || total > userPoints}
                   onClick={() => void checkout()}
                   whileTap={{ scale: 0.98 }}
-                  className="w-full rounded-2xl bg-emerald-500 py-3 text-sm font-bold text-emerald-950 disabled:opacity-40"
+                  className="ck-primary w-full"
                 >
                   {busy ? "결제 중…" : total > userPoints ? "포인트 부족" : "포인트로 결제"}
                 </motion.button>

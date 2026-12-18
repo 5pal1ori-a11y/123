@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Crown, Gem, Handshake, LayoutGrid, Plus, Star, Tag, Trophy, type LucideIcon } from "lucide-react";
+import { ArrowDownUp, Check, Copy, Crown, Search, Gem, Handshake, LayoutGrid, Plus, Star, Tag, Trophy, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { MC_RESALE_CATEGORY, mcAccountCategory } from "@/lib/mc-account";
 import { ResaleRequestModal } from "./resale-request-modal";
@@ -8,7 +8,7 @@ import type { ProductWithStock, ShopEvent, ShopTier, StockStatus } from "@/lib/t
 import { calcProductPrice } from "@/lib/pricing";
 import { formatKRW } from "@/lib/utils";
 import { shopPath, useShopBase } from "@/lib/shop-nav";
-import { PanelPrimaryBtn, PanelStats } from "@/components/admin/admin-panel-ui";
+import { PanelPrimaryBtn } from "@/components/admin/admin-panel-ui";
 import { McAccountCard } from "./mc-account-card";
 import { MfaGroupCard } from "./mfa-group-card";
 import { CapeGallery, type CapeStock } from "@/components/capes/cape-gallery";
@@ -123,26 +123,33 @@ export function ShopProductsTab({
   }
 
   return (
-    <div className="space-y-5">
-      <PanelStats
-        items={[
-          { label: "보유 포인트", value: formatKRW(userPoints) },
-          { label: "찜한 상품", value: wishlistIds.size },
-          { label: "전체 상품", value: products.length },
-        ]}
-      />
+    <div className="sp-root">
+      <section className="sp-head">
+        <div className="sp-stat">
+          <span>보유 포인트</span>
+          <strong>{formatKRW(userPoints)}</strong>
+        </div>
+        <div className="sp-stat">
+          <span>찜한 상품</span>
+          <strong>{wishlistIds.size}</strong>
+        </div>
+        <div className="sp-stat">
+          <span>전체 상품</span>
+          <strong>{products.length}</strong>
+        </div>
+      </section>
 
       {purchasePending ? (
-        <div className="admin-bento p-5 text-center">
+        <div className="sp-notice">
           <p className="text-sm font-semibold text-amber-200">지급대기</p>
           <p className="mt-2 text-sm text-neutral-300">
             {purchaseCode || "관리자가 확인 후 수동으로 지급합니다."}
           </p>
         </div>
       ) : purchaseCode ? (
-        <div className="admin-bento p-5 text-center">
+        <div className="sp-notice">
           <p className="text-sm font-semibold text-white">상품 발급 완료</p>
-          <code className="mt-3 block break-all rounded-xl border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs">
+          <code className="mt-3 block break-all font-mono text-sm text-white">
             {purchaseCode}
           </code>
           <PanelPrimaryBtn className="mt-4 px-5 py-2 text-sm" onClick={onCopyCode}>
@@ -161,25 +168,24 @@ export function ShopProductsTab({
 
       {purchaseError ? <p className="text-sm text-red-400">{purchaseError}</p> : null}
 
-      <div className="admin-bento p-4 sm:p-5">
-        <div className="mb-4 grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-white/[0.03] p-1">
+      <div className="sp-panel">
+        <nav className="sp-tabs" role="tablist">
           {SECTIONS.map((sec) => (
             <button
               key={sec.id}
               type="button"
+              role="tab"
+              aria-selected={productSection === sec.id}
               onClick={() => onSectionChange(sec.id)}
-              className={`whitespace-nowrap rounded-lg px-1.5 py-2 text-[13px] font-semibold transition sm:px-3 sm:text-sm ${
-                productSection === sec.id ? "bg-white text-black" : "text-neutral-300 hover:bg-white/[0.06]"
-              }`}
+              className={`sp-tab ${productSection === sec.id ? "is-on" : ""}`}
             >
               <span className="sm:hidden">{sec.short}</span>
               <span className="hidden sm:inline">{sec.label}</span>
-              <span className="ml-1.5 text-xs text-neutral-500">
-                {sectionCounts[sec.id]}
-              </span>
+              <em>{sectionCounts[sec.id]}</em>
             </button>
           ))}
-        </div>
+        </nav>
+        <div className="sp-panel-body">
         {productSection === "mc_cape" ? (
           <CapeGallery
             stock={capeStock}
@@ -226,8 +232,8 @@ export function ShopProductsTab({
         ) : (
         <>
         {productSection === "mc_account" ? (
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <div className="-mx-1 flex min-w-0 flex-1 gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible [&::-webkit-scrollbar]:hidden">
+          <div className="sp-chip-row">
+            <div className="sp-chips">
             {productCategories.map((c) => {
               const Icon = MC_TAB_ICON[c] ?? Tag;
               const on = productCategory === c;
@@ -236,15 +242,11 @@ export function ShopProductsTab({
                   key={c}
                   type="button"
                   onClick={() => onCategoryChange(c)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-[13px] font-bold transition sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm ${
-                    on
-                      ? "border-white bg-white text-black shadow-[0_0_0_3px_rgba(255,255,255,0.12)]"
-                      : "border-white/10 bg-white/[0.04] text-neutral-200 hover:border-white/30 hover:bg-white/[0.08]"
-                  }`}
+                  className={`sp-chip ${on ? "is-on" : ""}`}
                 >
-                  <Icon className="size-4" />
+                  <Icon className="size-3.5" />
                   {c === "all" ? "전체" : c}
-                  <span className={`text-xs font-semibold ${on ? "text-neutral-500" : "text-neutral-500"}`}>{mcCounts[c] ?? 0}</span>
+                  <em>{mcCounts[c] ?? 0}</em>
                 </button>
               );
             })}
@@ -253,7 +255,7 @@ export function ShopProductsTab({
               <button
                 type="button"
                 onClick={() => setResaleOpen(true)}
-                className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full bg-indigo-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-400"
+                className="sp-resale-btn"
               >
                 <Plus className="size-4" /> 대리판매 등록
               </button>
@@ -267,62 +269,56 @@ export function ShopProductsTab({
             onClose={() => setResaleOpen(false)}
           />
         ) : null}
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-          <input
-            value={productQuery}
-            onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="제품 검색"
-            className="toss-admin-field min-w-0 flex-1"
-          />
-          <div className={`flex min-w-0 flex-1 flex-wrap gap-2 ${productSection === "mc_account" ? "hidden" : ""}`}>
-            {productCategories.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => onCategoryChange(c)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-                  productCategory === c
-                    ? "border-white/25 bg-white text-black"
-                    : "border-white/10 bg-white/[0.04] text-neutral-300 hover:bg-white/[0.08]"
-                }`}
-              >
-                {c === "all" ? "전체" : c}
-              </button>
-            ))}
+        {productSection !== "mc_account" && productCategories.length > 1 ? (
+          <div className="sp-chip-row">
+            <div className="sp-chips">
+              {productCategories.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => onCategoryChange(c)}
+                  className={`sp-chip ${productCategory === c ? "is-on" : ""}`}
+                >
+                  {c === "all" ? "전체" : c}
+                </button>
+              ))}
+            </div>
           </div>
-          <select
-            value={productSort}
-            onChange={(e) => onSortChange(e.target.value as ProductSort)}
-            className="toss-admin-field sm:w-36"
-          >
-            <option value="default">기본순</option>
-            <option value="price_asc">가격 낮은순</option>
-            <option value="price_desc">가격 높은순</option>
-            <option value="popular">인기순</option>
-          </select>
+        ) : null}
+        <div className="sp-toolbar">
+          <label className="sp-search">
+            <Search className="size-4" />
+            <input value={productQuery} onChange={(e) => onQueryChange(e.target.value)} placeholder="상품 이름으로 검색" />
+          </label>
+          <label className="sp-sort">
+            <ArrowDownUp className="size-3.5" />
+            <select value={productSort} onChange={(e) => onSortChange(e.target.value as ProductSort)}>
+              <option value="default">기본순</option>
+              <option value="price_asc">가격 낮은순</option>
+              <option value="price_desc">가격 높은순</option>
+              <option value="popular">인기순</option>
+            </select>
+          </label>
         </div>
 
         {filteredProducts.length === 0 ? (
-          <p className="py-12 text-center text-sm text-neutral-500">검색 결과가 없어요</p>
+          <div className="sp-empty">
+            <Search className="size-5" />
+            <p>검색 결과가 없어요</p>
+          </div>
         ) : (
           <>
             {[
-              { key: "on", title: null as string | null, list: onSaleMc, show: onSaleMc.length + groupMc.length },
-              { key: "sold", title: "Sold", list: soldMc, show: soldMc.length },
+              { key: "on", title: "판매중", list: onSaleMc, show: onSaleMc.length + groupMc.length },
+              { key: "sold", title: "판매완료", list: soldMc, show: soldMc.length },
             ].map((grp) =>
               grp.show === 0 ? null : (
-                <div key={grp.key} className={grp.title ? "mt-10" : ""}>
-                  {grp.title ? (
-                    <div className="mf-dark mb-4 flex items-baseline gap-3 border-b border-white/10 pb-2">
-                      <h3 className="text-2xl font-extrabold text-[#737373]">{grp.title}</h3>
-                      <span className="text-sm font-semibold text-[#525252]">{grp.list.length}개 계정</span>
-                    </div>
-                  ) : null}
-                  <ul
-                    className={`grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${
-                      grp.title ? "" : "mt-4"
-                    }`}
-                  >
+                <section key={grp.key} className="sp-group">
+                  <header className="sp-group-head">
+                    <h3>{grp.title}</h3>
+                    <em>{grp.show}</em>
+                  </header>
+                  <ul className="sp-grid">
                     {grp.key === "on" && groupMc.length ? (
                       <MfaGroupCard products={groupMc} priceOf={(p) => calcProductPrice(p, tier, eventByProduct.get(p.id) ?? null).finalPrice} />
                     ) : null}
@@ -350,13 +346,14 @@ export function ShopProductsTab({
                       );
                     })}
                   </ul>
-                </div>
+                </section>
               ),
             )}
           </>
         )}
         </>
         )}
+        </div>
       </div>
     </div>
   );

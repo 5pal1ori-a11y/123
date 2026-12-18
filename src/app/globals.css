@@ -2392,6 +2392,271 @@
     @apply flex min-w-[8rem] items-center justify-center gap-2 rounded-2xl bg-white px-6 py-3.5 text-sm font-bold text-black transition active:scale-[0.98] disabled:opacity-40;
   }
 
+  /* ───────── 구매 UI — 박스 없이 여백 · 가는 구분선만 ───────── */
+  .pd-screen {
+    @apply min-h-dvh bg-[#0a0a0b] text-white;
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  @media (min-width: 1024px) {
+    .pd-screen { padding-bottom: 5rem; }
+  }
+  .pd-topbar {
+    @apply sticky top-0 z-30 border-b border-white/[0.07] bg-[#0a0a0b]/85 backdrop-blur-xl;
+    padding-top: env(safe-area-inset-top);
+  }
+  .pd-topbar-in { @apply mx-auto flex h-14 max-w-6xl items-center justify-between px-3 sm:px-6; }
+  .pd-icon-btn { @apply flex size-10 items-center justify-center text-neutral-500 transition hover:text-white; }
+  .pd-main {
+    @apply mx-auto grid max-w-6xl lg:grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] lg:gap-14 lg:px-6 lg:pt-14;
+  }
+  /* 2단 사이 세로 구분선 */
+  .pd-main::before {
+    content: "";
+    @apply hidden bg-white/[0.07] lg:order-2 lg:block;
+  }
+  .pd-media { @apply lg:order-1 lg:sticky lg:top-28 lg:self-start; }
+  .pd-media-frame { @apply relative aspect-square w-full; max-height: 58dvh; }
+  @media (min-width: 1024px) {
+    .pd-media-frame { max-height: none; }
+  }
+  .pd-media-frame > * { @apply size-full; }
+  .pd-media-img { @apply size-full object-contain; }
+  .pd-media-empty { @apply flex size-full items-center justify-center text-neutral-700; }
+  .pd-sale-tag {
+    @apply absolute left-5 top-5 !size-auto text-[12px] font-bold tracking-[0.12em] text-rose-400;
+  }
+
+  .pd-info { @apply flex flex-col px-6 pt-8 sm:px-10 lg:order-3 lg:px-0 lg:pt-0; }
+  .pd-eyebrow { @apply flex items-center gap-2.5 text-[11px] font-medium uppercase tracking-[0.2em] text-neutral-500; }
+  .pd-eyebrow-tag { @apply normal-case tracking-normal text-amber-300 before:mr-2.5 before:text-neutral-700 before:content-['/']; }
+  .pd-title {
+    @apply mt-3 text-[28px] font-semibold leading-[1.15] tracking-[-0.03em] text-white sm:text-[38px];
+    word-break: keep-all;
+  }
+  .pd-price-row { @apply mt-6 flex items-baseline gap-3; }
+  .pd-discount { @apply text-[15px] font-semibold text-rose-400 tabular-nums; }
+  .pd-price { @apply text-[26px] font-medium tracking-[-0.02em] tabular-nums sm:text-[30px]; }
+
+  .pd-specs { @apply mt-9 border-t border-white/[0.09]; }
+  .pd-spec { @apply flex items-center justify-between gap-4 border-b border-white/[0.06] py-4 text-[13px]; }
+  .pd-spec dt { @apply text-neutral-500; }
+  .pd-spec dd { @apply text-right text-neutral-100; }
+
+  .pd-block { @apply mt-8 space-y-5; }
+  .pd-links { @apply border-t border-white/[0.06]; }
+  .pd-link { @apply flex items-center gap-3 border-b border-white/[0.06] py-4 transition hover:opacity-70; }
+  .pd-link b { @apply block text-sm font-medium text-neutral-100; }
+  .pd-link small { @apply block truncate text-[12px] text-neutral-500; }
+  .pd-link-ico { @apply flex size-8 shrink-0 items-center justify-center; }
+
+  /* 주문 — 박스 없이 줄로만 */
+  .pd-order { @apply mt-9 border-t border-white/[0.09]; }
+  .pd-order-row { @apply flex items-center justify-between gap-4 border-b border-white/[0.06] py-4 text-[13px] text-neutral-500; }
+  .pd-order-row.is-total { @apply border-white/[0.09]; }
+  .pd-order-row.is-total b { @apply text-[22px] font-semibold tracking-[-0.02em] text-white tabular-nums; }
+  .pd-qty { @apply flex items-center gap-4; }
+  .pd-qty button { @apply flex size-7 items-center justify-center text-neutral-400 transition hover:text-white disabled:opacity-20; }
+  .pd-qty span { @apply min-w-[1.5rem] text-center text-[15px] font-medium tabular-nums text-white; }
+  .pd-actions-inline { @apply hidden border-0 pt-6 lg:block; }
+  .pd-actions { @apply flex items-center gap-5; }
+  .pd-btn-ghost {
+    @apply flex h-14 shrink-0 items-center justify-center gap-2 px-1 text-sm font-medium text-neutral-300 underline-offset-[6px] transition hover:text-white hover:underline disabled:opacity-30;
+  }
+  .pd-btn-primary {
+    @apply flex h-14 flex-1 items-center justify-center rounded-full bg-white text-[15px] font-semibold text-black transition hover:bg-neutral-200 disabled:bg-neutral-800 disabled:text-neutral-500;
+  }
+
+  .pd-trust { @apply mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-neutral-500; }
+  .pd-trust li { @apply flex items-center gap-1.5; }
+  .pd-trust li + li { @apply before:mr-2.5 before:h-3 before:w-px before:bg-white/[0.12] before:content-['']; }
+  .pd-trust svg { @apply size-3.5 text-neutral-500; }
+
+  /* 섹션 제목: 글자 + 오른쪽으로 이어지는 선 */
+  .pd-section-head {
+    @apply mt-14 flex w-full items-center gap-4 text-[11px] font-medium uppercase tracking-[0.2em] text-neutral-400;
+  }
+  .pd-section-head i { @apply h-px flex-1 bg-white/[0.08]; }
+  .pd-section-head svg { @apply text-neutral-600; }
+  .pd-desc { @apply overflow-hidden whitespace-pre-wrap pt-5 text-[14px] leading-7 text-neutral-400; }
+
+  .pd-bottom-bar {
+    @apply fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.07] bg-[#0a0a0b]/92 px-5 pt-2 backdrop-blur-xl lg:hidden;
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  }
+  .pd-cart-fab {
+    @apply fixed bottom-24 right-5 z-40 flex items-center gap-1.5 text-xs font-medium text-neutral-300 underline underline-offset-4 lg:bottom-8;
+  }
+
+  /* ───────── 쇼핑 목록 ───────── */
+  .sp-root { @apply space-y-10; }
+  .sp-head { @apply flex flex-wrap items-end gap-x-8 gap-y-3; }
+  .sp-stat { @apply flex flex-col gap-1; }
+  .sp-stat + .sp-stat { @apply border-l border-white/[0.08] pl-8; }
+  .sp-stat span { @apply text-[11px] uppercase tracking-[0.16em] text-neutral-500; }
+  .sp-stat strong { @apply text-[22px] font-semibold tracking-[-0.02em] text-white tabular-nums sm:text-[26px]; }
+
+  .sp-notice { @apply border-y border-white/[0.08] py-5 text-center; }
+  .sp-panel { @apply min-w-0; }
+  .sp-tabs { @apply flex gap-7 overflow-x-auto border-b border-white/[0.08] [scrollbar-width:none]; }
+  .sp-tab {
+    @apply relative -mb-px flex shrink-0 items-baseline gap-1.5 border-b border-transparent pb-3.5 text-[15px] font-medium text-neutral-500 transition hover:text-neutral-200;
+  }
+  .sp-tab.is-on { @apply text-white; box-shadow: inset 0 -1.5px 0 currentColor; }
+  .sp-tab em { @apply text-[11px] not-italic tabular-nums text-neutral-600; }
+  .sp-panel-body { @apply pt-6; }
+
+  .sp-chip-row { @apply mb-6 flex items-center gap-3; }
+  .sp-chips {
+    @apply -mx-1 flex min-w-0 flex-1 items-center gap-x-5 gap-y-2 overflow-x-auto px-1 [scrollbar-width:none] sm:flex-wrap [&::-webkit-scrollbar]:hidden;
+  }
+  .sp-chip {
+    @apply inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap py-1 text-[13px] text-neutral-500 underline-offset-[7px] transition hover:text-neutral-200;
+  }
+  .sp-chip.is-on { @apply text-white underline decoration-1; }
+  .sp-chip em { @apply text-[11px] not-italic tabular-nums text-neutral-600; }
+  .sp-resale-btn {
+    @apply ml-auto inline-flex shrink-0 items-center gap-1 text-[13px] font-medium text-indigo-300 underline-offset-4 hover:underline;
+  }
+
+  .sp-toolbar { @apply flex items-center gap-6 border-b border-white/[0.08]; }
+  .sp-search { @apply flex min-w-0 flex-1 items-center gap-3 py-3 text-neutral-500; }
+  .sp-search input,
+  .sp-sort select {
+    @apply min-w-0 bg-transparent text-white outline-none placeholder:text-neutral-600;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+  }
+  .sp-search input { @apply flex-1 text-[14px]; }
+  .sp-sort { @apply flex shrink-0 items-center gap-1.5 border-l border-white/[0.08] py-3 pl-5 text-neutral-500; }
+  .sp-sort select { @apply cursor-pointer appearance-none text-[13px] text-neutral-300; }
+  .sp-sort option { @apply bg-neutral-900 text-white; }
+
+  .sp-empty { @apply flex flex-col items-center gap-3 py-20 text-[13px] text-neutral-500; }
+  .sp-group { @apply mt-10; }
+  .sp-group-head { @apply mb-4 flex items-center gap-3; }
+  .sp-group-head h3 { @apply text-[11px] font-medium uppercase tracking-[0.2em] text-neutral-300; }
+  .sp-group-head em { @apply text-[11px] not-italic tabular-nums text-neutral-600; }
+  .sp-group-head i { @apply h-px flex-1 bg-white/[0.08]; }
+  .sp-grid { @apply grid grid-cols-2 gap-x-5 sm:gap-x-8 lg:grid-cols-3 xl:grid-cols-4; }
+
+  /* 상품 — 테두리 없이, 위 구분선 하나 */
+  .sc-card { @apply relative flex flex-col border-t border-white/[0.08] pb-8 pt-5 transition-colors; }
+  .sc-card:hover, .sc-card.is-selected { @apply border-white; }
+  .sc-media { @apply relative h-[170px] sm:h-[220px]; }
+  .sc-media-link { @apply absolute inset-0 flex items-end justify-center; }
+  .sc-skin {
+    @apply h-full w-full object-contain object-bottom transition-transform duration-500;
+    filter: drop-shadow(0 18px 14px rgba(0, 0, 0, 0.28));
+  }
+  .sc-card:hover .sc-skin, .sc-card:hover .sc-cape, .sc-card:hover .sc-thumb { @apply -translate-y-1; }
+  .sc-cape { @apply mb-4 h-[130px] w-auto self-center sm:h-[170px] transition-transform duration-500; }
+  .sc-thumb { @apply h-full w-full rounded-md object-cover transition-transform duration-500; }
+  .sc-placeholder { @apply mb-16 size-12 self-center text-neutral-700; stroke-width: 1.25; }
+  .sc-card.is-sold .sc-skin, .sc-card.is-sold .sc-cape, .sc-card.is-sold .sc-thumb { filter: grayscale(1); opacity: 0.4; }
+  .sc-status {
+    @apply pointer-events-none absolute left-0 top-0 z-10 inline-flex items-center gap-1.5 text-[11px] font-medium text-neutral-400;
+  }
+  .sc-status i { @apply size-1.5 rounded-full bg-emerald-400; }
+  .sc-status.is-sold i { @apply bg-neutral-600; }
+  .sc-count { @apply absolute right-0 top-0 text-[11px] text-neutral-500; }
+  .sc-wish { @apply absolute -right-1 -top-1 z-10 flex size-8 items-center justify-center text-neutral-500 transition hover:text-white; }
+  .sc-wish.is-on { @apply text-rose-500; }
+  .sc-wish.is-on svg { fill: currentColor; }
+  .sc-flags { @apply pointer-events-none absolute bottom-0 left-0 z-10 flex flex-col items-start gap-1; }
+  .sc-flag { @apply text-[11px] font-semibold text-neutral-400; }
+  .sc-flag.is-sale { @apply text-rose-400; }
+  .sc-flag.is-new { @apply text-amber-300; }
+
+  .sc-body { @apply mt-5 min-w-0; }
+  .sc-kind { @apply flex items-center gap-2 text-[10px] uppercase tracking-[0.18em] text-neutral-500; }
+  .sc-kind i, .sc-meta i { @apply h-2.5 w-px shrink-0 bg-white/[0.12]; }
+  .sc-title {
+    @apply mt-1.5 block truncate text-[15px] sm:text-[16px] font-semibold tracking-[-0.01em] text-white underline-offset-4 hover:underline;
+  }
+  .sc-meta { @apply mt-1.5 flex min-w-0 items-center gap-2 text-[12px] text-neutral-500; }
+  .sc-capes { @apply mt-3 flex flex-wrap items-center gap-1; }
+  .sc-capes-more { @apply px-1 text-[11px] font-medium text-neutral-500; }
+
+  .sc-foot { @apply mt-4 flex items-center justify-between gap-3 border-t border-white/[0.06] pt-3.5; }
+  .sc-price { @apply flex min-w-0 items-baseline gap-2; }
+  .sc-price s { @apply text-[12px] text-neutral-600 tabular-nums; }
+  .sc-price strong { @apply text-[15px] sm:text-[17px] font-semibold tracking-[-0.01em] text-white tabular-nums; }
+  .sc-price small { @apply mr-0.5 text-[12px] font-medium text-neutral-500; }
+  .sc-card.is-sold .sc-price strong { @apply text-neutral-500 line-through; }
+  .sc-actions { @apply flex shrink-0 items-center gap-3 sm:gap-4; }
+  .sc-meta > span:last-child { @apply hidden sm:inline; }
+  .sc-meta > i:nth-last-child(2) { @apply hidden sm:block; }
+  .sc-icon-btn { @apply flex items-center text-neutral-500 transition hover:text-white disabled:opacity-25; }
+  .sc-view-btn {
+    @apply inline-flex items-center gap-1 text-[13px] font-medium text-white underline-offset-4 hover:underline;
+  }
+
+  /* ───────── 주문 / 결제 ───────── */
+  .ck-screen { @apply min-h-dvh bg-[#0a0a0b] pb-16 text-white; }
+  .ck-topbar {
+    @apply sticky top-0 z-30 mx-auto flex h-14 items-center justify-between border-b border-white/[0.07] bg-[#0a0a0b]/85 px-3 text-[13px] font-medium text-neutral-300 backdrop-blur-xl sm:px-6;
+    padding-top: env(safe-area-inset-top);
+  }
+  .ck-back { @apply flex size-9 items-center justify-center text-neutral-500 transition hover:text-white; }
+  .ck-wrap { @apply mx-auto max-w-xl px-6 pt-10 sm:pt-14; }
+  .ck-eyebrow { @apply text-[11px] font-medium uppercase tracking-[0.2em] text-neutral-500; }
+  .ck-title { @apply mt-2 text-[30px] font-semibold tracking-[-0.03em] sm:text-[36px]; }
+  .ck-sub { @apply mt-2 text-sm text-neutral-500; }
+  .ck-section { @apply mt-12; }
+  .ck-head { @apply flex items-center gap-4; }
+  .ck-head h2 { @apply shrink-0 text-[11px] font-medium uppercase tracking-[0.2em] text-neutral-400; }
+  .ck-head i { @apply h-px flex-1 bg-white/[0.08]; }
+  .ck-item { @apply flex items-center gap-5 border-b border-white/[0.06] py-5; }
+  .ck-item-media { @apply flex size-16 shrink-0 items-center justify-center overflow-hidden; }
+  .ck-item-media img { @apply size-full rounded-md object-cover; }
+  .ck-item-cat { @apply text-[10px] uppercase tracking-[0.18em] text-neutral-500; }
+  .ck-item-name { @apply mt-1 truncate text-[16px] font-semibold tracking-[-0.01em]; }
+  .ck-item-qty { @apply mt-1 text-[13px] text-neutral-500 tabular-nums; }
+  .ck-rows { @apply pt-1; }
+  .ck-row { @apply flex items-center justify-between border-b border-white/[0.06] py-4 text-[13px]; }
+  .ck-row dt { @apply text-neutral-500; }
+  .ck-row dd { @apply text-neutral-100 tabular-nums; }
+  .ck-row.is-total { @apply border-white/[0.14] py-5; }
+  .ck-row.is-total dt { @apply text-neutral-300; }
+  .ck-row.is-total dd { @apply text-[24px] font-semibold tracking-[-0.02em] text-white; }
+  .ck-field {
+    @apply mt-2 w-full border-0 border-b border-white/[0.14] bg-transparent text-[15px] text-white outline-none transition placeholder:text-neutral-600 focus:border-white;
+  }
+  .ck-pay { @apply mt-12 flex flex-col gap-5; }
+  .ck-primary {
+    @apply flex h-14 items-center justify-center gap-2 rounded-full bg-white text-[15px] font-semibold text-black transition hover:bg-neutral-200 disabled:bg-neutral-800 disabled:text-neutral-500;
+  }
+  .ck-text-btn {
+    @apply inline-flex items-center gap-1.5 text-[13px] font-medium text-neutral-300 underline-offset-[6px] transition hover:text-white hover:underline disabled:opacity-30;
+  }
+  .ck-note { @apply text-center text-[11px] text-neutral-600; }
+  .ck-cta { @apply mt-12 flex flex-col items-center gap-5; }
+  .ck-cta .ck-primary { @apply w-full; }
+  .ck-codes { @apply pt-1; }
+  .ck-codes li { @apply border-b border-white/[0.06] py-4; }
+  .ck-codes code { @apply block break-all font-mono text-[13px] text-white; }
+  .ck-row-btn { @apply flex w-full items-center gap-3 border-b border-white/[0.06] py-5 text-sm text-neutral-200 transition hover:opacity-70; }
+
+  /* ───────── 장바구니 ───────── */
+  .cart-fab {
+    @apply fixed bottom-5 right-4 z-40 flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-[13px] font-semibold text-black shadow-[0_10px_30px_-10px_rgba(0,0,0,0.5)] lg:bottom-8 lg:right-8;
+  }
+  .cart-scrim { @apply fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[2px]; }
+  .cart-sheet { @apply flex h-full w-full max-w-[420px] flex-col bg-[#0a0a0b] text-white; padding-top: env(safe-area-inset-top); }
+  .cart-head { @apply flex h-16 shrink-0 items-center justify-between border-b border-white/[0.08] px-6; }
+  .cart-head p { @apply text-[11px] font-medium uppercase tracking-[0.2em] text-neutral-300; }
+  .cart-head em { @apply ml-1 not-italic text-neutral-600; }
+  .cart-list { @apply flex-1 overflow-y-auto px-6; }
+  .cart-line { @apply flex items-center gap-4 border-b border-white/[0.06] py-5; }
+  .cart-qty { @apply flex items-center gap-3 text-neutral-400; }
+  .cart-qty span { @apply min-w-[1.25rem] text-center text-sm tabular-nums text-white; }
+  .cart-foot { @apply shrink-0 border-t border-white/[0.08] px-6 pt-5; padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
+  .cart-total { @apply flex items-baseline justify-between text-[13px] text-neutral-400; }
+  .cart-points { @apply mb-4 mt-1 text-right text-[11px] text-neutral-500 tabular-nums; }
+
   /* Support chat ??Channel Talk style */
   .support-chat-fab {
     @apply fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-full bg-white px-4 py-3 text-sm font-semibold text-black shadow-lg transition hover:scale-[1.02] active:scale-[0.98];

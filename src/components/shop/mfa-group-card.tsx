@@ -14,15 +14,9 @@ export function MfaGroupCard({ products, priceOf }: { products: ProductWithStock
   const min = priceOf(sorted[0]);
   const faces = sorted.slice(0, 3);
   return (
-    <motion.li
-      layout
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="mc-card mf-dark flex flex-col rounded-[14px] border bg-[#0b1020] p-3 transition hover:!border-white/70"
-      style={{ borderColor: "rgba(129,140,248,0.55)", boxShadow: "0 0 0 1px rgba(129,140,248,0.25), 0 0 28px rgba(99,102,241,0.18)" }}
-    >
+    <motion.li layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="sc-card is-group">
       <Link href={shopPath(base, `/product/${sorted[0].slug}`)} className="flex flex-1 flex-col outline-none">
-        <div className="relative h-[180px] overflow-hidden rounded-[10px] bg-[radial-gradient(circle_at_50%_30%,rgba(99,102,241,0.28),transparent_70%)] sm:h-[210px]">
+        <div className="sc-media">
           <div className="absolute inset-x-0 bottom-0 flex items-end justify-center">
             {faces.map((p, i) => (
               // eslint-disable-next-line @next/next/no-img-element
@@ -31,7 +25,7 @@ export function MfaGroupCard({ products, priceOf }: { products: ProductWithStock
                 src={`/api/mc-account/${encodeURIComponent(p.id)}?asset=skin&v=${encodeURIComponent(p.mcVersion ?? "0")}`}
                 alt=""
                 loading="lazy"
-                className="h-[150px] w-auto object-contain object-bottom sm:h-[180px]"
+                className="h-[150px] w-auto object-contain object-bottom sm:h-[170px]"
                 style={{
                   imageRendering: "pixelated",
                   marginLeft: i ? -46 : 0,
@@ -42,24 +36,29 @@ export function MfaGroupCard({ products, priceOf }: { products: ProductWithStock
               />
             ))}
           </div>
-          <span className="absolute left-0 top-0 z-10 inline-flex items-center gap-1 rounded-md border border-[rgba(129,140,248,0.5)] bg-[rgba(20,22,58,0.9)] px-2 py-1 text-[11px] font-bold leading-none text-[#c7d2fe]">
-            <Layers className="size-3" /> MFA
+          <span className="sc-status">
+            <Layers className="size-3" /> MFA 묶음
           </span>
-          <span className="absolute right-0 top-0 z-10 rounded-md bg-[rgba(0,0,0,0.6)] px-2 py-1 text-[11px] font-bold leading-none text-white">
-            {products.length}개 계정
-          </span>
-          <span className="absolute bottom-0 right-0 z-10 inline-flex items-baseline gap-0.5 rounded-lg bg-white px-2 py-1 shadow-lg">
-            <span className="text-[11px] font-bold text-neutral-500">₩</span>
-            <span className="text-sm font-extrabold text-black">{min.toLocaleString("ko-KR")}</span>
-            <span className="text-[11px] font-bold text-neutral-500">~</span>
-          </span>
+          <span className="sc-count">{products.length}개 계정</span>
         </div>
-        <div className="mt-3 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate text-[15px] font-extrabold text-white">MFA 마인크래프트 계정</p>
-            <p className="mt-0.5 text-xs text-neutral-400">상세에서 닉네임 · 망토를 보고 골라 사요</p>
+        <div className="sc-body">
+          <p className="sc-kind">
+            <span>마인크래프트 계정</span>
+          </p>
+          <p className="sc-title">MFA 계정 골라 사기</p>
+          <p className="sc-meta">
+            <span>상세에서 닉네임 · 망토를 보고 골라요</span>
+          </p>
+        </div>
+        <div className="sc-foot">
+          <div className="sc-price">
+            <strong>
+              <small>₩</small>
+              {min.toLocaleString("ko-KR")}
+              <small>~</small>
+            </strong>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-indigo-500 px-2.5 py-1.5 text-xs font-bold text-white">
+          <span className="sc-view-btn">
             고르기 <ChevronRight className="size-3.5" />
           </span>
         </div>

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Copy, Loader2, MessageSquarePlus, ShoppingBag } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Copy, Loader2, MessageSquarePlus, ShoppingBag } from "lucide-react";
 import type { ProductWithStock } from "@/lib/types";
 import { formatKRW } from "@/lib/utils";
 import { productDiscountPercent } from "@/lib/pricing";
@@ -183,228 +183,230 @@ export function CheckoutClient({
 
   if (done) {
     return (
-      <div className="mx-auto min-h-dvh max-w-lg px-4 py-8">
-        <div className="rounded-3xl border border-emerald-500/25 bg-emerald-500/10 p-6 text-center">
-          <p className="text-lg font-bold text-emerald-100">구매 완료</p>
-          <p className="mt-1 text-sm text-emerald-200/80">
-            {codes.length > 0 ? `${codes.length}개 상품이 발급됐어요` : "주문이 완료됐어요"}
-          </p>
+      <div className="ck-screen">
+        <div className="ck-wrap">
+          <p className="ck-eyebrow">주문 완료</p>
+          <h1 className="ck-title">구매가 완료됐어요</h1>
+          <p className="ck-sub">{codes.length > 0 ? `${codes.length}개 상품이 발급됐어요` : "주문이 접수됐어요"}</p>
+
           {codes.length > 0 ? (
-            <div className="mt-4 space-y-2 text-left">
-              {codes.map((c) => (
-                <code
-                  key={c}
-                  className="block break-all rounded-xl border border-white/10 bg-black/40 px-3 py-2 font-mono text-xs text-white"
+            <section className="ck-section">
+              <header className="ck-head">
+                <h2>발급 코드</h2>
+                <i aria-hidden />
+                <button
+                  type="button"
+                  className="ck-text-btn"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(codes.join("\n")).then(() => {
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 1500);
+                    });
+                  }}
                 >
-                  {c}
-                </code>
-              ))}
-            </div>
+                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  {copied ? "복사됨" : "전체 복사"}
+                </button>
+              </header>
+              <ul className="ck-codes">
+                {codes.map((c) => (
+                  <li key={c}>
+                    <code>{c}</code>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ) : null}
-          {codes.length > 0 ? (
-            <button
-              type="button"
-              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-4 py-2 text-sm text-white"
-              onClick={() => {
-                void navigator.clipboard.writeText(codes.join("\n")).then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                });
-              }}
-            >
-              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-              {copied ? "복사됨" : "전체 복사"}
-            </button>
-          ) : null}
-          <div className="mt-6 flex flex-col gap-2">
-            <Link
-              href={shopPath(base, "/dashboard?tab=history")}
-              className="rounded-2xl bg-white py-3 text-sm font-semibold text-black"
-            >
+
+          <div className="ck-cta">
+            <Link href={shopPath(base, "/dashboard?tab=history")} className="ck-primary">
               구매 내역 보기
             </Link>
-            <Link
-              href={shopPath(base, "/dashboard?tab=products")}
-              className="rounded-2xl border border-white/15 py-3 text-sm text-neutral-300"
-            >
-              쇼핑 계속하기
+            <Link href={shopPath(base, "/dashboard?tab=products")} className="ck-text-btn">
+              쇼핑 계속하기 <ArrowRight className="size-3.5" />
             </Link>
-            {orderId ? (
-              reviewDone ? (
-                <p className="rounded-2xl border border-emerald-400/25 bg-emerald-400/10 py-3 text-sm font-semibold text-emerald-300">
-                  후기를 등록했어요. 감사합니다!
-                </p>
+          </div>
+
+          {orderId ? (
+            <section className="ck-section">
+              <header className="ck-head">
+                <h2>후기</h2>
+                <i aria-hidden />
+              </header>
+              {reviewDone ? (
+                <p className="py-4 text-sm text-emerald-400">후기를 등록했어요. 감사합니다!</p>
               ) : reviewOpen ? (
-                <div className="space-y-2 rounded-2xl border border-white/15 p-3 text-left">
+                <div className="space-y-3 pt-3">
                   <textarea
                     value={reviewBody}
                     onChange={(e) => setReviewBody(e.target.value.slice(0, 500))}
                     rows={3}
                     autoFocus
                     placeholder="제품에 대한 솔직한 후기를 남겨주세요. (5자 이상)"
-                    className="w-full resize-y rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm text-white outline-none placeholder:text-neutral-600 focus:border-white/25"
+                    className="ck-field resize-y py-3"
                   />
                   {reviewError ? <p className="text-xs text-red-400">{reviewError}</p> : null}
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-5">
                     <button
                       type="button"
                       disabled={reviewBusy || reviewBody.trim().length < 5}
                       onClick={() => void submitReview()}
-                      className="flex-1 rounded-xl bg-white py-2.5 text-sm font-semibold text-black disabled:opacity-40"
+                      className="ck-primary flex-1"
                     >
                       {reviewBusy ? "등록 중…" : "후기 등록"}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setReviewOpen(false)}
-                      className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-neutral-400"
-                    >
+                    <button type="button" onClick={() => setReviewOpen(false)} className="ck-text-btn">
                       취소
                     </button>
                   </div>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setReviewOpen(true)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-white/15 py-3 text-sm text-neutral-300"
-                >
+                <button type="button" onClick={() => setReviewOpen(true)} className="ck-row-btn">
                   <MessageSquarePlus className="size-4" />
-                  후기 바로 작성하기
+                  <span>후기 바로 작성하기</span>
+                  <ArrowRight className="ml-auto size-4" />
                 </button>
-              )
-            ) : null}
-          </div>
+              )}
+            </section>
+          ) : null}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-4">
-      <div className="mb-4 flex items-center gap-2">
-        <Link
-          href={shopPath(base, `/product/${product.slug}`)}
-          className="flex size-10 items-center justify-center rounded-full border border-white/10 text-neutral-300"
-        >
+    <div className="ck-screen">
+      <header className="ck-topbar">
+        <Link href={shopPath(base, `/product/${product.slug}`)} className="ck-back" aria-label="뒤로">
           <ArrowLeft className="size-4" />
         </Link>
-        <h1 className="text-lg font-bold text-white">주문 / 결제</h1>
-      </div>
+        <span>주문 / 결제</span>
+        <span className="size-9" aria-hidden />
+      </header>
 
-      <div className="overflow-hidden rounded-3xl border border-white/10 bg-[#111214]">
-        <div className="flex gap-3 border-b border-white/8 p-4">
-          <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-black/40">
-            {imageUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={imageUrl} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
-            ) : (
-              <ShoppingBag className="size-7 text-neutral-600" />
-            )}
+      <div className="ck-wrap">
+        <p className="ck-eyebrow">Checkout</p>
+        <h1 className="ck-title">주문 확인</h1>
+
+        <section className="ck-section">
+          <header className="ck-head">
+            <h2>주문 상품</h2>
+            <i aria-hidden />
+          </header>
+          <div className="ck-item">
+            <div className="ck-item-media">
+              {imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={imageUrl} alt="" referrerPolicy="no-referrer" />
+              ) : (
+                <ShoppingBag className="size-6 text-neutral-600" strokeWidth={1.25} />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="ck-item-cat">{product.category}</p>
+              <p className="ck-item-name">{product.name}</p>
+              <p className="ck-item-qty">
+                {formatKRW(unit)} · {qty}개
+              </p>
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] text-neutral-500">{product.category}</p>
-            <p className="truncate font-semibold text-white">{product.name}</p>
-            <p className="mt-1 text-sm text-neutral-400">
-              {formatKRW(unit)} × {qty}
-            </p>
+        </section>
+
+        <section className="ck-section">
+          <header className="ck-head">
+            <h2>결제 금액</h2>
+            <i aria-hidden />
+          </header>
+          <dl className="ck-rows">
+            <Row label="상품금액" value={formatKRW(unit * qty)} />
+            {discount > 0 ? <Row label="할인" value={`-${discount}%`} accent /> : null}
+            {user ? <Row label="보유 포인트" value={formatKRW(user.points)} /> : null}
+            <Row label="총 결제금액" value={formatKRW(total)} bold />
+          </dl>
+        </section>
+
+        {userLoading ? (
+          <div className="flex justify-center py-12">
+            <Loader2 className="size-5 animate-spin text-neutral-500" />
           </div>
-        </div>
+        ) : !user ? (
+          <section className="ck-section">
+            <header className="ck-head">
+              <h2>로그인</h2>
+              <i aria-hidden />
+            </header>
+            <p className="pb-4 pt-3 text-sm text-neutral-500">결제하려면 로그인해 주세요.</p>
+            <UserAuthPanel shopSlug={shopSlug} />
+          </section>
+        ) : (
+          <>
+            {product.buyerInput ? (
+              <section className="ck-section">
+                <header className="ck-head">
+                  <h2>
+                    {product.buyerInput.label} <span className="text-rose-400">*</span>
+                  </h2>
+                  <i aria-hidden />
+                </header>
+                <input
+                  value={extra}
+                  onChange={(e) => setExtra(e.target.value)}
+                  type={product.buyerInput.kind === "email" ? "email" : product.buyerInput.kind === "url" ? "url" : "text"}
+                  inputMode={product.buyerInput.kind === "email" ? "email" : product.buyerInput.kind === "url" ? "url" : "text"}
+                  placeholder={placeholderFor(product.buyerInput)}
+                  maxLength={300}
+                  className="ck-field h-14"
+                />
+                <p className="pt-2 text-xs text-neutral-500">구매 후 이 정보로 처리해 드려요. 정확하게 적어 주세요.</p>
+              </section>
+            ) : null}
 
-        <div className="space-y-3 p-4">
-          <Row label="상품금액" value={formatKRW(unit * qty)} />
-          {discount > 0 ? <Row label="할인" value={`-${discount}%`} accent /> : null}
-          <Row label="결제금액" value={formatKRW(total)} bold />
-          {user ? <Row label="보유 포인트" value={formatKRW(user.points)} /> : null}
-        </div>
-      </div>
-
-      {userLoading ? (
-        <div className="flex justify-center py-10">
-          <Loader2 className="size-6 animate-spin text-neutral-500" />
-        </div>
-      ) : !user ? (
-        <div className="mt-5 space-y-3">
-          <p className="text-sm text-neutral-400">결제하려면 로그인해 주세요.</p>
-          <UserAuthPanel shopSlug={shopSlug} />
-        </div>
-      ) : (
-        <div className="mt-5 space-y-3">
-          {error ? <p className="text-sm text-red-400">{error}</p> : null}
-          {soldOut ? (
-            <p className="rounded-2xl border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">
-              재고가 부족해요. 수량을 줄이거나 다른 상품을 선택해 주세요.
-            </p>
-          ) : null}
-          {product.buyerInput ? (
-            <label className="block space-y-1.5">
-              <span className="text-sm font-semibold text-white">
-                {product.buyerInput.label} <span className="text-red-300">*</span>
-              </span>
-              <input
-                value={extra}
-                onChange={(e) => setExtra(e.target.value)}
-                type={product.buyerInput.kind === "email" ? "email" : product.buyerInput.kind === "url" ? "url" : "text"}
-                inputMode={product.buyerInput.kind === "email" ? "email" : product.buyerInput.kind === "url" ? "url" : "text"}
-                placeholder={placeholderFor(product.buyerInput)}
-                maxLength={300}
-                className="h-12 w-full rounded-xl border border-white/15 bg-black/30 px-4 text-[15px] text-white outline-none focus:border-white/40"
+            <div className="ck-pay">
+              {error ? <p className="text-sm text-red-400">{error}</p> : null}
+              {soldOut ? (
+                <p className="border-l-2 border-red-500 pl-3 text-sm text-red-300">
+                  재고가 부족해요. 수량을 줄이거나 다른 상품을 선택해 주세요.
+                </p>
+              ) : null}
+              <TermsConsent
+                checked={agree}
+                onChange={(v) => {
+                  setAgree(v);
+                  if (v) setError(null);
+                }}
+                className="text-neutral-300"
               />
-              <span className="block text-xs text-neutral-400">구매 후 이 정보로 처리해 드려요. 정확하게 적어 주세요.</span>
-            </label>
-          ) : null}
-          <TermsConsent checked={agree} onChange={(v) => { setAgree(v); if (v) setError(null); }} className="text-neutral-200" />
-          <button
-            type="button"
-            disabled={busy || soldOut || !agree || extraMissing || user.points < total}
-            onClick={() => void payWithPoints()}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-3.5 text-sm font-bold text-black disabled:opacity-40"
-          >
-            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-            {user.points < total ? "포인트 부족" : `포인트로 ${formatKRW(total)} 결제`}
-          </button>
-          <button
-            type="button"
-            disabled={busy || soldOut || !agree}
-            onClick={() => void payWithTransfer()}
-            className="w-full rounded-2xl border border-white/15 py-3.5 text-sm font-semibold text-neutral-200 disabled:opacity-40"
-          >
-            계좌이체로 결제
-          </button>
-          <p className="text-center text-[11px] text-neutral-600">
-            바로구매는 이 결제 화면에서만 확정됩니다.
-          </p>
-        </div>
-      )}
+              <button
+                type="button"
+                disabled={busy || soldOut || !agree || extraMissing || user.points < total}
+                onClick={() => void payWithPoints()}
+                className="ck-primary w-full"
+              >
+                {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+                {user.points < total ? "포인트 부족" : `포인트로 ${formatKRW(total)} 결제`}
+              </button>
+              <button
+                type="button"
+                disabled={busy || soldOut || !agree}
+                onClick={() => void payWithTransfer()}
+                className="ck-text-btn mx-auto"
+              >
+                계좌이체로 결제하기 <ArrowRight className="size-3.5" />
+              </button>
+              <p className="ck-note">바로구매는 이 결제 화면에서만 확정됩니다.</p>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
 
-function Row({
-  label,
-  value,
-  bold,
-  accent,
-}: {
-  label: string;
-  value: string;
-  bold?: boolean;
-  accent?: boolean;
-}) {
+function Row({ label, value, bold, accent }: { label: string; value: string; bold?: boolean; accent?: boolean }) {
   return (
-    <div className="flex items-center justify-between text-sm">
-      <span className="text-neutral-500">{label}</span>
-      <span
-        className={
-          bold
-            ? "text-base font-bold text-white"
-            : accent
-              ? "font-semibold text-red-400"
-              : "text-neutral-200"
-        }
-      >
-        {value}
-      </span>
+    <div className={`ck-row ${bold ? "is-total" : ""}`}>
+      <dt>{label}</dt>
+      <dd className={accent ? "text-rose-400" : undefined}>{value}</dd>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { ArrowDownUp, Check, Copy, Crown, Search, Gem, Handshake, LayoutGrid, Plus, Star, Tag, Trophy, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { MC_RESALE_CATEGORY, mcAccountCategory } from "@/lib/mc-account";
@@ -168,15 +169,15 @@ export function ShopProductsTab({
           <dl className="sp-hero-stats">
             <div>
               <dt>보유 포인트</dt>
-              <dd>{formatKRW(userPoints)}</dd>
+              <dd><AnimatedNumber value={userPoints} format={formatKRW} /></dd>
             </div>
             <div>
               <dt>찜한 상품</dt>
-              <dd>{wishlistIds.size}개</dd>
+              <dd><AnimatedNumber value={wishlistIds.size} />개</dd>
             </div>
             <div>
               <dt>전체 상품</dt>
-              <dd>{products.length}개</dd>
+              <dd><AnimatedNumber value={products.length} />개</dd>
             </div>
           </dl>
         </div>

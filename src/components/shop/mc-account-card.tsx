@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Heart, ShoppingCart, User } from "lucide-react";
+import { ArrowUpRight, Check, Heart, ShoppingCart, User } from "lucide-react";
 import { GeoPlaceholder } from "./geo";
 import type { ProductWithStock, StockStatus } from "@/lib/types";
 import type { McAccountInfo, McCapeInfo } from "@/lib/mc-account";
@@ -297,9 +297,7 @@ export function McAccountCard({
           </strong>
         </div>
         <div className="sc-actions">
-          <button type="button" disabled={soldOut} aria-label="장바구니 담기" onClick={onAddToCart} className="sc-icon-btn">
-            <ShoppingCart className="size-4" />
-          </button>
+          <CartIconButton disabled={soldOut} onAdd={onAddToCart} />
           <ViewWrap href={href} onView={onView} className="sc-view-btn">
             {soldOut ? "보기" : "구매"}
             <ArrowUpRight className="size-3.5" />
@@ -332,5 +330,29 @@ function ViewWrap({
     <Link href={href} className={className}>
       {children}
     </Link>
+  );
+}
+
+/** 장바구니 담기 — 누르면 잠깐 체크로 바뀌어 담긴 걸 알려줘요 */
+function CartIconButton({ disabled, onAdd }: { disabled?: boolean; onAdd?: () => void }) {
+  const [added, setAdded] = useState(false);
+  useEffect(() => {
+    if (!added) return;
+    const t = window.setTimeout(() => setAdded(false), 1200);
+    return () => window.clearTimeout(t);
+  }, [added]);
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={added ? "장바구니에 담았어요" : "장바구니 담기"}
+      onClick={() => {
+        onAdd?.();
+        setAdded(true);
+      }}
+      className={`sc-icon-btn ${added ? "is-added" : ""}`}
+    >
+      {added ? <Check key="ok" className="ux-check-pop size-4" /> : <ShoppingCart key="cart" className="size-4" />}
+    </button>
   );
 }

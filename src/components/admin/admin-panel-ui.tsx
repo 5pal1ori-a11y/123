@@ -5,7 +5,7 @@ import { fadeUp, vxTransition } from "@/lib/motion";
 
 export type StatItem = {
   label: string;
-  value: string | number;
+  value: React.ReactNode;
   warn?: boolean;
 };
 

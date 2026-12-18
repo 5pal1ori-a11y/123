@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Crown, Gift, Loader2, Medal, Sparkles, Trophy } from "lucide-react";
@@ -144,7 +145,7 @@ export function UserLeaderboardTab({
             <span className="font-bold">{mine.rank}등</span>
             {total > 0 ? <span className="text-sky-200/70"> / {total}명</span> : null}
           </p>
-          <p className="shrink-0 text-sm font-bold text-white">{formatKRW(mine.amount)}</p>
+          <p className="shrink-0 text-sm font-bold text-white"><AnimatedNumber value={mine.amount} format={formatKRW} /></p>
         </div>
       ) : !loading ? (
         <p className="rounded-2xl border border-white/8 bg-white/[0.02] px-4 py-3 text-sm text-neutral-500">
@@ -195,7 +196,7 @@ export function UserLeaderboardTab({
                     row.rank === 1 ? "text-amber-200" : "text-white",
                   )}
                 >
-                  {formatKRW(row.amount)}
+                  <AnimatedNumber value={row.amount} format={formatKRW} />
                 </p>
               </motion.li>
             );

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -671,12 +672,12 @@ export function ChargePageClient({
                 <ChargeOrb active amountLabel={formatKRW(user.points)} subLabel="balance" size="lg" />
                 <div className="charge-balance-meta">
                   <h2>내 포인트</h2>
-                  <p>{formatKRW(user.points)}</p>
+                  <p><AnimatedNumber value={user.points} format={formatKRW} /></p>
                   <span>누적 충전 {formatKRW(user.totalCharged)}</span>
                   {amount > 0 ? (
                     <span className="charge-after">
                       <ArrowRight className="size-3.5" />
-                      충전 후 {formatKRW(user.points + amount)}
+                      충전 후 <AnimatedNumber value={user.points + amount} format={formatKRW} intro={false} />
                     </span>
                   ) : null}
                 </div>

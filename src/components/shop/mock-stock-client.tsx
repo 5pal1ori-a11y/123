@@ -94,7 +94,7 @@ export function MockStockClient() {
           <button onClick={() => act("buy")} disabled={busy || !sel} className="rounded-2xl bg-rose-500 py-3 text-sm font-bold text-white disabled:opacity-50">사기</button>
           <button onClick={() => act("sell")} disabled={busy || !sel || !pos} className="rounded-2xl bg-sky-500 py-3 text-sm font-bold text-white disabled:opacity-50">팔기</button>
         </div>
-        {msg && <p className={`mt-2 text-center text-sm font-medium ${msg.ok ? "text-emerald-500" : "text-rose-500"}`}>{msg.t}</p>}
+        {msg && <p key={msg.t} className={`ux-feedback ${msg.ok ? "is-ok" : "is-err"} mt-2 text-center text-sm font-medium ${msg.ok ? "text-emerald-500" : "text-rose-500"}`}>{msg.t}</p>}
       </div>
 
       {d.mine && d.mine.positions.length > 0 && (

@@ -75,7 +75,7 @@ export function RentalClient() {
         ) : null}
       </div>
 
-      {msg && <p className={`text-center text-sm font-medium ${msg.ok ? "text-emerald-500" : "text-rose-500"}`}>{msg.t}</p>}
+      {msg && <p key={msg.t} className={`ux-feedback ${msg.ok ? "is-ok" : "is-err"} text-center text-sm font-medium ${msg.ok ? "text-emerald-500" : "text-rose-500"}`}>{msg.t}</p>}
 
       {active.length > 0 && (
         <div className="space-y-2">

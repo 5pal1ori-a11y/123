@@ -69,11 +69,23 @@ export function GeoArt() {
     <svg viewBox="0 0 220 160" className="geo-art" aria-hidden>
       <line x1="0" y1="120" x2="220" y2="120" stroke="currentColor" strokeWidth="1" opacity="0.12" />
       <line x1="150" y1="0" x2="150" y2="160" stroke="currentColor" strokeWidth="1" opacity="0.12" />
-      <circle cx="150" cy="120" r="54" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.18" />
-      <circle cx="150" cy="120" r="30" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.25" />
-      <rect x="92" y="34" width="34" height="34" rx="6" fill={ACCENT} transform="rotate(12 109 51)" />
-      <circle cx="176" cy="54" r="11" fill="currentColor" />
-      <path d="M58 104 l14 24 h-28 z" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.5" />
+      <g className="ga-orbit">
+        <circle cx="150" cy="120" r="54" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.18" />
+        <circle cx="150" cy="120" r="30" fill="none" stroke="currentColor" strokeWidth="1" opacity="0.25" strokeDasharray="3 5" />
+      </g>
+      <g className="ga-hover-sq">
+        <g className="ga-float-a">
+          <rect x="92" y="34" width="34" height="34" rx="6" fill={ACCENT} transform="rotate(12 109 51)" />
+        </g>
+      </g>
+      <g className="ga-hover-dot">
+        <g className="ga-float-b">
+          <circle cx="176" cy="54" r="11" fill="currentColor" />
+        </g>
+      </g>
+      <g className="ga-hover-tri">
+        <path d="M58 104 l14 24 h-28 z" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.5" />
+      </g>
       <circle cx="150" cy="120" r="3.5" fill={ACCENT} />
     </svg>
   );

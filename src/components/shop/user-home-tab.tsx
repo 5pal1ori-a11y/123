@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
@@ -122,12 +123,12 @@ export function UserHomeTab({
             <Wallet className="size-4" />
           </div>
           <strong className="hx-wallet-amount">
-            <CountUp value={points} />
+            <AnimatedNumber value={points} format={formatKRW} />
           </strong>
           <dl className="hx-wallet-meta">
             <div>
               <dt>누적 충전</dt>
-              <dd>{formatKRW(totalCharged)}</dd>
+              <dd><AnimatedNumber value={totalCharged} format={formatKRW} /></dd>
             </div>
           </dl>
           <button type="button" className="ux-btn is-accent w-full" onClick={() => onSwitchTab("charge")}>
@@ -141,9 +142,9 @@ export function UserHomeTab({
       <section className="hx-stats">
         {[
           { icon: Crown, label: "회원 등급", value: tierLoading ? "…" : (tier?.name ?? "일반") },
-          { icon: TrendingUp, label: "누적 충전", value: formatKRW(totalCharged) },
-          { icon: Receipt, label: "최근 구매", value: ordersLoading ? "…" : `${recentOrders.length}건` },
-          { icon: Percent, label: "진행 중 이벤트", value: `${activeEvents.length}개` },
+          { icon: TrendingUp, label: "누적 충전", value: <AnimatedNumber value={totalCharged} format={formatKRW} /> },
+          { icon: Receipt, label: "최근 구매", value: ordersLoading ? "…" : <><AnimatedNumber value={recentOrders.length} />건</> },
+          { icon: Percent, label: "진행 중 이벤트", value: <><AnimatedNumber value={activeEvents.length} />개</> },
         ].map((f, i) => {
           const Icon = f.icon;
           return (
@@ -307,27 +308,6 @@ function Greeting() {
     setText(h < 6 ? "늦은 밤이에요" : h < 12 ? "좋은 아침이에요" : h < 18 ? "좋은 오후예요" : "좋은 저녁이에요");
   }, []);
   return <>{text}</>;
-}
-
-function CountUp({ value }: { value: number }) {
-  const reduce = useReducedMotion();
-  const [n, setN] = useState(value);
-  useEffect(() => {
-    if (reduce) {
-      setN(value);
-      return;
-    }
-    const start = performance.now();
-    let raf = 0;
-    const tick = (t: number) => {
-      const p = Math.min(1, (t - start) / 900);
-      setN(Math.round(value * (1 - (1 - p) ** 3)));
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [value, reduce]);
-  return <>{formatKRW(n)}</>;
 }
 
 function CardHead({

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Coins, Crown, Loader2, Lock, Ticket } from "lucide-react";
 
@@ -112,23 +113,23 @@ export function SeasonPassClient() {
           <div className="mt-4 flex items-center gap-4">
             <div className="flex items-baseline gap-1">
               <span className="text-sm font-bold text-[#7257e8]">Lv.</span>
-              <span className="text-4xl font-black" style={text}>{lv}</span>
+              <span className="text-4xl font-black" style={text}><AnimatedNumber value={lv} duration={0.7} /></span>
               <span className="text-sm font-bold" style={muted}>/ {d.maxLevel}</span>
             </div>
             <div className="flex-1">
               <div className="mb-1 flex justify-between text-xs font-semibold" style={muted}>
                 <span>{lv >= d.maxLevel ? "최고 레벨!" : `다음 레벨까지 ${d.xpPerLevel - pct} XP`}</span>
-                <span>누적 {(d.xp?.total ?? 0).toLocaleString("ko-KR")} XP</span>
+                <span>누적 <AnimatedNumber value={d.xp?.total ?? 0} /> XP</span>
               </div>
               <div className="h-3 overflow-hidden rounded-full" style={{ background: "rgba(127,127,127,0.18)" }}>
-                <div className="h-full rounded-full bg-[#7257e8]" style={{ width: `${Math.max(3, pct)}%` }} />
+                <div className="ux-bar-fill h-full rounded-full bg-[#7257e8]" style={{ width: `${Math.max(3, pct)}%` }} />
               </div>
             </div>
           </div>
         ) : null}
       </div>
 
-      {msg && <p className={`text-center text-sm font-medium ${msg.ok ? "text-emerald-500" : "text-rose-500"}`}>{msg.t}</p>}
+      {msg && <p key={msg.t} className={`ux-feedback ${msg.ok ? "is-ok" : "is-err"} text-center text-sm font-medium ${msg.ok ? "text-emerald-500" : "text-rose-500"}`}>{msg.t}</p>}
 
       <div className="glass p-4">
         <div className="flex">

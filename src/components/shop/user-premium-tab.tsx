@@ -128,7 +128,7 @@ export function UserPremiumTab({
         })}
       </div>
 
-      {msg ? <p className={`text-sm ${msg.ok ? "text-emerald-500" : "text-red-500"}`}>{msg.text}</p> : null}
+      {msg ? <p key={msg.text} className={`ux-feedback ${msg.ok ? "is-ok" : "is-err"} text-sm ${msg.ok ? "text-emerald-500" : "text-red-500"}`}>{msg.text}</p> : null}
 
       {confirm ? (
         <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/60 p-4" onClick={() => setConfirm(null)}>

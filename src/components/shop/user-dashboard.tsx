@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { PageAside, SPLIT_TABS } from "./page-aside";
 import { GeoPlaceholder } from "./geo";
 import { UserPremiumTab } from "./user-premium-tab";
@@ -25,7 +26,6 @@ import {
   Crown,
   Home,
   LayoutGrid,
-  Loader2,
   Link2,
   LogOut,
   Moon,
@@ -42,7 +42,6 @@ import {
   Medal,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { vxTransitionMobile } from "@/lib/motion";
 import { useShopUser } from "./user-context";
 import { ChargePageClient } from "./charge-page-client";
 import {
@@ -653,7 +652,7 @@ export function UserDashboard({
   }
 
   const reduceMotion = useReducedMotion();
-  const tabTransition = reduceMotion ? { duration: 0 } : vxTransitionMobile;
+  const tabTransition = reduceMotion ? { duration: 0 } : { duration: 0.26, ease: [0.22, 1, 0.36, 1] as const };
 
   function trackPointer(e: React.PointerEvent<HTMLDivElement>) {
     if (reduceMotion || e.pointerType !== "mouse") return;
@@ -698,7 +697,7 @@ export function UserDashboard({
         <button type="button" className="udx-side-wallet" onClick={() => switchTab("charge")}>
           <span className="min-w-0">
             <small>보유 포인트</small>
-            <b className="tabular-nums">{formatKRW(viewer.points)}</b>
+            <b className="tabular-nums"><AnimatedNumber value={viewer.points} format={formatKRW} /></b>
           </span>
           <span className="udx-side-wallet-cta">
             충전
@@ -878,7 +877,7 @@ export function UserDashboard({
               <span className="udx-coin-icon">
                 <Coins className="size-3.5" />
               </span>
-              <span className="tabular-nums">{formatKRW(viewer.points)}</span>
+              <span className="tabular-nums"><AnimatedNumber value={viewer.points} format={formatKRW} intro={false} /></span>
             </motion.button>
             <div className="relative">
               <button
@@ -992,17 +991,23 @@ export function UserDashboard({
         ) : null}
 
         {loading ? (
-          <div className="flex min-h-[50vh] items-center justify-center">
-            <Loader2 className="size-8 animate-spin text-sky-300/80" />
+          <div className="ux-page-skel" aria-busy="true" aria-label="불러오는 중">
+            <span className="ux-skel h-28" />
+            <div className="ux-page-skel-row">
+              <span className="ux-skel h-20" />
+              <span className="ux-skel h-20" />
+              <span className="ux-skel h-20" />
+            </div>
+            <span className="ux-skel h-56" />
           </div>
         ) : (
           <AnimatePresence mode="wait">
             <motion.div
               key={tab}
               className={tab === "main" ? undefined : `ud-tab ${SPLIT_TABS.has(tab) ? "ux-split" : ""}`}
-              initial={reduceMotion ? false : { opacity: 0, y: 18, filter: "blur(8px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -8, filter: "blur(6px)" }}
+              initial={reduceMotion ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -4, transition: { duration: 0.12 } }}
               transition={tabTransition}
             >
               <div className="ux-split-main">
@@ -1407,7 +1412,7 @@ export function UserDashboard({
               <button type="button" className="udx-sheet-wallet" onClick={() => switchTab("charge")}>
                 <span>
                   <small>보유 포인트</small>
-                  <b className="tabular-nums">{formatKRW(viewer.points)}</b>
+                  <b className="tabular-nums"><AnimatedNumber value={viewer.points} format={formatKRW} /></b>
                 </span>
                 <span className="udx-sheet-wallet-cta">
                   <Coins className="size-4" />

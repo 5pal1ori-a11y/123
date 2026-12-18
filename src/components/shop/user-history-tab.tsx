@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useState } from "react";
 import { Check, Copy, Loader2, MessageSquarePlus, ShoppingBag, Coins, BarChart3 } from "lucide-react";
 import { shopHeaders } from "@/lib/shop-client";
@@ -173,12 +174,12 @@ export function UserHistoryTab({
                     <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
                       <div>
                         <p className="text-xs text-neutral-500">충전</p>
-                        <p className="font-bold text-white">{formatKRW(row.chargeTotal)}</p>
+                        <p className="font-bold text-white"><AnimatedNumber value={row.chargeTotal} format={formatKRW} /></p>
                         <p className="text-[11px] text-neutral-600">{row.chargeCount}건</p>
                       </div>
                       <div>
                         <p className="text-xs text-neutral-500">구매</p>
-                        <p className="font-bold text-white">{formatKRW(row.purchaseTotal)}</p>
+                        <p className="font-bold text-white"><AnimatedNumber value={row.purchaseTotal} format={formatKRW} /></p>
                         <p className="text-[11px] text-neutral-600">{row.purchaseCount}건</p>
                       </div>
                     </div>

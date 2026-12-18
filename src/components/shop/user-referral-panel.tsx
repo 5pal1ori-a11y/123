@@ -159,7 +159,7 @@ export function UserReferralPanel({ shopSlug, onApplied }: { shopSlug: string; o
             </PanelPrimaryBtn>
           </form>
         )}
-        {msg ? <p className={`text-xs ${msg.ok ? "text-emerald-300" : "text-red-300"}`}>{msg.text}</p> : null}
+        {msg ? <p key={msg.text} className={`ux-feedback ${msg.ok ? "is-ok" : "is-err"} text-xs ${msg.ok ? "text-emerald-300" : "text-red-300"}`}>{msg.text}</p> : null}
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { GeoPlaceholder } from "@/components/shop/geo";
 
 import { useEffect, useMemo, useState } from "react";
@@ -225,7 +226,7 @@ export function ProductDetailView({
           className="pd-cart-fab"
         >
           <ShoppingCart className="size-3.5" />
-          장바구니 <b className="tabular-nums">{cartCount}</b>
+          장바구니 <b key={cartCount} className="ux-bump tabular-nums">{cartCount}</b>
         </motion.button>
       ) : null}
 
@@ -274,7 +275,7 @@ export function ProductDetailView({
                 <span className="text-sm text-neutral-500 line-through tabular-nums">{formatKRW(product.price)}</span>
               </div>
             ) : null}
-            <p className="pd-price">{formatKRW(finalPrice)}</p>
+            <p className="pd-price"><AnimatedNumber value={finalPrice} format={formatKRW} intro={false} /></p>
           </div>
 
 
@@ -340,7 +341,7 @@ export function ProductDetailView({
             </div>
             <div className="pd-order-row is-total">
               <span>총 결제금액</span>
-              <b>{formatKRW(total)}</b>
+              <b><AnimatedNumber value={total} format={formatKRW} intro={false} /></b>
             </div>
             <div className="pd-actions-inline">{actions}</div>
           </div>

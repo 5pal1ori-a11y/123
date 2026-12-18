@@ -116,7 +116,7 @@ export function DosMarketSafe() {
               <Link2 className="size-4" /> 링크 만들기
             </button>
           </div>
-          {msg && <p className={`text-center text-sm font-medium ${msg.ok ? "text-emerald-500" : "text-rose-500"}`}>{msg.t}</p>}
+          {msg && <p key={msg.t} className={`ux-feedback ${msg.ok ? "is-ok" : "is-err"} text-center text-sm font-medium ${msg.ok ? "text-emerald-500" : "text-rose-500"}`}>{msg.t}</p>}
         </div>
       )}
 

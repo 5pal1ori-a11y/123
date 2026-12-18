@@ -273,7 +273,7 @@ export function ResaleRequestModal({ shopSlug, types: typesProp, onClose }: { sh
             본인 소유 상품이며 판매 수수료 및 거래 정책을 확인했습니다.
           </button>
 
-          {msg ? <p className={`text-sm ${msg.ok ? "text-emerald-300" : "text-red-400"}`}>{msg.text}</p> : null}
+          {msg ? <p key={msg.text} className={`ux-feedback ${msg.ok ? "is-ok" : "is-err"} text-sm ${msg.ok ? "text-emerald-300" : "text-red-400"}`}>{msg.text}</p> : null}
 
           <button type="submit" disabled={!canSubmit} className="toss-admin-primary inline-flex w-full items-center justify-center gap-2 py-3 disabled:opacity-40">
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { GeoPlaceholder } from "@/components/shop/geo";
 
 import { useMemo, useState } from "react";
@@ -323,7 +324,7 @@ export function CheckoutClient({
             <Row label="상품금액" value={formatKRW(unit * qty)} />
             {discount > 0 ? <Row label="할인" value={`-${discount}%`} accent /> : null}
             {user ? <Row label="보유 포인트" value={formatKRW(user.points)} /> : null}
-            <Row label="총 결제금액" value={formatKRW(total)} bold />
+            <Row label="총 결제금액" value={<AnimatedNumber value={total} format={formatKRW} intro={false} />} bold />
           </dl>
         </section>
 
@@ -364,7 +365,7 @@ export function CheckoutClient({
             ) : null}
 
             <div className="ck-pay">
-              {error ? <p className="text-sm text-red-400">{error}</p> : null}
+              {error ? <p key={error} className="ux-feedback is-err text-sm text-red-400">{error}</p> : null}
               {soldOut ? (
                 <p className="border-l-2 border-red-500 pl-3 text-sm text-red-300">
                   재고가 부족해요. 수량을 줄이거나 다른 상품을 선택해 주세요.
@@ -404,7 +405,7 @@ export function CheckoutClient({
   );
 }
 
-function Row({ label, value, bold, accent }: { label: string; value: string; bold?: boolean; accent?: boolean }) {
+function Row({ label, value, bold, accent }: { label: string; value: React.ReactNode; bold?: boolean; accent?: boolean }) {
   return (
     <div className={`ck-row ${bold ? "is-total" : ""}`}>
       <dt>{label}</dt>

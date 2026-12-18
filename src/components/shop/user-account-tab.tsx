@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useEffect, useState } from "react";
 import {
   KeyRound,
@@ -83,7 +84,7 @@ function MinecraftNameForm({
       <p className="text-xs leading-relaxed text-neutral-500">
         월드에서 이 닉네임의 스킨과 이름으로 보여요. Microsoft 로그인으로 정품 확인이 되면 그 닉네임으로 자동으로 바뀌어요.
       </p>
-      {msg && <p className={`text-xs ${msg.ok ? "text-emerald-300" : "text-red-300"}`}>{msg.text}</p>}
+      {msg && <p key={msg.text} className={`ux-feedback ${msg.ok ? "is-ok" : "is-err"} text-xs ${msg.ok ? "text-emerald-300" : "text-red-300"}`}>{msg.text}</p>}
       <div className="flex flex-wrap gap-2">
         <PanelPrimaryBtn type="submit" disabled={busy || !name.trim()} className="w-full sm:w-auto sm:min-w-[140px]">
           {busy ? <Loader2 className="size-4 animate-spin" /> : "닉네임 등록"}
@@ -287,15 +288,15 @@ export function UserAccountTab({
         </div>
         <div className="hidden text-right sm:block">
           <p className="text-xs text-neutral-500">포인트</p>
-          <p className="font-bold text-white">{formatKRW(user.points)}</p>
+          <p className="font-bold text-white"><AnimatedNumber value={user.points} format={formatKRW} /></p>
         </div>
       </section>
 
       <div className="space-y-5">
         <PanelFrame
           stats={[
-            { label: "포인트", value: formatKRW(user.points) },
-            { label: "누적 충전", value: formatKRW(user.totalCharged) },
+            { label: "포인트", value: <AnimatedNumber value={user.points} format={formatKRW} /> },
+            { label: "누적 충전", value: <AnimatedNumber value={user.totalCharged} format={formatKRW} /> },
           ]}
           tabs={[
             { id: "profile", label: "프로필" },

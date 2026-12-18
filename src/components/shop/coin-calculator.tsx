@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Calculator, Loader2, RefreshCw, ArrowDownUp } from "lucide-react";
 
@@ -164,7 +165,7 @@ export function CoinCalculator() {
             <span className="text-2xl font-bold text-white">
               {dir === "krw2coin"
                 ? rate
-                  ? `${outCoin.toLocaleString("en-US", { maximumFractionDigits: rate.decimals })} ${rate.coin.toUpperCase()}`
+                  ? <><AnimatedNumber value={outCoin} format={(n) => n.toLocaleString("en-US", { maximumFractionDigits: rate.decimals })} intro={false} duration={0.5} /> {rate.coin.toUpperCase()}</>
                   : "—"
                 : won(outKrw)}
             </span>

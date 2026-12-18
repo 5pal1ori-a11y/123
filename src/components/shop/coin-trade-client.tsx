@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, ShieldAlert, CheckCircle2, ExternalLink, Wallet, ArrowRight, Sparkles } from "lucide-react";
 
@@ -302,7 +303,7 @@ export function CoinTradeClient() {
               받을 수량
             </p>
             <p className="mt-1 text-3xl font-extrabold" style={{ color: "var(--ad-text, #fff)" }}>
-              {quote.coinAmount.toLocaleString("en-US", { maximumFractionDigits: 8 })}
+              <AnimatedNumber value={quote.coinAmount} format={(n) => n.toLocaleString("en-US", { maximumFractionDigits: 8 })} duration={0.7} />
               <span className="ml-1.5 text-lg text-[#7257e8]">{quote.coin.toUpperCase()}</span>
             </p>
           </div>

@@ -17,7 +17,7 @@ type Row = { key: string; label: string; amount: number; count: number; discordI
 export function purchaseRanking(shopId: string) {
   const store = getStoreForRead();
   const excluded = new Set(getShopSettings(shopId).rankingExcludedDiscordIds ?? []);
-  const users = new Map(store.users.filter((u) => u.shopId === shopId && !(u.discordId && excluded.has(u.discordId))).map((u) => [u.id, u]));
+  const users = new Map(store.users.filter((u) => u.shopId === shopId && !u.hideFromLeaderboard && !(u.discordId && excluded.has(u.discordId))).map((u) => [u.id, u]));
   const rows = new Map<string, Row>();
   for (const o of store.orders) {
     if (o.shopId !== shopId || !o.userId || !COUNTED.has(o.status)) continue;

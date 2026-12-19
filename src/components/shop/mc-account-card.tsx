@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Check, Heart, ShoppingCart, User } from "lucide-react";
+import { ArrowUpRight, Check, Heart, ShoppingCart, Star, User } from "lucide-react";
 import { GeoPlaceholder } from "./geo";
 import type { ProductWithStock, StockStatus } from "@/lib/types";
 import type { McAccountInfo, McCapeInfo } from "@/lib/mc-account";
@@ -13,20 +14,6 @@ import { CAPE_BY_TYPE } from "@/lib/capes-data";
 /** 카드를 누르면 그 카드에만 윤곽선 (한 번에 하나) */
 const SELECT_EVENT = "does-card-select";
 import { shopPath, useShopBase } from "@/lib/shop-nav";
-
-function timeAgo(iso: string) {
-  const diff = Math.max(0, Date.now() - new Date(iso).getTime());
-  const m = Math.floor(diff / 60000);
-  if (m < 1) return "방금 전";
-  if (m < 60) return `${m}분 전`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}시간 전`;
-  const d = Math.floor(h / 24);
-  if (d < 30) return `${d}일 전`;
-  const mo = Math.floor(d / 30);
-  if (mo < 12) return `${mo}개월 전`;
-  return `${Math.floor(mo / 12)}년 전`;
-}
 
 /** 망토 텍스처에서 앞면(10x16)만 잘라서 픽셀 그대로 보여준다 */
 export function CapeIcon({ src, cape }: { src: string; cape: McCapeInfo }) {
@@ -181,6 +168,18 @@ export function McAccountCard({
   const tag = product.tags?.[0];
 
   const isNew = isMc && Date.now() - new Date(product.createdAt).getTime() < 60 * 60_000;
+  // 누르면 카드가 살짝 튀어오르고 테두리가 빛난 뒤 상세로 이동해요
+  const router = useRouter();
+  const [pressed, setPressed] = useState(false);
+  const pressGo = (e: React.MouseEvent) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    e.preventDefault();
+    setPressed(true);
+    router.prefetch(href);
+    window.setTimeout(() => router.push(href), 260);
+  };
+  void shopName;
   const kindLabel = isMc ? "마인크래프트 계정" : isCape ? "망토 리딤 코드" : product.category || "기타상품";
 
   return (
@@ -190,11 +189,11 @@ export function McAccountCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: Math.min(index * 0.03, 0.24), duration: 0.32 }}
       onClickCapture={select}
-      className={`sc-card ${selected ? "is-selected" : ""} ${soldOut ? "is-sold" : ""}`}
+      className={`sc-card ${selected ? "is-selected" : ""} ${soldOut ? "is-sold" : ""} ${pressed ? "is-pressed" : ""}`}
     >
       {/* 미디어 */}
       <div className="sc-media">
-        <ViewWrap href={href} onView={onView} className="sc-media-link">
+        <ViewWrap href={href} onView={onView} onGo={pressGo} className="sc-media-link">
           {isMc ? (
             !skinFailed ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -255,24 +254,19 @@ export function McAccountCard({
       {/* 본문 */}
       <div className="sc-body">
         <p className="sc-kind">
-          <span>{kindLabel}</span>
-          {tag ? (
-            <>
-              <i aria-hidden />
-              <span className="uppercase">{tag}</span>
-            </>
+          <span className="sc-kind-dot" aria-hidden />
+          <span className="truncate">{kindLabel}</span>
+          {tag ? <span className="sc-kind-tag">{tag}</span> : null}
+          {rating != null && rating > 0 ? (
+            <span className="sc-rate" title={`리뷰 평점 · ${sold.toLocaleString("ko-KR")}개 판매`}>
+              <Star className="sc-rate-star" />
+              {rating.toFixed(1)}
+            </span>
           ) : null}
         </p>
-        <Link href={href} className="sc-title">
+        <Link href={href} className="sc-title" onClick={pressGo}>
           {title}
         </Link>
-        <p className="sc-meta">
-          <span className="truncate">{shopName}</span>
-          <i aria-hidden />
-          <span>{sold.toLocaleString("ko-KR")}개 판매</span>
-          <i aria-hidden />
-          <span>{timeAgo(product.createdAt)}</span>
-        </p>
         {shownCapes.length ? (
           <div className="sc-capes">
             {shownCapes.map((c, i) => (
@@ -298,9 +292,9 @@ export function McAccountCard({
         </div>
         <div className="sc-actions">
           <CartIconButton disabled={soldOut} onAdd={onAddToCart} />
-          <ViewWrap href={href} onView={onView} className="sc-view-btn">
-            {soldOut ? "보기" : "구매"}
-            <ArrowUpRight className="size-3.5" />
+          <ViewWrap href={href} onView={onView} onGo={pressGo} className="sc-view-btn" label={soldOut ? "상세 보기" : "구매하기"}>
+            <span className="sc-view-txt">{soldOut ? "보기" : "구매"}</span>
+            <ArrowUpRight className="size-4" />
           </ViewWrap>
         </div>
       </div>
@@ -311,23 +305,27 @@ export function McAccountCard({
 function ViewWrap({
   href,
   onView,
+  onGo,
   className,
+  label,
   children,
 }: {
   href: string;
   onView?: () => void;
+  onGo?: (e: React.MouseEvent) => void;
   className: string;
+  label?: string;
   children: React.ReactNode;
 }) {
   if (onView) {
     return (
-      <button type="button" onClick={onView} className={className}>
+      <button type="button" onClick={onView} className={className} aria-label={label}>
         {children}
       </button>
     );
   }
   return (
-    <Link href={href} className={className}>
+    <Link href={href} className={className} onClick={onGo} aria-label={label}>
       {children}
     </Link>
   );

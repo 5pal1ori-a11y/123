@@ -40,5 +40,6 @@ export type UserTab =
   | "account"
   | "leaderboard"
   | "attendance"
+  | "quiz"
   | "reviews"
   | "island";

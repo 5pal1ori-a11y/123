@@ -4957,6 +4957,8 @@ export function listPurchaseLeaderboard(
   const from = start.getTime();
   const totals = new Map<string, { userId: string; name: string; amount: number; count: number }>();
   const store = getStore();
+  // 관리자가 뺀 사람: 웹 관리자 '랭킹에서 숨기기' + 디스코드 /랭킹관리
+  const excludedDiscord = new Set(getShopSettings(shopId).rankingExcludedDiscordIds ?? []);
   for (const order of store.orders) {
     if (order.shopId !== shopId || !order.userId) continue;
     if (
@@ -4969,7 +4971,7 @@ export function listPurchaseLeaderboard(
     const t = new Date(order.paidAt || order.createdAt).getTime();
     if (!Number.isFinite(t) || t < from) continue;
     const user = store.users.find((u) => u.id === order.userId);
-    if (user?.hideFromLeaderboard) continue;
+    if (user?.hideFromLeaderboard || (user?.discordId && excludedDiscord.has(user.discordId))) continue;
     const row = totals.get(order.userId) ?? {
       userId: order.userId,
       name: user?.name || user?.discordUsername || "이용자",

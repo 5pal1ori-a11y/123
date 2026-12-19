@@ -19,6 +19,7 @@ type AsideTab =
   | "reviews"
   | "leaderboard"
   | "attendance"
+  | "quiz"
   | "island"
   | "season"
   | "premium"
@@ -130,6 +131,11 @@ const ASIDE: Record<AsideTab, AsideDef> = {
     kicker: "출석체크",
     notes: ["하루 한 번 다이아몬드를 캐고 최대 3,000원을 받아요."],
     related: [{ tab: "season", label: "시즌패스 경험치" }],
+  },
+  quiz: {
+    kicker: "퀴즈",
+    notes: ["한 문제에 기회는 2번이에요.", "맞히면 바로 포인트가 들어와요.", "디스코드 /퀴즈 로도 풀 수 있어요."],
+    related: [{ tab: "attendance", label: "출석체크" }],
   },
   island: { kicker: "내 섬" },
   season: { kicker: "시즌패스" },

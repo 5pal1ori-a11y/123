@@ -43,6 +43,7 @@ import {
   X,
   KeyRound,
   Medal,
+  HelpCircle,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useShopUser } from "./user-context";
@@ -67,6 +68,7 @@ import { UserHistoryTab } from "./user-history-tab";
 import { UserAccountTab } from "./user-account-tab";
 import { UserLeaderboardTab } from "./user-leaderboard-tab";
 import { UserAttendanceTab } from "./user-attendance-tab";
+import { UserQuizTab } from "./user-quiz-tab";
 import { UserReviewsTab } from "./user-reviews-tab";
 import { UserIslandTab } from "./island/user-island-tab";
 import { ShopInquiryChatWidget } from "./shop-inquiry-chat-widget";
@@ -123,6 +125,7 @@ const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }
   { id: "season", label: "시즌패스", icon: Medal, group: "멤버십" },
   { id: "premium", label: "프리미엄 플랜", icon: Crown, group: "멤버십" },
   { id: "attendance", label: "출석", icon: CalendarCheck, group: "멤버십" },
+  { id: "quiz", label: "퀴즈", icon: HelpCircle, group: "멤버십" },
   { id: "island", label: "내 섬", icon: TreePine, group: "커뮤니티" },
   { id: "leaderboard", label: "랭킹", icon: Trophy, group: "커뮤니티" },
   { id: "reviews", label: "후기", icon: Star, group: "커뮤니티" },
@@ -159,6 +162,7 @@ const META: Record<UserTab, { title: string; sub: string }> = {
   season: { title: "시즌패스", sub: "활동으로 레벨을 올리고 일반 · 패스 보상을 받으세요" },
   dosmarket: { title: "도스마켓", sub: "계정 판매 · 매입 · 보상판매 · DOES 케어" },
   attendance: { title: "출석체크", sub: "매일 한 번, 랜덤 포인트 상자를 열어보세요" },
+  quiz: { title: "오늘의 퀴즈", sub: "관리자가 낸 퀴즈를 맞히고 포인트를 받아가세요 · 기회 2번" },
   reviews: { title: "후기내역", sub: "디스코드에 남겨진 후기를 실시간으로 모아봤어요" },
   island: { title: "내 섬", sub: "활동으로 블록을 모아 나만의 스카이블럭 섬을 꾸며보세요" },
   history: { title: "이용 내역", sub: "구매와 충전 기록을 한눈에" },
@@ -1212,6 +1216,16 @@ export function UserDashboard({
                   onClaimed={(pts) => {
                     setAttendedToday(true);
                     setMsg(`포인트 ${pts.toLocaleString()}P`);
+                  }}
+                />
+              )}
+
+              {tab === "quiz" && (
+                <UserQuizTab
+                  shopSlug={shopSlug}
+                  onReward={(_balance, reward) => {
+                    void refresh();
+                    setMsg(`퀴즈 정답 +${reward.toLocaleString()}P`);
                   }}
                 />
               )}

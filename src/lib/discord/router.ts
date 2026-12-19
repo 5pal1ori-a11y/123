@@ -147,6 +147,14 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
       const { handleIslandCommand } = await import("@/lib/discord/island-command");
       return handleIslandCommand(islandShop, interaction, actor.id);
     }
+    if (name === "퀴즈" || name === "퀴즈출제") {
+      const quizShop = resolveShop(interaction);
+      if (!quizShop) return plainEphemeral("이 Discord 서버에 연결된 상점이 없어요.");
+      const qc = await import("@/lib/discord/quiz-command");
+      return name === "퀴즈출제"
+        ? qc.handleQuizCreate(quizShop, interaction, actor)
+        : qc.handleQuizAnswer(quizShop, interaction, actor);
+    }
     // 숫자 맞추기는 이 봇이 직접 처리한다 (시작 · 정답 발표 이미지)
     if (name === "숫자맞추기" || name === "맞추기") {
       const gameShop = resolveShop(interaction);

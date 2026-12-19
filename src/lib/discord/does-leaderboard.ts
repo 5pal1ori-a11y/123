@@ -9,7 +9,7 @@ export function doesPurchaseTotals(shopId: string) {
   const store = getStoreForRead();
   const excluded = new Set(getShopSettings(shopId).rankingExcludedDiscordIds ?? []);
   const discordOf = new Map<string, string>();
-  for (const u of store.users) if (u.shopId === shopId && u.discordId && !excluded.has(u.discordId)) discordOf.set(u.id, u.discordId);
+  for (const u of store.users) if (u.shopId === shopId && u.discordId && !u.hideFromLeaderboard && !excluded.has(u.discordId)) discordOf.set(u.id, u.discordId);
   const totals: Record<string, number> = {};
   for (const o of store.orders) {
     if (o.shopId !== shopId || !o.userId || !COUNTED.has(o.status)) continue;

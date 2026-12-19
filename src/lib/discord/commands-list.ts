@@ -216,6 +216,23 @@ export const VENDIX_DISCORD_COMMANDS = [
     ],
   },
   {
+    name: "퀴즈",
+    description: "오늘의 퀴즈를 보거나 정답을 냅니다 · 기회 2번, 맞히면 포인트 (나만 보여요)",
+    type: 1,
+    options: [{ name: "정답", description: "내 답 (비우면 오늘 문제 보기)", type: 3, required: false, max_length: 200 }],
+  },
+  {
+    name: "퀴즈출제",
+    description: "오늘의 퀴즈를 내고 채널에 안내를 올립니다 (관리자)",
+    type: 1,
+    options: [
+      { name: "문제", description: "퀴즈 문제", type: 3, required: true, max_length: 500 },
+      { name: "정답", description: "정답 (여러 개면 쉼표로)", type: 3, required: true, max_length: 500 },
+      { name: "보상", description: "맞히면 줄 포인트 (기본 50)", type: 4, required: false, min_value: 0, max_value: 100000 },
+      { name: "채널", description: "안내를 올릴 채널 (비우면 지금 채널)", type: 7, channel_types: [0, 5], required: false },
+    ],
+  },
+  {
     name: "숫자맞추기",
     description: "채널에 숫자 맞추기를 시작합니다 · 숫자만 보내면 ✅/❌ (관리자)",
     type: 1,

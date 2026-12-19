@@ -16,7 +16,7 @@ import {
   PanelTabBody,
 } from "./admin-panel-ui";
 
-type Tab = "events" | "create-event" | "deal" | "advent" | "trader";
+type Tab = "events" | "create-event" | "deal" | "advent" | "quiz" | "trader";
 
 type AdminDeal = Omit<TraderDeal, "buyers"> & { buyerCount: number };
 
@@ -325,6 +325,130 @@ function TodayDealForm({
   );
 }
 
+/** 오늘의 퀴즈 — 문제 · 정답 · 보상. 회원은 웹(멤버십 → 퀴즈)이나 디스코드 /퀴즈 로 풀어요 */
+function QuizSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
+  type Cur = { question: string; answers?: string[]; reward: number; dayKey: string } | null;
+  const [cur, setCur] = useState<Cur>(null);
+  const [stats, setStats] = useState<{ solvers: number; tries: number } | null>(null);
+  const [form, setForm] = useState({ question: "", answers: "", reward: "50", announce: true });
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/quiz?admin=1", { credentials: "include", headers: shopHeaders(shopSlug, false), cache: "no-store" });
+    if (!res.ok) return;
+    const d = (await res.json()) as { quiz: Cur; stats?: { solvers: number; tries: number } };
+    setCur(d.quiz);
+    setStats(d.stats ?? null);
+  }, [shopSlug]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await fetch("/api/quiz", {
+        method: "PUT",
+        credentials: "include",
+        headers: shopHeaders(shopSlug),
+        body: JSON.stringify({
+          question: form.question.trim(),
+          answers: form.answers,
+          reward: Math.max(0, Math.floor(Number(form.reward) || 0)),
+          announce: form.announce,
+        }),
+      });
+      const d = (await res.json().catch(() => ({}))) as { error?: string; announced?: string | null };
+      if (!res.ok) {
+        onMessage(d.error ?? "퀴즈를 내지 못했어요");
+        return;
+      }
+      onMessage(
+        form.announce
+          ? d.announced
+            ? "퀴즈를 내고 디스코드에 안내를 올렸어요"
+            : "퀴즈를 냈어요 · 디스코드 채널은 /퀴즈출제 를 한 번 쓰면 기억돼요"
+          : "퀴즈를 냈어요",
+      );
+      setForm({ question: "", answers: "", reward: form.reward, announce: form.announce });
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function end() {
+    if (!window.confirm("지금 퀴즈를 끝낼까요?")) return;
+    const res = await fetch("/api/quiz", { method: "DELETE", credentials: "include", headers: shopHeaders(shopSlug) });
+    onMessage(res.ok ? "퀴즈를 끝냈어요" : "실패");
+    await load();
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-sm">
+        {cur ? (
+          <>
+            <p className="text-xs text-neutral-500">진행 중 · {cur.dayKey}</p>
+            <p className="mt-1 font-semibold text-white">{cur.question}</p>
+            <p className="mt-1 text-neutral-400">
+              정답 {cur.answers?.join(", ")} · 보상 {cur.reward.toLocaleString()}P
+              {stats ? ` · 정답 ${stats.solvers}명 / 시도 ${stats.tries}번` : ""}
+            </p>
+            <button type="button" className="toss-admin-ghost mt-3" onClick={() => void end()}>
+              퀴즈 끝내기
+            </button>
+          </>
+        ) : (
+          <p className="text-neutral-400">진행 중인 퀴즈가 없어요. 아래에서 오늘의 퀴즈를 내 보세요.</p>
+        )}
+      </div>
+      <form onSubmit={submit} className="space-y-4">
+        <p className="text-sm text-neutral-400">
+          새 퀴즈를 내면 지금 퀴즈는 바뀌어요. 회원 한 명당 기회는 2번, 맞히면 보상 포인트를 한 번 받아요. 디스코드에서는
+          <code className="mx-1">/퀴즈출제</code>로도 낼 수 있어요 (명령어가 안 보이면 Discord 설정에서 명령어를 다시 등록해 주세요).
+        </p>
+        <PanelField label="문제">
+          <textarea
+            value={form.question}
+            onChange={(e) => setForm({ ...form, question: e.target.value })}
+            className="toss-admin-field min-h-[90px]"
+            maxLength={500}
+            required
+          />
+        </PanelField>
+        <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
+          <PanelField label="정답 (여러 개면 쉼표로)" hint="띄어쓰기 · 대소문자는 무시해요">
+            <input
+              value={form.answers}
+              onChange={(e) => setForm({ ...form, answers: e.target.value })}
+              className="toss-admin-field"
+              placeholder="예: 크리퍼, creeper"
+              required
+            />
+          </PanelField>
+          <PanelField label="보상 (P)">
+            <input type="number" min={0} value={form.reward} onChange={(e) => setForm({ ...form, reward: e.target.value })} className="toss-admin-field" />
+          </PanelField>
+        </div>
+        <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-white/10 px-4 py-3">
+          <span className="text-sm text-neutral-300">디스코드 퀴즈 채널에도 올리기</span>
+          <input
+            type="checkbox"
+            checked={form.announce}
+            onChange={(e) => setForm({ ...form, announce: e.target.checked })}
+            className="size-4 accent-accent"
+          />
+        </label>
+        <PanelPrimaryBtn type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[200px]">
+          퀴즈 내기
+        </PanelPrimaryBtn>
+      </form>
+    </div>
+  );
+}
+
 /** 대림절 달력 — 켜기/끄기 · 하루 보상 */
 function AdventSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
   const [cfg, setCfg] = useState<{ enabled: boolean; points: string; bonusPoints: string } | null>(null);
@@ -443,6 +567,7 @@ export function AdminEventsPanel({
         { id: "create-event", label: "이벤트 등록" },
         { id: "deal", label: "오늘의 딜" },
         { id: "advent", label: "대림절 달력" },
+        { id: "quiz", label: "퀴즈" },
         { id: "trader", label: "떠돌이 상인" },
       ]}
       activeTab={tab}
@@ -549,6 +674,12 @@ export function AdminEventsPanel({
       {tab === "advent" && (
         <PanelTabBody tabKey="advent">
           <AdventSettings shopSlug={shopSlug} onMessage={onMessage} />
+        </PanelTabBody>
+      )}
+
+      {tab === "quiz" && (
+        <PanelTabBody tabKey="quiz">
+          <QuizSettings shopSlug={shopSlug} onMessage={onMessage} />
         </PanelTabBody>
       )}
 

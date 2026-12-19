@@ -165,6 +165,21 @@ async function refreshCoinPanel(env: Env, ctx: ExecutionContext) {
   console.log("coin panel", r.status, (await r.text()).slice(0, 120));
 }
 
+/** 1분마다: 지급 대기 중인 KINGKONG(부스트 · 장식) 주문을 확인해 자동지급 · 환불 */
+async function pollKingkong(env: Env, ctx: ExecutionContext) {
+  const secret = (env.AOS_BRIDGE_SECRET || env.AUTH_SECRET || "").trim();
+  if (secret.length < 8) return;
+  const r: Response = await handler.fetch(
+    new Request("https://vendix.team/api/kingkong/poll", {
+      method: "POST",
+      headers: { "x-vendix-bridge-secret": secret },
+    }),
+    env,
+    ctx,
+  );
+  console.log("kingkong poll", r.status, (await r.text()).slice(0, 160));
+}
+
 /** 3분마다: /서버상황 패널이 있으면 관리자 상태를 잠깐 접속해서 확인 */
 /** 다시 오세요 쿠폰 · 장바구니 알림 (앱 안에서 상점마다 한 시간에 한 번만 실제로 돌아요) */
 async function runWinback(env: Env, ctx: ExecutionContext) {
@@ -221,6 +236,7 @@ export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
     if (controller.cron === "* * * * *") {
       ctx.waitUntil(refreshCoinPanel(env, ctx));
+      ctx.waitUntil(pollKingkong(env, ctx));
       return;
     }
     if (controller.cron === "*/3 * * * *") {

@@ -57,6 +57,14 @@ const patchSchema = z.object({
   tags: z.array(z.string().min(1).max(32)).max(12).optional(),
   discordRoleId: z.string().nullable().optional(),
   mfaProduct: z.string().max(40).nullable().optional(),
+  kingkong: z
+    .discriminatedUnion("kind", [
+      z.object({ kind: z.literal("deco"), sku: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/) }),
+      z.object({ kind: z.literal("nitro"), nitro: z.enum(["nitro", "classic", "basic"]) }),
+      z.object({ kind: z.literal("boost"), months: z.union([z.literal(1), z.literal(2), z.literal(3)]), count: z.number().int().min(1).max(100) }),
+    ])
+    .nullable()
+    .optional(),
   listingKind: z.enum(["vending", "individual"]).optional(),
   fulfillment: z.enum(["auto", "manual"]).optional(),
   manualNotice: z.string().max(800).nullable().optional(),

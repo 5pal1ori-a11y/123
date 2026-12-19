@@ -90,6 +90,7 @@ export async function POST(request: Request) {
       }
       const result = await purchaseCartWithPointsSmart(shop.id, session.user.id, parsed.data.items, {
         couponPercent: coupon?.discountPercent,
+        buyerInputs: new Map([...inputValues].map(([pid, v]) => [pid, v.value])),
       });
       if (!result.ok) return NextResponse.json({ error: result.error }, { status: 409 });
       if (coupon) consumeShopCoupon(shop.id, coupon.id, session.user.id);
@@ -103,7 +104,9 @@ export async function POST(request: Request) {
       });
     }
 
-    const result = await purchaseWithPointsSmart(shop.id, session.user.id, parsed.data.productId);
+    const result = await purchaseWithPointsSmart(shop.id, session.user.id, parsed.data.productId, {
+      buyerInput: inputValues.get(parsed.data.productId)?.value ?? null,
+    });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 409 });
     await attachInputs(shop.id, [result.order], inputValues);
     await persistAsync();

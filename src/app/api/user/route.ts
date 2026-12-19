@@ -82,6 +82,7 @@ export async function GET(request: Request) {
         paidAt: o.paidAt,
         createdAt: o.createdAt,
         productName: o.productName,
+        autoDelivery: Boolean(o.kk),
         canReview:
           Boolean(o.productId) &&
           (o.status === "dispensed" || o.status === "paid" || o.status === "awaiting_fulfillment") &&

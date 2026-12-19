@@ -301,10 +301,16 @@ export async function purchaseWithPointsSmart(
     suppressDiscordNotify?: boolean;
     buyerDiscordId?: string | null;
     unitPriceOverride?: number;
+    /** 상품의 buyerInput 값 (서버부스트 초대 링크 등) */
+    buyerInput?: string | null;
   },
 ): Promise<PurchaseResult> {
   const product = getProductById(productId);
   const quantity = Math.max(1, Math.floor(opts?.quantity ?? 1));
+  if (product?.kingkong && product.shopId === shopId && product.fulfillment !== "manual") {
+    const { purchaseKingkong } = await import("@/lib/kingkong");
+    return purchaseKingkong(shopId, userId, product, { ...opts, quantity });
+  }
   if (!product || product.shopId !== shopId || usesLocalFulfillment(productId, quantity)) {
     return purchaseWithPoints(shopId, userId, productId, opts);
   }
@@ -379,7 +385,7 @@ export async function purchaseCartWithPointsSmart(
   shopId: string,
   userId: string,
   items: { productId: string; quantity: number }[],
-  opts?: { couponPercent?: number },
+  opts?: { couponPercent?: number; buyerInputs?: Map<string, string> },
 ): Promise<{ ok: true; orders: Order[]; total: number; partialError?: string } | { ok: false; error: string }> {
   const normalized = items
     .map((i) => ({ productId: i.productId, quantity: Math.max(1, Math.floor(i.quantity)) }))
@@ -392,7 +398,11 @@ export async function purchaseCartWithPointsSmart(
     const unitPriceOverride = opts?.couponPercent
       ? (couponUnitPrice(shopId, userId, item.productId, opts.couponPercent) ?? undefined)
       : undefined;
-    const result = await purchaseWithPointsSmart(shopId, userId, item.productId, { quantity: item.quantity, unitPriceOverride });
+    const result = await purchaseWithPointsSmart(shopId, userId, item.productId, {
+      quantity: item.quantity,
+      unitPriceOverride,
+      buyerInput: opts?.buyerInputs?.get(item.productId) ?? null,
+    });
     if (!result.ok) {
       if (!orders.length) return { ok: false, error: result.error };
       // 앞에서 결제된 상품은 이미 지급됐으니 그 결과를 돌려준다

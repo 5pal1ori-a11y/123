@@ -266,6 +266,8 @@ export type ShopSettings = {
   /** MFA MARKET 연동 (구매 시 16자리 계정 코드 자동 발급) */
   mfaApiUrl?: string | null;
   mfaApiKey?: string | null;
+  /** KINGKONG 연동 (디스코드 부스트 · 장식 · 니트로 자동지급) API 키 — 서버에만 저장 */
+  kingkongApiKey?: string | null;
   /** 후기내역 탭에 불러올 Discord 후기 채널 (비우면 이름에 '후기'가 들어간 채널을 찾음) */
   reviewFeedChannelId?: string | null;
   /** 떠돌이 상인 오늘의 Deal */
@@ -627,6 +629,10 @@ export type Product = {
   mfaProduct?: string | null;
   /** true면 MFA 카탈로그 동기화가 끈 상품, false면 관리자가 직접 켜고 끈 상품 (동기화가 다시 켜지 않음) */
   mfaAutoInactive?: boolean;
+  /** KINGKONG 연동 상품 — 구매하면 KINGKONG 에서 바로 주문해 자동지급 */
+  kingkong?: KingkongLink | null;
+  /** KINGKONG 재고 캐시 (부스트 · 니트로만, 장식은 없음) */
+  kingkongStock?: number | null;
   /** MFA MARKET 재고 캐시 */
   mfaStock?: number | null;
   mfaStockAt?: string | null;
@@ -658,7 +664,15 @@ export type Product = {
 };
 
 /** 외부(MFA MARKET)에서 발급받은 코드로 주문을 채울 때 사용 */
+export type KingkongLink =
+  | { kind: "deco"; sku: string }
+  | { kind: "nitro"; nitro: "nitro" | "classic" | "basic" }
+  /** count: 상품 1개에 들어가는 부스트 수 (예: 14개 묶음) */
+  | { kind: "boost"; months: 1 | 2 | 3; count: number };
+
 export type ExternalDelivery = {
+  /** true 면 아직 지급 전 — 주문은 지급 대기로 두고, 외부 주문이 끝나면 채운다 */
+  pending?: boolean;
   /** 주문별로 저장될 지급 내용 (수량만큼) */
   codes: string[];
   stockLeft: number;
@@ -702,6 +716,8 @@ export type Order = {
   paidAt: string | null;
   /** 구매할 때 손님이 넣은 정보 (상품의 buyerInput) */
   buyerInput?: { label: string; value: string } | null;
+  /** KINGKONG 자동지급 주문 — id: KINGKONG 주문번호, idx: 같은 주문 안의 순서, count: 이 주문에 들어간 개수 */
+  kk?: { id: string; kind: KingkongLink["kind"]; idx: number; count: number; at: string } | null;
 };
 
 export type SystemLog = {

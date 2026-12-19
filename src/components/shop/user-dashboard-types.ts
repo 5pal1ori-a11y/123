@@ -11,6 +11,8 @@ export type UserOrder = {
   createdAt: string;
   productName: string;
   canReview?: boolean;
+  /** 자동지급 진행 중 (서버 부스트, 장식 등) */
+  autoDelivery?: boolean;
 };
 
 export type UserCharge = {

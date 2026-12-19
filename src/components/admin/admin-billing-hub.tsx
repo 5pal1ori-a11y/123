@@ -13,6 +13,7 @@ import { PaymentApiPanel, type PaymentApiForm } from "./payment-api-panel";
 import { IdentityReviewPanel } from "./identity-review-panel";
 import { AdminSecurityPanel } from "./admin-security-panel";
 import { MfaMarketPanel } from "./mfa-market-panel";
+import { KingkongPanel } from "./kingkong-panel";
 import { AdminHero } from "./admin-bento";
 
 type BillingFilter =
@@ -22,6 +23,7 @@ type BillingFilter =
   | "auto"
   | "payment"
   | "mfa"
+  | "kingkong"
   | "security"
   | "license";
 
@@ -32,6 +34,7 @@ const FILTERS: { id: BillingFilter; label: string }[] = [
   { id: "auto", label: "자동충전" },
   { id: "payment", label: "다른결제" },
   { id: "mfa", label: "MFA 연동" },
+  { id: "kingkong", label: "부스트와 장식" },
   { id: "security", label: "보안" },
   { id: "license", label: "라이선스" },
 ];
@@ -242,6 +245,7 @@ export function AdminBillingHub({
             )}
 
             {filter === "mfa" && <MfaMarketPanel shopSlug={shopSlug} />}
+            {filter === "kingkong" && <KingkongPanel shopSlug={shopSlug} />}
 
             {filter === "security" && (
               <AdminSecurityPanel

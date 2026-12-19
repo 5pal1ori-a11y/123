@@ -223,10 +223,15 @@ export function UserHistoryTab({
                     </div>
                     {order.status === "awaiting_fulfillment" ? (
                       <p className="mt-3 rounded-xl border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
-                        관리자 확인 후 지급됩니다. 지급이 완료되면 여기서 지급완료로 바뀌고 디스코드 DM이 와요.
+                        {order.autoDelivery
+                          ? "자동 지급을 진행하고 있어요. 보통 몇 분 안에 끝나고, 끝나면 여기서 지급완료로 바뀌고 디스코드 DM이 와요."
+                          : "관리자 확인 후 지급됩니다. 지급이 완료되면 여기서 지급완료로 바뀌고 디스코드 DM이 와요."}
                       </p>
                     ) : null}
-                    {order.dispensedCode && order.status !== "awaiting_fulfillment" ? (
+                    {order.dispensedCode && order.status === "failed" ? (
+                      <p className="mt-3 rounded-xl border border-red-400/20 bg-red-500/10 px-3 py-2 text-xs text-red-100">{order.dispensedCode}</p>
+                    ) : null}
+                    {order.dispensedCode && order.status !== "awaiting_fulfillment" && order.status !== "failed" ? (
                       <DeliveredCodes raw={order.dispensedCode} className="mt-3" />
                     ) : null}
                     {order.canReview && onReviewed ? (

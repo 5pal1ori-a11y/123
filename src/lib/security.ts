@@ -37,6 +37,7 @@ export function sanitizeShopSettings(settings: ShopSettings) {
     discordBotToken: settings.discordBotToken ? maskSecret(settings.discordBotToken) : null,
     discordPublicKey: settings.discordPublicKey ? maskSecret(settings.discordPublicKey) : null,
     mfaApiKey: settings.mfaApiKey ? maskSecret(settings.mfaApiKey) : null,
+    kingkongApiKey: settings.kingkongApiKey ? maskSecret(settings.kingkongApiKey) : null,
   };
 }
 

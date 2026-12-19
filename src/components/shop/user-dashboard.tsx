@@ -650,7 +650,10 @@ export function UserDashboard({
       const order = data.order as { status?: string; dispensedCode?: string | null };
       if (order?.status === "awaiting_fulfillment") {
         setPurchasePending(true);
-        setPurchaseCode(order.dispensedCode || "관리자가 확인 후 수동으로 지급합니다.");
+        setPurchaseCode(
+          order.dispensedCode ||
+            (data.order?.kk ? "자동 지급을 진행하고 있어요. 끝나면 구매내역과 DM으로 알려 드려요." : "관리자가 확인 후 수동으로 지급합니다."),
+        );
       } else {
         setPurchaseCode(order?.dispensedCode ?? null);
       }

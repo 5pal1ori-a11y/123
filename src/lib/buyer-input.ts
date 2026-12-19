@@ -42,3 +42,7 @@ export function checkBuyerInput(
   }
   return { ok: true, value: v };
 }
+
+export function buyerInputPreset(id: string): BuyerInputSpec | null {
+  return BUYER_INPUT_PRESETS.find((p) => p.id === id)?.spec ?? null;
+}

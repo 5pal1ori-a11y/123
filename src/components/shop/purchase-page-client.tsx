@@ -90,7 +90,10 @@ export function PurchasePageClient({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      setCode(data.order.dispensedCode);
+      setCode(
+        data.order.dispensedCode ??
+          (data.order.status === "awaiting_fulfillment" ? "지급을 진행하고 있어요. 끝나면 구매내역과 디스코드 DM으로 알려 드려요." : null),
+      );
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "구매 실패");

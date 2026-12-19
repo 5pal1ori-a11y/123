@@ -11,6 +11,7 @@ import type {
   BugReport,
   ChargeMethod,
   ExternalDelivery,
+  KingkongLink,
   InventoryItem,
   License,
   LicensePlan,
@@ -1035,6 +1036,9 @@ function availableCount(store: DbStore, productId: string) {
   if (product?.fulfillment === "manual") {
     return product.active ? 99 : 0;
   }
+  if (product?.kingkong) {
+    return product.active ? Math.max(0, product.kingkongStock ?? 99) : 0;
+  }
   const local = localAvailableCount(store, productId);
   if (product?.mfaProduct) {
     return local + Math.max(0, getMfaStockCache(product.id)?.count ?? product.mfaStock ?? 0);
@@ -1054,6 +1058,7 @@ export function usesLocalFulfillment(productId: string, quantity: number) {
   const store = getStore();
   const product = store.products.find((p) => p.id === productId);
   if (!product) return true;
+  if (product.kingkong && product.fulfillment !== "manual") return false;
   if (product.fulfillment === "manual" || !product.mfaProduct) return true;
   return localAvailableCount(store, productId) >= quantity;
 }
@@ -1662,6 +1667,7 @@ export function createProduct(
     tags?: string[];
     discordRoleId?: string | null;
     mfaProduct?: string | null;
+    kingkong?: Product["kingkong"];
     listingKind?: Product["listingKind"];
     fulfillment?: Product["fulfillment"];
     manualNotice?: string | null;
@@ -1714,6 +1720,7 @@ export function createProduct(
     tags,
     discordRoleId: input.discordRoleId?.trim() || null,
     mfaProduct: input.mfaProduct?.trim() || null,
+    kingkong: cleanKingkong(input.kingkong),
     listingKind: input.listingKind === "individual" ? "individual" : "vending",
     fulfillment: input.fulfillment === "manual" ? "manual" : "auto",
     manualNotice: input.manualNotice?.trim() || null,
@@ -1758,6 +1765,7 @@ export function updateProduct(
       | "tags"
       | "discordRoleId"
       | "mfaProduct"
+      | "kingkong"
       | "listingKind"
       | "fulfillment"
       | "manualNotice"
@@ -1839,6 +1847,7 @@ export function updateProduct(
     product.productKind =
       patch.productKind === "mc_account" ? "mc_account" : patch.productKind === "mc_cape" ? "mc_cape" : "general";
   }
+  if (patch.kingkong !== undefined) product.kingkong = cleanKingkong(patch.kingkong);
   if (patch.buyerInput !== undefined) {
     product.buyerInput = cleanBuyerInput(patch.buyerInput);
   }
@@ -2155,6 +2164,21 @@ export function updateInventoryCode(
   pushLog(actor, "inventory.update", { id, productId: item.productId }, shopId);
   persist(store);
   return { ok: true };
+}
+
+function cleanKingkong(v: Product["kingkong"] | undefined): Product["kingkong"] {
+  if (!v) return null;
+  if (v.kind === "deco") {
+    const sku = String(v.sku ?? "").trim();
+    return /^[A-Za-z0-9_-]{1,40}$/.test(sku) ? { kind: "deco", sku } : null;
+  }
+  if (v.kind === "nitro") return { kind: "nitro", nitro: v.nitro === "classic" || v.nitro === "basic" ? v.nitro : "nitro" };
+  if (v.kind === "boost") {
+    const months = v.months === 3 ? 3 : v.months === 2 ? 2 : 1;
+    const count = Math.min(100, Math.max(1, Math.floor(Number(v.count) || 1)));
+    return { kind: "boost", months, count };
+  }
+  return null;
 }
 
 function cleanBuyerInput(v: Product["buyerInput"] | undefined): Product["buyerInput"] {
@@ -3581,6 +3605,114 @@ export function saveMfaSettings(shopId: string, input: { url?: string | null; ke
   return settings;
 }
 
+/** KINGKONG API 키 저장 (활동 로그에는 키를 남기지 않는다) */
+export function saveKingkongKey(shopId: string, key: string | null) {
+  const store = getStore();
+  const settings = getShopSettings(shopId);
+  settings.kingkongApiKey = key?.trim() || null;
+  pushLog("admin", "settings.kingkong", { keySet: Boolean(settings.kingkongApiKey) }, shopId);
+  persist(store);
+  return settings;
+}
+
+export function listKingkongProducts(shopId: string) {
+  return getStore().products.filter((p) => p.shopId === shopId && p.kingkong);
+}
+
+/** KINGKONG 주문번호를 지급 대기 주문에 붙인다 (크론이 이 표시로 상태를 확인함) */
+export function tagKingkongOrders(shopId: string, orderIds: string[], kkId: string, kind: KingkongLink["kind"], count: number) {
+  const store = getStore();
+  const at = new Date().toISOString();
+  orderIds.forEach((id, idx) => {
+    const order = store.orders.find((o) => o.id === id && o.shopId === shopId);
+    if (order) order.kk = { id: kkId, kind, idx, count, at };
+  });
+  persist(store);
+}
+
+/** 아직 지급 전인 KINGKONG 주문 (KINGKONG 주문번호별로 묶음) */
+export function listPendingKingkongOrders() {
+  const groups = new Map<string, Order[]>();
+  for (const o of getStore().orders) {
+    if (o.status !== "awaiting_fulfillment" || !o.kk?.id) continue;
+    const list = groups.get(o.kk.id) ?? [];
+    list.push(o);
+    groups.set(o.kk.id, list);
+  }
+  for (const list of groups.values()) list.sort((a, b) => (a.kk!.idx - b.kk!.idx));
+  return groups;
+}
+
+export function getOrdersByIds(ids: string[]) {
+  const store = getStore();
+  return ids.map((id) => store.orders.find((o) => o.id === id)).filter((o): o is Order => Boolean(o));
+}
+
+/** 자동 확인을 멈춘다 (관리자가 직접 처리) */
+export function clearKingkongTags(orderIds: string[]) {
+  const store = getStore();
+  for (const o of store.orders) if (orderIds.includes(o.id) && o.kk) o.kk = null;
+  persist(store);
+}
+
+export function listKingkongShopIds() {
+  return [...new Set(getStore().products.filter((p) => p.kingkong).map((p) => p.shopId))];
+}
+
+export function getShopUserDiscordId(shopId: string, userId: string) {
+  return getStore().users.find((u) => u.id === userId && u.shopId === shopId)?.discordId ?? null;
+}
+
+export function setKingkongStock(productId: string, stock: number | null) {
+  const store = getStore();
+  const product = store.products.find((p) => p.id === productId);
+  if (!product || product.kingkongStock === stock) return;
+  product.kingkongStock = stock;
+  persist(store);
+}
+
+/** KINGKONG 주문이 끝났을 때 지급 대기 주문을 채운다 (이미 처리된 주문은 건드리지 않음) */
+export function completeExternalOrders(
+  shopId: string,
+  entries: { orderId: string; code: string }[],
+): Order[] {
+  const store = getStore();
+  const done: Order[] = [];
+  for (const e of entries) {
+    const order = store.orders.find((o) => o.id === e.orderId && o.shopId === shopId);
+    if (!order || order.status !== "awaiting_fulfillment") continue;
+    order.status = "dispensed";
+    order.dispensedCode = e.code.slice(0, 2000);
+    done.push(order);
+  }
+  if (done.length) persist(store);
+  return done;
+}
+
+/** 외부 지급이 실패한 주문 — 주문을 실패로 두고 결제한 포인트를 돌려준다 (한 번만) */
+export function failExternalOrders(shopId: string, orderIds: string[], reason: string, refund: boolean): { orders: Order[]; refunded: number } {
+  const store = getStore();
+  const failed: Order[] = [];
+  let refunded = 0;
+  for (const id of orderIds) {
+    const order = store.orders.find((o) => o.id === id && o.shopId === shopId);
+    if (!order || order.status !== "awaiting_fulfillment") continue;
+    order.status = "failed";
+    order.dispensedCode = reason.slice(0, 500);
+    failed.push(order);
+    if (refund && order.userId && order.amount > 0) {
+      const user = store.users.find((u) => u.id === order.userId && u.shopId === shopId);
+      if (user) {
+        user.points += order.amount;
+        refunded += order.amount;
+        pushLog(user.email, "order.refund", { orderId: order.id, points: order.amount, reason }, shopId);
+      }
+    }
+  }
+  if (failed.length) persist(store);
+  return { orders: failed, refunded };
+}
+
 /** MFA MARKET 연동(주소+키)이 설정된 상점 ID */
 export function listMfaShopIds() {
   return getStore()
@@ -4851,10 +4983,10 @@ export function purchaseWithPoints(
       buyerEmail: user.email,
       userId: user.id,
       paymentMethod: "points",
-      status: isManual ? "awaiting_fulfillment" : "dispensed",
+      status: isManual || external?.pending ? "awaiting_fulfillment" : "dispensed",
       amount: unitPrice,
       quantity: 1,
-      dispensedCode: isManual ? null : external ? external.codes[n]! : item!.codeValue,
+      dispensedCode: isManual || external?.pending ? null : external ? external.codes[n]! : item!.codeValue,
       depositorName: null,
       accessToken: null,
       createdAt: nowIso,
@@ -4916,7 +5048,9 @@ export function purchaseWithPoints(
   if (!opts?.suppressDiscordNotify && user.discordId) {
     const codes = isManual
       ? (product.manualNotice || "관리자가 확인 후 수동으로 지급합니다.")
-      : orders.map((o) => o.dispensedCode).filter(Boolean).join("\n");
+      : external?.pending
+        ? "자동 지급을 진행하고 있어요. 지급이 끝나면 DM으로 바로 알려 드려요."
+        : orders.map((o) => o.dispensedCode).filter(Boolean).join("\n");
     const shopSlug = shop?.slug ?? "";
     scheduleDiscordBackground(import("@/lib/discord/dm").then(async ({ sendDiscordDm, purchaseSuccessDm, addGuildMemberRole }) => {
       const { button, ButtonStyle, cid } = await import("@/lib/discord/components");

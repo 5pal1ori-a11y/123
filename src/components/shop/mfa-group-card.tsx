@@ -17,7 +17,7 @@ export function MfaGroupCard({ products, priceOf }: { products: ProductWithStock
     <motion.li layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="sc-card is-group">
       <Link href={shopPath(base, `/product/${sorted[0].slug}`)} className="flex flex-1 flex-col outline-none">
         <div className="sc-media">
-          <div className="absolute inset-x-0 bottom-0 flex items-end justify-center">
+          <div className="absolute inset-0 flex items-end justify-center">
             {faces.map((p, i) => (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -25,12 +25,13 @@ export function MfaGroupCard({ products, priceOf }: { products: ProductWithStock
                 src={`/api/mc-account/${encodeURIComponent(p.id)}?asset=skin&v=${encodeURIComponent(p.mcVersion ?? "0")}`}
                 alt=""
                 loading="lazy"
-                className="h-[150px] w-auto object-contain object-bottom sm:h-[170px]"
+                className="h-[90%] w-auto max-w-[42%] object-contain object-bottom"
                 style={{
                   imageRendering: "pixelated",
-                  marginLeft: i ? -46 : 0,
+                  marginLeft: i ? "-9%" : 0,
                   zIndex: 3 - Math.abs(i - 1),
-                  transform: i === 1 ? "scale(1.08)" : "scale(0.92)",
+                  transform: i === 1 ? "scale(1.04)" : "scale(0.9)",
+                  transformOrigin: "bottom center",
                   filter: i === 1 ? undefined : "brightness(0.8)",
                 }}
               />

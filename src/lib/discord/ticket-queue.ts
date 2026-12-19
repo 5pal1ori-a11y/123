@@ -3,7 +3,6 @@
  * 3분 크론(server-status poll)마다 고쳐 쓴다. '내 문의 조회' 를 누르면 본인 순서를 본인에게만 보여 준다.
  */
 import {
-  actionRow,
   button,
   mediaGallery,
   cid,
@@ -54,32 +53,14 @@ export async function queueImageDataFor(shopId: string, guildId: string) {
 }
 
 async function queuePanel(shopSlug: string, shopName: string, guildId: string) {
-  const shop = getShopBySlug(shopSlug);
   const now = Math.floor(Date.now() / 1000);
-  // 이미지 한 장으로 (이미지 워커가 없으면 아래 글자판)
-  if (shop) {
-    const url = await queueImageDataFor(shop.id, guildId)
-      .then(async (d) => (await import("@/lib/discord/rank-image")).queueImageUrl(shop.id, guildId, d))
-      .catch(() => null);
-    if (url) {
-      return {
-        flags: MessageFlags.IS_COMPONENTS_V2,
-        components: [
-          container([
-            mediaGallery([url]),
-            actionRow(button({ customId: cid(shopSlug, "tq_mine"), label: "내 문의 조회" })),
-            textDisplay(`-# 3분마다 갱신 · 확인 <t:${now}:R>`),
-          ]),
-        ],
-        allowed_mentions: { parse: [] as string[] },
-      };
-    }
-  }
+  // 예전 3D 마크 GIF + 글자판 (요청: 원래 이미지로)
   const open = openQueue(guildId).length;
   return {
     flags: MessageFlags.IS_COMPONENTS_V2,
     components: [
       container([
+        mediaGallery([`${(process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "")}/brand/ticket-3d.gif`]),
         textDisplay("## 문의 대기 현황"),
         separator(true, 1),
         textDisplay("서버 전체 문의 대기 현황입니다.\n내 순서를 보려면 오른쪽 버튼을 눌러 주세요."),

@@ -265,6 +265,10 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
       const { handleTicketQueueCommand } = await import("@/lib/discord/ticket-queue");
       return handleTicketQueueCommand(shop.slug, actor.roles, perms, interaction.channel_id, interaction.guild_id);
     }
+    if (name === "건의함") {
+      const { handleSuggestPanelCommand } = await import("@/lib/discord/suggestions");
+      return handleSuggestPanelCommand(shop.slug, actor.roles, perms, interaction.channel_id);
+    }
     if (name === "템플릿") {
       const o = (n: string) => {
         const v = interaction.data?.options?.find((x) => x.name === n)?.value;
@@ -372,7 +376,13 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
     if (name === "초대이벤트" || name === "초대랭킹" || name === "초대로그") {
       const inv = await import("@/lib/discord/invites");
       if (name === "초대이벤트") return inv.handleInviteEventCommand(shop, actor, perms, interaction.channel_id);
-      if (name === "초대랭킹") return inv.handleInviteRankCommand(shop, actor, perms, interaction.channel_id, interaction.guild_id);
+      if (name === "초대랭킹") {
+        const opt = (n: string) => {
+          const v = interaction.data?.options?.find((o) => o.name === n)?.value;
+          return typeof v === "string" ? v : undefined;
+        };
+        return inv.handleInviteRankCommand(shop, actor, perms, interaction.channel_id, interaction.guild_id, { from: opt("시작"), to: opt("끝") });
+      }
       const ch = interaction.data?.options?.find((o) => o.name === "채널")?.value;
       return inv.handleInviteLogCommand(shop, actor, perms, typeof ch === "string" ? ch : null);
     }
@@ -707,6 +717,10 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
       return handleEmbedModal(embedCtx(interaction, shop.slug, actor), parsed.payload, interaction);
     }
 
+    if (parsed.action === "sg_modal") {
+      const { handleSuggestSubmit } = await import("@/lib/discord/suggestions");
+      return handleSuggestSubmit(shop.slug, parsed.payload ?? "anon", actor.id, actor.username, modalFieldValue(interaction, "title"), modalFieldValue(interaction, "body"));
+    }
     if (parsed.action === "rev_modal") {
       const productId = parsed.payload;
       if (!productId) return plainEphemeral("상품 정보가 없어요.");
@@ -814,6 +828,14 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
     if (action === "gacha_draw") {
       const { handleGachaDraw } = await import("@/lib/discord/gacha");
       return handleGachaDraw(shop, actor.id);
+    }
+    if (action === "sg_open") {
+      const { handleSuggestOpen } = await import("@/lib/discord/suggestions");
+      return handleSuggestOpen(shop.slug, payload);
+    }
+    if (action === "tier_mine") {
+      const { handleTierMine } = await import("@/lib/discord/template-panels");
+      return handleTierMine(shop.slug, actor.id);
     }
     if (action === "tq_mine") {
       const { handleTicketQueueMine } = await import("@/lib/discord/ticket-queue");

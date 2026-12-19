@@ -619,6 +619,8 @@ export type Product = {
   fulfillment?: ProductFulfillment;
   /** 수동지급 구매 직후 구매자에게 보여줄 안내 */
   manualNotice?: string | null;
+  /** 판매자 (AIR / DOES / DOYOON / 대리판매) */
+  seller?: ProductSeller | null;
   /** 재고현황 채널에서 숨김 */
   stockBoardHidden?: boolean;
   /** MFA MARKET 상품 종류 (예: Normal MFA). 설정되면 재고 대신 MFA MARKET에서 코드를 발급받는다 */
@@ -793,7 +795,7 @@ export type AuthSession = {
 export type AdminNotification = {
   id: string;
   shopId: string;
-  type: "low_stock" | "license_expiry" | "sales_digest" | "resale_request" | "premium_request" | "checklock";
+  type: "low_stock" | "license_expiry" | "sales_digest" | "resale_request" | "premium_request" | "checklock" | "suggestion";
   title: string;
   body: string;
   read: boolean;
@@ -808,3 +810,8 @@ export type MonthlyReportRow = {
   purchaseTotal: number;
   purchaseCount: number;
 };
+
+/** 상품 판매자 — 관리자가 상품마다 고른다 */
+export const PRODUCT_SELLERS = ["AIR", "DOES", "DOYOON", "PROXY"] as const;
+export type ProductSeller = (typeof PRODUCT_SELLERS)[number];
+export const PRODUCT_SELLER_LABEL: Record<ProductSeller, string> = { AIR: "AIR", DOES: "DOES", DOYOON: "DOYOON", PROXY: "대리판매" };

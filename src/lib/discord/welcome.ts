@@ -98,7 +98,7 @@ export function welcomePanel(
           text: `## 환영합니다!\n<@${member.userId}> 님, **${shopName}** 에 오신 걸 환영해요 ${appEmoji("does_star")}${info ? `\n-# ${info}` : ""}`,
           accessory: thumbnail(avatarUrl(member.userId, member.avatar)),
         }),
-        mediaGallery([`${appOrigin()}/brand/mc/welcome.png`]),
+        mediaGallery([`${appOrigin()}/brand/welcome-3d.gif`]),
       ];
   if (shortcuts.length) {
     kids.push(separator(true, 1), textDisplay("### 바로가기"));
@@ -193,6 +193,7 @@ export async function joinLogCard(shopId: string, guildId: string, userId: strin
     components: [
       container(
         [
+          mediaGallery([`${appOrigin()}/brand/welcome-3d.gif`]),
           sectionText({ text: lines.join("\n"), accessory: thumbnail(avatarUrl(userId, avatar ?? user?.avatar)) }),
           separator(true, 1),
           textDisplay(`-# 입장 ${kstStamp(joinedMs, true)}  ·  ID ${userId}`),

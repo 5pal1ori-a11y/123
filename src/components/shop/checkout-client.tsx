@@ -1,5 +1,6 @@
 "use client";
 
+import { useTierDiscount } from "@/components/shop/use-tier-discount";
 import { DeliveredCodes, parseDelivered } from "./delivered-code";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { GeoPlaceholder } from "@/components/shop/geo";
@@ -74,7 +75,8 @@ export function CheckoutClient({
   const needExtra = Boolean(product.buyerInput);
   const extraMissing = needExtra && !extra.trim();
 
-  const discount = Math.max(0, Math.min(90, eventDiscountPercent + productDiscountPercent(product)));
+  const { tierDiscount, tierName } = useTierDiscount(shopSlug);
+  const discount = Math.max(0, Math.min(90, eventDiscountPercent + productDiscountPercent(product) + tierDiscount));
   const unit = discount > 0 ? Math.round(product.price * (1 - discount / 100)) : product.price;
   const total = unit * qty;
   const soldOut = product.stockStatus === "sold_out" || product.availableCount < qty;
@@ -321,7 +323,7 @@ export function CheckoutClient({
           </header>
           <dl className="ck-rows">
             <Row label="상품금액" value={formatKRW(unit * qty)} />
-            {discount > 0 ? <Row label="할인" value={`-${discount}%`} accent /> : null}
+            {discount > 0 ? <Row label={tierName ? `할인 (${tierName} 등급 포함)` : "할인"} value={`-${discount}%`} accent /> : null}
             {user ? <Row label="보유 포인트" value={formatKRW(user.points)} /> : null}
             <Row label="총 결제금액" value={<AnimatedNumber value={total} format={formatKRW} intro={false} />} bold />
           </dl>

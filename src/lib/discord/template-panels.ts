@@ -1,24 +1,28 @@
 /** /템플릿 — 이용약관 · 업체소개 같은 안내 패널을 채널에 올린다 (관리자) */
 import {
+  actionRow,
   button,
+  cid,
   container,
   errorPanel,
   section,
   separator,
   MessageFlags,
   plainEphemeral,
+  v2Ephemeral,
   textDisplay,
 } from "@/lib/discord/components";
 import { postChannelMessage } from "@/lib/discord/rest";
 import { isDiscordAdmin } from "@/lib/discord/handlers";
-import { getShopBySlug, getShopSettings, getStoreForRead } from "@/lib/store";
+import { getShopBySlug, getShopSettings, getStoreForRead, getUserByDiscordId, resolveUserTier, MFA_SHOP_SLUG } from "@/lib/store";
+import { MFA_SITE_ORIGIN } from "@/lib/domain";
 
 function origin() {
   return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "");
 }
 
 /** 등급(누적 충전액 기준)별 할인 — 상점 등급 설정을 그대로 읽어 역할 멘션으로 보여 준다 */
-function tierBenefitKids(shopId: string) {
+function tierBenefitKids(shopId: string, shopSlug: string) {
   const tiers = getStoreForRead()
     .tiers.filter((t) => t.shopId === shopId)
     .sort((a, b) => a.minTotalCharged - b.minTotalCharged);
@@ -35,7 +39,33 @@ function tierBenefitKids(shopId: string) {
     textDisplay(tiers.length ? tiers.map(line).join("\n") : "아직 등록된 등급이 없어요. 관리자 페이지 → 등급에서 추가해 주세요."),
     separator(true, 1),
     textDisplay("할인은 웹사이트 계정의 현재 등급 하나를 기준으로 결제할 때 자동 적용돼요."),
+    actionRow(button({ customId: cid(shopSlug, "tier_mine"), label: "내 등급 할인" })),
   ];
+}
+
+/** 「내 등급 할인」 — 지금 등급 · 할인 · 다음 등급까지 남은 충전 금액 (본인에게만) */
+export function handleTierMine(shopSlug: string, discordId: string) {
+  const shop = getShopBySlug(shopSlug);
+  if (!shop) return errorPanel("상점을 찾을 수 없어요.");
+  const user = getUserByDiscordId(shop.id, discordId);
+  if (!user) return errorPanel("웹사이트 계정과 디스코드를 먼저 연동해 주세요. 연동하면 등급과 할인을 바로 볼 수 있어요.", "계정 연동 필요");
+  const tiers = getStoreForRead()
+    .tiers.filter((t) => t.shopId === shop.id)
+    .sort((a, b) => a.minTotalCharged - b.minTotalCharged);
+  const won = (n: number) => `₩${Math.max(0, Math.round(n)).toLocaleString("ko-KR")}`;
+  const cur = resolveUserTier(shop.id, user);
+  const next = tiers.find((t) => t.minTotalCharged > user.totalCharged && (!cur || t.minTotalCharged > cur.minTotalCharged));
+  const lines = [
+    `**지금 등급** ${cur ? (cur.discordRoleId ? `<@&${cur.discordRoleId}>` : cur.name) : "없음"}`,
+    `**할인** ${cur && cur.discountPercent > 0 ? `모든 상품 ${cur.discountPercent}%` : "아직 없어요"}`,
+    `**누적 충전** ${won(user.totalCharged)}`,
+  ];
+  const nextLine = next
+    ? `다음 등급 ${next.discordRoleId ? `<@&${next.discordRoleId}>` : `**${next.name}**`} 까지 **${won(next.minTotalCharged - user.totalCharged)}** 남았어요\n-# 다음 등급이 되면 할인 ${next.discountPercent}%`
+    : "가장 높은 등급이에요. 고마워요!";
+  return v2Ephemeral([
+    container([textDisplay("## 내 등급 할인"), separator(true, 1), textDisplay(lines.join("\n")), separator(true, 1), textDisplay(nextLine)], 0xfacc15),
+  ]);
 }
 
 function cleanUrl(raw: string | undefined, fallback: string) {
@@ -55,11 +85,13 @@ export async function handleTemplateCommand(
     return errorPanel("템플릿 패널은 관리자만 올릴 수 있어요.", "권한 없음");
   }
   const name = shop.name || "DOES";
-  const home = origin();
+  // DOES(MFA) 상점은 도스 주소와 도스 이용약관으로 (예전엔 벤딕스 이용약관으로 연결됐다)
+  const isDoes = shop.slug === MFA_SHOP_SLUG;
+  const home = isDoes ? MFA_SITE_ORIGIN : origin();
 
   const kids: unknown[] =
     opts.kind === "tiers"
-      ? tierBenefitKids(shop.id)
+      ? tierBenefitKids(shop.id, shop.slug)
       : opts.kind === "intro"
       ? [
           textDisplay(`## ${name} 업체 소개`),
@@ -84,7 +116,7 @@ export async function handleTemplateCommand(
           separator(true, 1),
           section({
             text: "서비스 이용약관",
-            accessory: button({ label: "바로가기", url: cleanUrl(opts.link1, `${home}/terms`) }),
+            accessory: button({ label: "바로가기", url: cleanUrl(opts.link1, `${home}/${isDoes ? "does-terms" : "terms"}`) }),
           }),
           separator(true, 1),
           section({

@@ -1,4 +1,4 @@
-import { loadDbJsonFromKv, getKvBinding } from "@/lib/db-persist";
+import { loadDbJsonFromKv, getKvBinding, setDbLineage } from "@/lib/db-persist";
 
 type StoreGlobal = {
   __orelStore?: Record<string, unknown>;
@@ -85,6 +85,7 @@ export async function initStoreKvOnly(): Promise<void> {
         g.__vendixUseKv = true;
         g.__orelStore = patchEdgeStore(JSON.parse(kvJson) as Record<string, unknown>);
         g.__orelFromKv = true;
+        setDbLineage(g.__orelStore as object, kvJson);
         return;
       } catch {
         // corrupt payload — do not overwrite KV
@@ -114,6 +115,7 @@ export async function initStoreKvOnly(): Promise<void> {
           g.__vendixUseKv = true;
           g.__orelStore = patchEdgeStore(JSON.parse(existing) as Record<string, unknown>);
           g.__orelFromKv = true;
+          setDbLineage(g.__orelStore as object, existing);
           return;
         } catch {
           g.__orelStore = emptyEdgeStore();

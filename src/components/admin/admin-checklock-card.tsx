@@ -34,6 +34,27 @@ export function AdminChecklockCard({ shopSlug, onMessage }: { shopSlug: string; 
     }
   }
 
+  async function resolve(r: Row) {
+    if (!confirm(`${r.name}\n문제를 해결했나요? 문제 기록을 지우고 판매 목록에 다시 올려요.`)) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/checklock", {
+        method: "PATCH",
+        credentials: "include",
+        headers: shopHeaders(shopSlug),
+        body: JSON.stringify({ productId: r.productId }),
+      });
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(d.error || "처리하지 못했어요");
+      onMessage(`${r.name} 문제를 해결 처리했어요. 다시 판매 중이에요`);
+      await load();
+    } catch (err) {
+      onMessage(err instanceof Error ? err.message : "처리하지 못했어요");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const rows = data?.rows ?? [];
   const bad = rows.filter((r) => r.issue);
   const fmt = (s: string | null) => (s ? new Date(s).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
@@ -64,8 +85,16 @@ export function AdminChecklockCard({ shopSlug, onMessage }: { shopSlug: string; 
             <li key={r.productId} className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm ${r.stopped ? "border-red-400/40 bg-red-500/10" : "border-amber-400/30 bg-amber-500/5"}`}>
               <span className="font-semibold">{r.name}</span>
               <span className="text-xs text-neutral-300">
-                {r.issue} · {r.stopped ? "판매 중지됨 (확인 후 상품을 다시 켜면 새 기준으로 점검)" : r.strikes ? `한 번 더 확인되면 중지` : "경고"} · {fmt(r.lastAt)}
+                {r.issue} · {r.stopped ? "판매 중지됨" : r.strikes ? `한 번 더 확인되면 중지` : "경고"} · {fmt(r.lastAt)}
               </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void resolve(r)}
+                className="rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
+              >
+                문제 해결
+              </button>
             </li>
           ))}
         </ul>

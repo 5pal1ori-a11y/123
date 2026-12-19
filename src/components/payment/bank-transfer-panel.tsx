@@ -125,7 +125,7 @@ export function BankTransferPanel({
 
         <div className={cn("rounded-2xl p-4", isCharge ? "border border-white/8 bg-black/25" : isLanding ? "border border-white/10 bg-black/30" : "glass")}>
           <p className={cn("mb-2 text-[12px] font-medium", isCharge ? "text-emerald-400/70" : isLanding ? "text-neutral-500" : "text-label")}>
-            {expectedDepositorName ? "입금자명 (본인 이름)" : "입금자명 (메모)"}
+            {expectedDepositorName ? "입금자명 (본인 이름)" : "입금자명"}
           </p>
           {expectedDepositorName ? (
             <>
@@ -153,25 +153,9 @@ export function BankTransferPanel({
               </p>
             </>
           ) : (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <code className={cn("font-mono text-[15px] font-semibold", isCharge ? "text-emerald-200" : isLanding ? "text-white" : "text-tint")}>{reference}</code>
-                <button
-                  type="button"
-                  onClick={() => copy(reference, "ref")}
-                  className={cn(
-                    "inline-flex items-center gap-1 rounded-full px-3 py-1 text-[12px] font-medium",
-                    isCharge ? "border border-emerald-400/30 bg-emerald-500/10 text-emerald-200" : isLanding ? "border border-white/20 text-neutral-300" : "ios-pill bg-tint/15 text-tint",
-                  )}
-                >
-                  {copied === "ref" ? <Check className="size-3" /> : <Copy className="size-3" />}
-                  복사
-                </button>
-              </div>
-              <p className={cn("mt-2 text-[12px] leading-relaxed", isCharge ? "text-neutral-500" : isLanding ? "text-neutral-500" : "text-label-secondary")}>
-                송금 시 입금자명에 위 문구를 넣어 주세요. 확인되면 상품이 발급됩니다.
-              </p>
-            </>
+            <p className={cn("text-[13px] leading-relaxed", isCharge ? "text-neutral-300" : isLanding ? "text-neutral-300" : "text-label-secondary")}>
+              입금자명은 본인 실명으로 보내 주세요. 입금한 뒤 아래에 보낸 분 이름을 적어 주시면 확인 후 처리돼요.
+            </p>
           )}
         </div>
 

@@ -149,36 +149,10 @@ export function postRandomBoxLog(
   const ts = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
   const amount = `${input.amount.toLocaleString("ko-KR")}원`;
   const task = (async () => {
-    // 다이아 캐기 결과 카드 이미지 (채굴 로그 채널) — 만들지 못하면 예전 GIF
-    let image: string | null = null;
-    if (input.ore) {
-      const [{ getShopById }, { signedDataImageUrl }, mining] = await Promise.all([
-        import("@/lib/store"),
-        import("@/lib/discord/rank-image"),
-        import("@/lib/mining-shared"),
-      ]);
-      const slug = getShopById(shopId)?.slug;
-      const pick = mining.pickaxe(input.pickaxeLevel ?? 0);
-      const avatar = input.discordId ? await discordAvatarUrl(shopId, input.discordId).catch(() => null) : null;
-      image = slug
-        ? await signedDataImageUrl(slug, {
-            kind: "mine_result",
-            name: input.name.slice(0, 20),
-            avatar,
-            ore: input.ore,
-            amount: input.amount,
-            base: input.base ?? input.amount,
-            mult: input.mult ?? 1,
-            pickaxeName: pick.name,
-            pickaxeColor: pick.color,
-            paid: Boolean(input.paid),
-            already: false,
-          }).catch(() => null)
-        : null;
-    }
+    // 채굴 로그는 예전 3D 마크 GIF 를 쓴다 (요청: 원래 이미지로) — 광석 · 금액은 아래 글자로
     const oreName = input.ore ? (await import("@/lib/mining-shared")).oreInfo(input.ore).name : null;
     return postV2Log(shopId, "random_box", [
-      mediaGallery([image ?? randomBoxGifUrl(input.amount)]),
+      mediaGallery([randomBoxGifUrl(input.amount)]),
       textDisplay(
         oreName
           ? `${input.mention} 님 ${input.paid ? "500P 채굴" : "무료 채굴"} · **${oreName}** ${input.amount > 0 ? `**+${amount}**` : "꽝"}`
@@ -304,6 +278,8 @@ export function postRestockLog(
   const roleId = settings.discordRestockRoleId;
   const count = (n: number) => `${n.toLocaleString("ko-KR")}개`;
   const textKids = [
+      // 입고 로그는 예전 3D 마크 GIF (요청: 원래 이미지로)
+      mediaGallery([`${ASSET_ORIGIN}/brand/stock-board-3d.gif`]),
       textDisplay("## 입고 알림"),
       textDisplay(`**${escapeMd(input.productName)}** 상품이 입고되었어요.`),
       separator(true, 1),
@@ -322,35 +298,6 @@ export function postRestockLog(
       ),
   ];
   const extras = roleId ? { before: [textDisplay(`<@&${roleId}>`)], mentionRoles: [roleId] } : undefined;
-  // 상품 그림 · 입고 수량 · 현재 재고 이미지 (상품을 알면) — 올리기 전에 미리 그려 KV 에 넣어 둔다.
-  // 그리지 못하면 깨진 이미지 대신 글 카드로 올린다.
-  const productId = input.productId && /^[A-Za-z0-9_]{4,40}$/.test(input.productId) ? input.productId : null;
-  if (productId) {
-    const task = (async () => {
-      const { cachedPng, renderRestockImage, restockImageFile } = await import("@/lib/discord/rank-image");
-      const file = restockImageFile(slug, productId, input.addedCount, input.newTotal);
-      const ready = await Promise.race([
-        cachedPng(file, () => renderRestockImage(productId, Math.max(0, input.addedCount), Math.max(0, input.newTotal))).then(Boolean).catch(() => false),
-        new Promise<boolean>((r) => setTimeout(() => r(false), 20_000)),
-      ]);
-      const kids = ready
-        ? [
-            mediaGallery([`${ASSET_ORIGIN}/api/discord/rank-image/${file}`]),
-            textDisplay(`**${escapeMd(input.productName)}** 상품이 입고되었어요 · <t:${Math.floor(Date.now() / 1000)}:R>`),
-            actionRow(
-              button({ label: "재고현황", customId: cid(slug, "stock_view") }),
-              button({ label: "바로 구매하기", url: shopUrl(slug, "/dashboard"), style: ButtonStyle.LINK }),
-            ),
-          ]
-        : textKids;
-      return postV2Log(shopId, "restock", kids, extras);
-    })().catch((err) => {
-      console.error("[discord-log] failed", "restock", err);
-      return { ok: false as const, status: 0, json: null };
-    });
-    scheduleDiscordBackground(task);
-    return task;
-  }
   return scheduleLog(shopId, "restock", textKids, extras);
 }
 

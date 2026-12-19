@@ -324,7 +324,9 @@ export async function purchaseLogData(shopId: string, orderUuid: string) {
   const { getStoreForRead, getProductById } = await import("@/lib/store");
   const { CAPE_BY_TYPE } = await import("@/lib/capes-data");
   const store = getStoreForRead();
-  const orders = store.orders.filter((o) => o.shopId === shopId && o.orderUuid === orderUuid);
+  // 여러 개를 한 번에 사면 주문이 VNX-XXX, VNX-XXX-1, VNX-XXX-2 … 로 나뉜다 → 모두 합쳐 수량을 센다
+  const sib = new RegExp(`^${orderUuid.replace(/[-]/g, "\\-")}-\\d+$`);
+  const orders = store.orders.filter((o) => o.shopId === shopId && (o.orderUuid === orderUuid || sib.test(o.orderUuid)));
   const first = orders[0];
   if (!first) return null;
   const product = getProductById(first.productId);

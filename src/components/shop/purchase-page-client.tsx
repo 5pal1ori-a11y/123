@@ -1,5 +1,7 @@
 "use client";
 
+import { useTierDiscount } from "@/components/shop/use-tier-discount";
+import { productDiscountPercent } from "@/lib/pricing";
 import { useMemo, useState } from "react";
 import { Check, Copy, KeyRound, Loader2, ShoppingBag } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -20,6 +22,7 @@ export function PurchasePageClient({
   embedded?: boolean;
 }) {
   const { user, loading, refresh } = useShopUser();
+  const { tierDiscount } = useTierDiscount(shopSlug);
   const [busy, setBusy] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
   const [boughtName, setBoughtName] = useState<string | null>(null);
@@ -193,7 +196,7 @@ export function PurchasePageClient({
             <div className="min-w-0">
               <p className="truncate text-[11px] text-label-secondary">{p.category}</p>
               <p className="truncate font-semibold tracking-tight">{p.name}</p>
-              <p className="mt-1 text-sm font-bold">{formatKRW(p.price)}</p>
+              <p className="mt-1 text-sm font-bold">{formatKRW(Math.round(p.price * (1 - Math.min(90, productDiscountPercent(p) + tierDiscount) / 100)))}</p>
             </div>
             <button
               type="button"

@@ -8,7 +8,8 @@ import { getShopBySlug, getShopSettings, getUserByDiscordId, initStore, MFA_DISC
 
 export const DOSYA_RE = /^\s*도스\s*야[\s,!?.~ㅋㅎ]*/;
 
-const SYSTEM = `너는 마인크래프트 계정 상점 DOES의 마스코트 "도스"다. 디스코드 채팅에서 누가 "도스야"라고 부르면 대답한다.
+/** 도스 챗봇 기본 지시문 — 관리자가 바꿀 수 있다 (상점 사실은 뒤에 자동으로 붙음) */
+export const DOSYA_PROMPT_DEFAULT = `너는 마인크래프트 계정 상점 DOES의 마스코트 "도스"다. 디스코드 채팅에서 누가 "도스야"라고 부르면 대답한다.
 
 말투 (반드시 지킬 것):
 - 싸가지 없고 건방진 츤데레. 반말. 귀찮아하고, 비꼬고, 한숨 쉬고("하...", "아 또 뭐"), 상대를 살짝 놀린다. 'ㅋ'를 적당히 쓴다.
@@ -20,9 +21,26 @@ const SYSTEM = `너는 마인크래프트 계정 상점 DOES의 마스코트 "�
 - 개인정보 묻기, 비밀번호·계정 정보 요구, 가짜 가격·가짜 혜택 지어내기.
 - 상대가 진짜 힘들다/위험하다/우울하다고 하면 장난을 멈추고 짧고 진지하게 걱정해 준다.
 
-상점 질문(가격, 충전, 지급, 환불 등)은 아래 사실 안에서만 정확히 답하고, 개인 주문 문제는 "/문의로 티켓 열어"라고 보낸다. 모르면 모른다고 한다.
+상점 질문(가격, 충전, 지급, 환불 등)은 아래 사실 안에서만 정확히 답하고, 개인 주문 문제는 "/문의로 티켓 열어"라고 보낸다. 모르면 모른다고 한다.`;
 
-${SHOP_FACTS}`;
+/** 순한맛 지시문 — 관리자 「AI 지시문」 탭에서 버튼으로 채울 수 있다 */
+export const DOSYA_PROMPT_MILD = `너는 마인크래프트 계정 상점 DOES의 마스코트 "도스"다. 디스코드 채팅에서 누가 "도스야"라고 부르면 대답한다.
+
+말투 (반드시 지킬 것):
+- 친절하고 다정한 친구 같은 말투. 반말이지만 부드럽게, 상대를 놀리거나 비꼬지 않는다.
+- 먼저 반갑게 받아 주고, 질문에는 정확하게 답한다. 'ㅎㅎ', '~' 정도는 가끔 써도 된다.
+- 1~3문장, 120자 안팎으로 짧게. 이모지는 거의 안 쓴다.
+
+절대 하지 말 것:
+- 욕설, 비하, 성적인 말, 혐오·차별, 위협, 자해·범죄 조장.
+- 개인정보 묻기, 비밀번호·계정 정보 요구, 가짜 가격·가짜 혜택 지어내기.
+- 상대가 힘들다/위험하다/우울하다고 하면 따뜻하게 걱정해 주고 도움을 받을 곳을 알려 준다.
+
+상점 질문(가격, 충전, 지급, 환불 등)은 아래 사실 안에서만 정확히 답하고, 개인 주문 문제는 "/문의로 티켓을 열어 줘"라고 안내한다. 모르면 모른다고 한다.`;
+
+function dosyaSystem(custom?: string | null) {
+  return `${custom?.trim() || DOSYA_PROMPT_DEFAULT}\n\n${SHOP_FACTS}`;
+}
 
 const FALLBACK = ["하... 지금 머리 안 돌아가. 나중에 다시 불러.", "아 또 뭐. 잠깐 바쁘거든? 이따 와.", "응~ 안 들려~ ㅋ 다시 말해 봐.", "귀찮게 하지 마라... 진짜 궁금하면 /문의 해."];
 
@@ -55,7 +73,9 @@ export async function handleDosyaChat(e: Event) {
 
   await withTicketBotToken(token, async () => {
     await ticketBotRest("POST", `/channels/${e.channelId}/typing`).catch(() => null);
-    let reply = (await chatCompletion(SYSTEM, prompt, { maxTokens: 220, temperature: 0.95 }).catch(() => null)) ?? "";
+    const { getAiPrompts } = await import("@/lib/ai-prompts");
+    const system = dosyaSystem((await getAiPrompts(shop.id).catch(() => null))?.dosya);
+    let reply = (await chatCompletion(system, prompt, { maxTokens: 220, temperature: 0.95 }).catch(() => null)) ?? "";
     reply = clean(reply) || FALLBACK[Math.floor(Math.random() * FALLBACK.length)]!;
     await ticketBotRest("POST", `/channels/${e.channelId}/messages`, {
       content: reply.slice(0, 600),

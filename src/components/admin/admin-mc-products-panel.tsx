@@ -146,6 +146,8 @@ export function AdminMcProductsPanel({
   const [useMfa, setUseMfa] = useState(true);
   /** MFA 묶음 — 개별 카드 대신 「MFA 계정」 카드 하나에 모아 보여 주고, 상세에서 계정을 골라 산다 */
   const [asGroup, setAsGroup] = useState(false);
+  /** 등록할 때 바로 고르는 망토 (비우면 닉네임으로 자동 감지) */
+  const [addCapes, setAddCapes] = useState<string[]>([]);
   const [editing, setEditing] = useState<{
     id: string;
     nickname: string;
@@ -310,6 +312,7 @@ export function AdminMcProductsPanel({
         purchaseLimitPerUser: null,
         ...(useMfa ? { mfaProduct: mfaName } : {}),
         ...(asGroup ? { mcGroup: true } : {}),
+        ...(addCapes.length ? { mcCapes: addCapes } : {}),
         mcStatus: statusPatch(form.hyBan, form.hyReason, form.donutBan),
       });
       const productId = created.product?.id;
@@ -337,6 +340,7 @@ export function AdminMcProductsPanel({
       }
       onMessage(`${masked} 계정을 등록했어요${note}`);
       setForm({ ...EMPTY, category: form.category, tag: form.tag });
+      setAddCapes([]);
       await onReload();
     } catch (err) {
       onMessage(err instanceof Error ? err.message : "등록 실패");
@@ -551,6 +555,39 @@ export function AdminMcProductsPanel({
                 <option value="yes">밴 (Banned)</option>
               </select>
             </label>
+          </div>
+          <div className="grid gap-2 rounded-lg border border-white/10 p-3 sm:col-span-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-neutral-300">망토 고르기</span>
+              <span className="text-[11px] text-neutral-500">
+                {addCapes.length ? `${addCapes.length}개 선택` : "안 고르면 닉네임으로 자동 감지"}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAddCapes([])}
+                className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${addCapes.length === 0 ? "border-white bg-white text-black" : "border-white/10 text-neutral-400"}`}
+              >
+                자동 감지
+              </button>
+              {CAPES.map((c) => {
+                const on = addCapes.includes(c.type);
+                return (
+                  <button
+                    key={c.type}
+                    type="button"
+                    onClick={() => setAddCapes((list) => (on ? list.filter((t) => t !== c.type) : [...list, c.type]))}
+                    className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] ${
+                      on ? "border-emerald-400 bg-emerald-500/15 text-white" : "border-white/10 text-neutral-400"
+                    }`}
+                  >
+                    <CapeFaceImg hash={c.hash} width={10} alt="" />
+                    {c.title}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <label className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-sm sm:col-span-2">
             <input type="checkbox" checked={useMfa} onChange={(e) => setUseMfa(e.target.checked)} />

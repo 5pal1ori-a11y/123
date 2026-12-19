@@ -256,6 +256,11 @@ export const VENDIX_DISCORD_COMMANDS = [
     type: 1,
   },
   {
+    name: "건의함",
+    description: "익명 건의 · 컨텐츠 추천 패널을 이 채널에 올립니다 (관리자)",
+    type: 1,
+  },
+  {
     name: "템플릿",
     description: "이용약관 · 업체소개 · 등급혜택 같은 안내 패널을 채널에 올립니다 (관리자)",
     type: 1,
@@ -448,8 +453,12 @@ export const VENDIX_DISCORD_COMMANDS = [
   },
   {
     name: "초대랭킹",
-    description: "초대 랭킹판을 올립니다 · 1시간마다 갱신 (관리자)",
+    description: "초대 랭킹판을 올립니다 · 기간을 정하면 그 기간 초대만 셉니다 · 1시간마다 갱신 (관리자)",
     type: 1,
+    options: [
+      { name: "시작", description: "랭킹 시작 날짜 (예: 2026-12-01) · 비우면 전체 기간", type: 3, required: false },
+      { name: "끝", description: "랭킹 끝 날짜 (예: 2026-12-31) · 비우면 전체 기간", type: 3, required: false },
+    ],
   },
   {
     name: "초대로그",

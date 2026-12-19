@@ -1,5 +1,6 @@
 "use client";
 
+import { PRODUCT_SELLERS, PRODUCT_SELLER_LABEL, type ProductSeller } from "@/lib/types";
 import { BUYER_INPUT_PRESETS } from "@/lib/buyer-input";
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -28,6 +29,7 @@ export type NewProductForm = {
   listingKind: "vending" | "individual";
   fulfillment: "auto" | "manual";
   manualNotice: string;
+  seller: ProductSeller | "";
   stockBoardHidden: boolean;
   productKind: "general" | "mc_account";
   mcNickname: string;
@@ -103,6 +105,7 @@ export function AdminProductsPanel({
     listingKind: "vending",
     fulfillment: "auto",
     manualNotice: "",
+    seller: "",
     stockBoardHidden: false,
     productKind: "general",
     mcNickname: "",
@@ -128,6 +131,7 @@ export function AdminProductsPanel({
       listingKind: p.listingKind === "individual" ? "individual" : "vending",
       fulfillment: p.fulfillment === "manual" ? "manual" : "auto",
       manualNotice: p.manualNotice ?? "",
+      seller: p.seller ?? "",
       stockBoardHidden: Boolean(p.stockBoardHidden),
       productKind: p.productKind === "mc_account" ? "mc_account" : "general",
       mcNickname: p.mcNickname ?? "",
@@ -209,6 +213,7 @@ export function AdminProductsPanel({
       listingKind: newProduct.listingKind,
       fulfillment: newProduct.fulfillment,
       manualNotice: newProduct.fulfillment === "manual" ? newProduct.manualNotice.trim() || null : null,
+      seller: newProduct.seller || null,
       stockBoardHidden: newProduct.stockBoardHidden,
       productKind: newProduct.productKind,
       mcNickname: isMc ? mcNickname : null,
@@ -264,6 +269,7 @@ export function AdminProductsPanel({
         listingKind: "vending",
         fulfillment: "auto",
         manualNotice: "",
+        seller: newProduct.seller,
         stockBoardHidden: false,
         productKind: newProduct.productKind,
         mcNickname: "",
@@ -372,6 +378,7 @@ export function AdminProductsPanel({
                           {p.tags?.length ? ` · ${p.tags.join(", ")}` : ""}
                           {p.purchaseLimitPerUser ? ` · 1인 ${p.purchaseLimitPerUser}개` : ""}
                           {p.mfaProduct ? ` · MFA: ${p.mfaProduct}` : ""}
+                          {p.seller ? ` · 판매자 ${PRODUCT_SELLER_LABEL[p.seller]}` : ""}
                           {p.fulfillment === "manual" ? " · 수동지급" : " · 자동지급"}
                           {p.listingKind === "individual" ? " · 개별" : " · 자판기"}
                           {p.productKind === "mc_account" ? " · 마크계정" : ""}
@@ -660,6 +667,20 @@ export function AdminProductsPanel({
                   </div>
                 </Field>
               </div>
+              <Field label="판매자" hint="이 상품을 누가 파는지 (상세 페이지에도 보여요)">
+                <div className="flex flex-wrap gap-2">
+                  {([{ id: "" as const, label: "정하지 않음" }, ...PRODUCT_SELLERS.map((id) => ({ id, label: PRODUCT_SELLER_LABEL[id] }))]).map((opt) => (
+                    <button
+                      key={opt.id || "none"}
+                      type="button"
+                      className={`toss-admin-ghost justify-center ${newProduct.seller === opt.id ? "is-on border-white/30 bg-white/10 text-white" : ""}`}
+                      onClick={() => setNewProduct({ ...newProduct, seller: opt.id })}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </Field>
               {newProduct.fulfillment === "manual" ? (
                 <Field label="수동지급 안내" hint="구매 직후 구매자와 디스코드 DM에 표시">
                   <textarea

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { assertSameOrigin, isShop, isShopAdmin, requireShop, serverError, unauthorized } from "@/lib/api";
 import { getStoreForRead, initStore } from "@/lib/store";
-import { getChecklockDb, runChecklock } from "@/lib/checklock";
+import { getChecklockDb, resolveChecklock, runChecklock } from "@/lib/checklock";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +43,25 @@ export async function POST(request: Request) {
   if (!isShopAdmin(request, shop)) return unauthorized();
   try {
     return NextResponse.json(await runChecklock(shop.id, true));
+  } catch (err) {
+    return serverError(err);
+  }
+}
+
+/** 「문제 해결」 — 문제 기록을 지우고 판매를 다시 켠다 */
+export async function PATCH(request: Request) {
+  const csrf = assertSameOrigin(request);
+  if (csrf) return csrf;
+  await initStore();
+  const shop = requireShop(request);
+  if (!isShop(shop)) return shop;
+  if (!isShopAdmin(request, shop)) return unauthorized();
+  const body = (await request.json().catch(() => null)) as { productId?: unknown } | null;
+  const productId = typeof body?.productId === "string" ? body.productId.slice(0, 80) : "";
+  if (!productId) return NextResponse.json({ error: "상품을 골라 주세요." }, { status: 400 });
+  try {
+    const r = await resolveChecklock(shop.id, productId);
+    return NextResponse.json(r, { status: r.ok ? 200 : 404 });
   } catch (err) {
     return serverError(err);
   }

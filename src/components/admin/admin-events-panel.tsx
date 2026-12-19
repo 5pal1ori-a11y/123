@@ -16,7 +16,7 @@ import {
   PanelTabBody,
 } from "./admin-panel-ui";
 
-type Tab = "events" | "create-event" | "deal" | "advent" | "quiz" | "winback" | "tutorial" | "trader";
+type Tab = "events" | "create-event" | "deal" | "advent" | "quiz" | "winback" | "tutorial" | "ai" | "trader";
 
 type AdminDeal = Omit<TraderDeal, "buyers"> & { buyerCount: number };
 
@@ -824,6 +824,90 @@ function TutorialSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage
   );
 }
 
+function AiPromptSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
+  const [data, setData] = useState<{ inquiry: string; dosya: string; defaults: { inquiry: string; dosya: string }; mild: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      const res = await fetch("/api/ai-prompt", { credentials: "include", headers: shopHeaders(shopSlug, false), cache: "no-store" });
+      if (!res.ok) return;
+      const d = (await res.json()) as { inquiry: string | null; dosya: string | null; defaults: { inquiry: string; dosya: string }; presets?: { dosyaMild?: string } };
+      setData({ inquiry: d.inquiry ?? d.defaults.inquiry, dosya: d.dosya ?? d.defaults.dosya, defaults: d.defaults, mild: d.presets?.dosyaMild ?? "" });
+    })();
+  }, [shopSlug]);
+
+  async function save(which: "inquiry" | "dosya", value: string | null) {
+    if (!data) return;
+    setBusy(true);
+    try {
+      // 기본 문구와 같으면 기본값으로 둔다 (나중에 기본 문구가 바뀌면 따라가게)
+      const v = value === null || value.trim() === data.defaults[which].trim() ? null : value;
+      const res = await fetch("/api/ai-prompt", {
+        method: "PUT",
+        credentials: "include",
+        headers: shopHeaders(shopSlug),
+        body: JSON.stringify({ [which]: v }),
+      });
+      const d = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.ok) {
+        if (value === null) setData({ ...data, [which]: data.defaults[which] });
+        onMessage(value === null ? "기본 문구로 되돌렸어요" : "저장했어요. 다음 답변부터 바로 적용돼요");
+      } else onMessage(d.error ?? "저장 실패");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!data) return <p className="py-6 text-center text-sm text-neutral-500">불러오는 중…</p>;
+  const block = (which: "inquiry" | "dosya", title: string, desc: string) => (
+    <div className="space-y-3">
+      <div>
+        <p className="font-semibold text-white">{title}</p>
+        <p className="text-sm text-neutral-400">{desc}</p>
+      </div>
+      <textarea
+        value={data[which]}
+        onChange={(e) => setData({ ...data, [which]: e.target.value })}
+        rows={14}
+        maxLength={8000}
+        className="toss-admin-field min-h-[280px] text-[13px] leading-relaxed"
+      />
+      <div className="flex flex-wrap gap-2">
+        <PanelPrimaryBtn type="button" disabled={busy} onClick={() => void save(which, data[which])} className="sm:min-w-[200px]">
+          저장
+        </PanelPrimaryBtn>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            if (confirm("기본 문구로 되돌릴까요?")) void save(which, null);
+          }}
+          className="rounded-xl border border-white/10 px-4 text-sm text-neutral-400 hover:text-white"
+        >
+          기본 문구로 되돌리기
+        </button>
+        {which === "dosya" && data.mild ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setData({ ...data, dosya: data.mild })}
+            className="rounded-xl border border-white/10 px-4 text-sm text-neutral-400 hover:text-white"
+          >
+            순한맛 말투로 채우기
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+  return (
+    <div className="space-y-8">
+      {block("inquiry", "사이트 문의 자동 안내", "사이트 문의 창에서 자동으로 답할 때 쓰는 지시문이에요. {상점이름} 은 상점 이름으로 바뀌고, 상점 소개 정보는 뒤에 자동으로 붙어요.")}
+      {block("dosya", "디스코드 도스 챗봇", "디스코드에서 \"도스야\" 라고 부르면 답하는 말투와 규칙이에요. 상점 소개 정보는 뒤에 자동으로 붙어요.")}
+    </div>
+  );
+}
+
 export function AdminEventsPanel({
   shopSlug,
   events,
@@ -880,6 +964,7 @@ export function AdminEventsPanel({
         { id: "quiz", label: "퀴즈" },
         { id: "winback", label: "자동 쿠폰" },
         { id: "tutorial", label: "튜토리얼" },
+        { id: "ai", label: "AI 지시문" },
         { id: "trader", label: "떠돌이 상인" },
       ]}
       activeTab={tab}
@@ -1007,6 +1092,12 @@ export function AdminEventsPanel({
       {tab === "tutorial" && (
         <PanelTabBody tabKey="tutorial">
           <TutorialSettings shopSlug={shopSlug} onMessage={onMessage} />
+        </PanelTabBody>
+      )}
+
+      {tab === "ai" && (
+        <PanelTabBody tabKey="ai">
+          <AiPromptSettings shopSlug={shopSlug} onMessage={onMessage} />
         </PanelTabBody>
       )}
 

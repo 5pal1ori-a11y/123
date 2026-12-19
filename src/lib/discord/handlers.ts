@@ -504,7 +504,7 @@ async function randomBoxPanelComponents(shopId: string, shopSlug: string) {
           button({ customId: cid(shopSlug, "mine_paid"), label: `${PAID_MINE_PRICE.toLocaleString("ko-KR")}P로 캐기`, emoji: appEmoji("does_gem") }),
           button({ customId: cid(shopSlug, "pick_view"), label: "곡괭이 강화", emoji: appEmoji("does_sparkles") }),
         ),
-        textDisplay(`-# 계정 연동 필요 · 500P 채굴은 보상 ×1.5 (축제 2배 제외) · 곡괭이를 강화하면 좋은 광석이 더 잘 나와요 · 10분마다 갱신`),
+        textDisplay(`-# 계정 연동 필요 · 500P 채굴은 보상 ×1.5, 축제 중엔 ×3.5 (도스 플랜 배율은 곱해져요) · 곡괭이를 강화하면 좋은 광석이 더 잘 나와요 · 10분마다 갱신`),
       ],
       goal.festivalActive ? 0xf59e0b : 0x6366f1,
     ),
@@ -1399,7 +1399,7 @@ export function handlePendingCharges(shopSlug: string, roles: string[], permissi
     color: accentOf(settings),
     fields: pending.map((c, i) => ({
       name: `${i + 1}. ${formatKRW(c.amount)}`,
-      value: `${c.depositorName ?? "-"}\n${inlineCode(c.reference)}`,
+      value: `${c.depositorName ?? "-"}`,
       inline: true,
       fence: false,
     })),

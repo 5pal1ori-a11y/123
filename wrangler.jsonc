@@ -35,7 +35,8 @@
       { "name": "GIVEAWAY", "class_name": "GiveawayHub" },
       { "name": "TICKET_GW", "class_name": "TicketGateway" },
       { "name": "STATUS_WATCH", "class_name": "StatusWatch" },
-      { "name": "ONCE_LOCK", "class_name": "OnceLock" }
+      { "name": "ONCE_LOCK", "class_name": "OnceLock" },
+      { "name": "DB_STORE", "class_name": "DbStore" }
     ]
   },
   "migrations": [
@@ -45,7 +46,8 @@
     { "tag": "giveaway-v1", "new_sqlite_classes": ["GiveawayHub"] },
     { "tag": "ticket-gateway-v1", "new_sqlite_classes": ["TicketGateway"] },
     { "tag": "status-watch-v1", "new_sqlite_classes": ["StatusWatch"] },
-    { "tag": "once-lock-v1", "new_sqlite_classes": ["OnceLock"] }
+    { "tag": "once-lock-v1", "new_sqlite_classes": ["OnceLock"] },
+    { "tag": "db-store-v1", "new_sqlite_classes": ["DbStore"] }
   ],
   "vars": {
     "NEXT_PUBLIC_ROOT_DOMAIN": "vendix.team",

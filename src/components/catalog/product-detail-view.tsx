@@ -23,6 +23,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { ProductWithStock } from "@/lib/types";
+import { PRODUCT_SELLER_LABEL } from "@/lib/types";
 import { formatKRW } from "@/lib/utils";
 import { productDiscountPercent } from "@/lib/pricing";
 import { McAccountTriple, McCapeChips, McSkinHero, useMcAccountInfo } from "@/components/catalog/mc-account-extras";
@@ -36,6 +37,7 @@ import { shopPath, useShopBase } from "@/lib/shop-nav";
 import { fadeUp, vxTransition } from "@/lib/motion";
 import { addToCart, CART_ADD_EVENT, loadCart } from "@/components/shop/shop-cart";
 import { useShopUser } from "@/components/shop/user-context";
+import { useTierDiscount } from "@/components/shop/use-tier-discount";
 
 export type RelatedProduct = {
   id: string;
@@ -90,7 +92,9 @@ export function ProductDetailView({
   const title = isMc && product.mcMaskedName ? product.mcMaskedName : product.name;
   const mcInfo = useMcAccountInfo(product.id, product.mcVersion, isMc);
   const maxQty = Math.min(Math.max(product.availableCount, 1), 99);
-  const discount = Math.max(0, Math.min(90, eventDiscountPercent + productDiscountPercent(product)));
+  // 로그인한 손님의 등급 할인 (목록에서 보이던 할인가와 같게, 서버 결제와 같은 계산)
+  const { tierDiscount, tierName } = useTierDiscount(shopSlug);
+  const discount = Math.max(0, Math.min(90, eventDiscountPercent + productDiscountPercent(product) + tierDiscount));
   const finalPrice = discount > 0 ? Math.round(product.price * (1 - discount / 100)) : product.price;
   const total = finalPrice * quantity;
 
@@ -262,6 +266,7 @@ export function ProductDetailView({
               <p className="pd-eyebrow">
                 <span>{product.category || "상품"}</span>
                 {manual ? <span className="pd-eyebrow-tag">수동지급</span> : null}
+                {product.seller ? <span className="pd-eyebrow-tag">판매자 {PRODUCT_SELLER_LABEL[product.seller]}</span> : null}
               </p>
               <h1 className="pd-title">{title}</h1>
             </div>
@@ -276,6 +281,9 @@ export function ProductDetailView({
               </div>
             ) : null}
             <p className="pd-price"><AnimatedNumber value={finalPrice} format={formatKRW} intro={false} /></p>
+            {tierDiscount > 0 && tierName ? (
+              <p className="text-[12px] text-neutral-400">{tierName} 등급 할인 {tierDiscount}%가 들어간 가격이에요</p>
+            ) : null}
           </div>
 
 
@@ -293,7 +301,7 @@ export function ProductDetailView({
 
           {isMc ? (
             <div className="pd-block">
-              {product.mcGroup ? <MfaGroupPicker current={product} shopSlug={shopSlug} /> : null}
+              {product.mcGroup ? <MfaGroupPicker current={product} shopSlug={shopSlug} tierDiscount={tierDiscount} /> : null}
               <McCapeChips productId={product.id} version={product.mcVersion} info={mcInfo} />
               <div className="pd-links">
                 <Link

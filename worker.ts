@@ -8,6 +8,7 @@ export { GiveawayHub } from "./worker/giveaway-hub";
 export { TicketGateway } from "./worker/ticket-gateway";
 export { StatusWatch } from "./worker/status-watch";
 export { OnceLock } from "./worker/once-lock";
+export { DbStore } from "./worker/db-store";
 
 type Env = {
   PRESENCE: DurableObjectNamespace;

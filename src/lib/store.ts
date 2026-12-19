@@ -1,9 +1,9 @@
-import { DEFAULT_MINE_GOAL, FESTIVAL_HOURS, FESTIVAL_MULTIPLIER, kstWeekStart, MAX_PICKAXE_LEVEL, oreForBase, PAID_MINE_MULTIPLIER, PAID_MINE_PRICE, pickaxe, rollMine } from "@/lib/mining-shared";
+import { DEFAULT_MINE_GOAL, FESTIVAL_HOURS, FESTIVAL_MULTIPLIER, kstWeekStart, LEGACY_MINE_GOAL, MAX_PICKAXE_LEVEL, oreForBase, paidMineMultiplier, PAID_MINE_PRICE, pickaxe, rollMine } from "@/lib/mining-shared";
 import { PREMIUM_PLANS } from "@/lib/premium-plans";
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
-import { keepAlive, loadDbJsonFromKv, saveDbJsonToKv } from "@/lib/db-persist";
+import { getDbLineage, keepAlive, loadDbJsonFromKv, saveDbJsonToKv, setDbLineage, writeDbChange } from "@/lib/db-persist";
 import { isKvMode, markKvMode } from "@/lib/store-init";
 import { ensureStoreExtensions } from "@/lib/store-bind";
 import { isValidShopSlug, ASSET_ORIGIN } from "@/lib/domain";
@@ -317,6 +317,7 @@ function markStoreFresh() {
 
 function storeCacheValid() {
   const loadedAt = globalForStore.__orelStoreLoadedAt ?? 0;
+  if (globalForStore.__orelStore && writesPending() && Date.now() - loadedAt < 30_000) return true;
   return Boolean(globalForStore.__orelStore) && Date.now() - loadedAt < STORE_CACHE_TTL_MS;
 }
 
@@ -537,6 +538,7 @@ async function initStoreInner(): Promise<void> {
       markKvMode();
       globalForStore.__orelStore = parseDbRaw(JSON.parse(kvJson) as Partial<DbStore>);
       globalForStore.__orelFromKv = true;
+      setDbLineage(globalForStore.__orelStore, kvJson);
       safeMigrateLegacyIfNeeded();
       markStoreFresh();
       return;
@@ -554,6 +556,7 @@ async function initStoreInner(): Promise<void> {
       try {
         globalForStore.__orelStore = parseDbRaw(JSON.parse(existing) as Partial<DbStore>);
         globalForStore.__orelFromKv = true;
+        setDbLineage(globalForStore.__orelStore, existing);
         safeMigrateLegacyIfNeeded();
         markStoreFresh();
         return;
@@ -565,7 +568,9 @@ async function initStoreInner(): Promise<void> {
     } else if (!globalForStore.__orelStore) {
       globalForStore.__orelStore = emptyStore();
       globalForStore.__orelFromKv = true;
-      await saveDbJsonToKv(JSON.stringify(globalForStore.__orelStore));
+      const raw = JSON.stringify(globalForStore.__orelStore);
+      setDbLineage(globalForStore.__orelStore, raw);
+      await saveDbJsonToKv(raw);
     }
     safeMigrateLegacyIfNeeded();
     markStoreFresh();
@@ -587,13 +592,16 @@ async function initStoreInner(): Promise<void> {
       markKvMode();
       globalForStore.__orelStore = parseDbRaw(JSON.parse(kvJson2) as Partial<DbStore>);
       globalForStore.__orelFromKv = true;
+      setDbLineage(globalForStore.__orelStore, kvJson2);
     } else {
       const kv = await getKvBinding();
       if (kv) {
         markKvMode();
         globalForStore.__orelStore = emptyStore();
         globalForStore.__orelFromKv = true;
-        await saveDbJsonToKv(JSON.stringify(globalForStore.__orelStore));
+        const raw = JSON.stringify(globalForStore.__orelStore);
+        setDbLineage(globalForStore.__orelStore, raw);
+        await saveDbJsonToKv(raw);
       } else {
         globalForStore.__orelStore = safeLoadStore();
       }
@@ -618,31 +626,78 @@ function persist(store: DbStore = getStore()) {
     }
     shop.adminPassword = "";
   }
-  globalForStore.__orelStore = store;
+  const newer = adoptStore(store);
   const json = JSON.stringify(store);
   markKvMode();
   keepAlive(
-    queueKvWrite(json).then((ok) => {
+    queueKvWrite(store, json).then((ok) => {
       if (!ok && !kvStorageActive()) persistLocal(store);
     }),
   );
-  markStoreFresh();
+  if (!newer) markStoreFresh();
 }
 
-let kvWriteChain: Promise<unknown> = Promise.resolve();
+/**
+ * 저장할 DB 를 메모리의 현재 DB 로 삼는다. 그사이 원본을 새로 읽어 와 더 새 DB 가 있으면
+ * 바꾸지 않고(옛 객체로 되돌리지 않음) 곧 다시 읽게만 한다 — 이 저장분은 패치로 원본에 들어간다.
+ * 반환값: 더 새 DB 가 있었는지
+ */
+function adoptStore(store: DbStore) {
+  const cur = globalForStore.__orelStore;
+  if (cur && cur !== store && getDbLineage(cur) !== null && getDbLineage(store) !== null) {
+    globalForStore.__orelStoreLoadedAt = 0;
+    return true;
+  }
+  globalForStore.__orelStore = store;
+  return false;
+}
 
-/** 같은 isolate 안에서 먼저 만든 스냅샷이 나중 스냅샷을 덮어쓰지 않게 순서대로 쓴다 */
-function queueKvWrite(json: string) {
-  const fromKv = globalForStore.__orelFromKv === true;
-  const run = kvWriteChain.then(async () => {
+type PendingWrite = { parent: string | null; json: string; done: (ok: boolean) => void };
+const pendingWrites: PendingWrite[] = [];
+let draining: Promise<void> | null = null;
+
+async function drainWrites() {
+  while (pendingWrites.length) {
+    // 그동안 쌓인 저장은 한 번에: 가장 오래된 원본 → 가장 새 상태
+    // 이어지는 저장(다음 저장의 원본 = 앞 저장의 상태)만 묶는다
+    let n = 1;
+    while (n < pendingWrites.length && pendingWrites[n]!.parent === pendingWrites[n - 1]!.json) n++;
+    const batch = pendingWrites.splice(0, n);
+    const fromKv = globalForStore.__orelFromKv === true;
+    let ok: boolean;
     if (!fromKv && (await getKvBinding())) {
       console.error("[vendix] KV write blocked: in-memory DB was never loaded from KV (missing initStore?)");
-      return true;
+      ok = true;
+    } else {
+      ok = await writeDbChange(batch[0]!.parent, batch[batch.length - 1]!.json).catch((err) => {
+        console.error("[vendix] DB write failed", err);
+        return false;
+      });
     }
-    return saveDbJsonToKv(json);
+    for (const b of batch) b.done(ok);
+  }
+}
+
+/** 저장 대기 중인지 (대기 중엔 원본을 다시 읽지 않는다 — 내 변경이 아직 안 들어갔을 수 있음) */
+function writesPending() {
+  return pendingWrites.length > 0 || draining !== null;
+}
+
+/** 같은 isolate 안에서 순서대로, 바뀐 부분만 원본에 보낸다 */
+function queueKvWrite(store: DbStore, json: string) {
+  const parent = getDbLineage(store);
+  setDbLineage(store, json);
+  return new Promise<boolean>((done) => {
+    pendingWrites.push({ parent, json, done });
+    const kick = () => {
+      if (draining) return;
+      draining = drainWrites().finally(() => {
+        draining = null;
+        if (pendingWrites.length) kick();
+      });
+    };
+    kick();
   });
-  kvWriteChain = run.catch(() => false);
-  return run;
 }
 
 export async function persistAsync(store: DbStore = getStore()) {
@@ -652,10 +707,10 @@ export async function persistAsync(store: DbStore = getStore()) {
     }
     shop.adminPassword = "";
   }
-  globalForStore.__orelStore = store;
+  const newer = adoptStore(store);
   const json = JSON.stringify(store);
   markKvMode();
-  const ok = await queueKvWrite(json);
+  const ok = await queueKvWrite(store, json);
   if (!ok) {
     // Last resort for local/dev — never silently drop Cloudflare writes.
     const kv = await getKvBinding();
@@ -665,7 +720,7 @@ export async function persistAsync(store: DbStore = getStore()) {
       persistLocal(store);
     }
   }
-  markStoreFresh();
+  if (!newer) markStoreFresh();
 }
 
 function ensureStoreCollections(store: DbStore): DbStore {
@@ -1610,6 +1665,7 @@ export function createProduct(
     listingKind?: Product["listingKind"];
     fulfillment?: Product["fulfillment"];
     manualNotice?: string | null;
+    seller?: Product["seller"];
     stockBoardHidden?: boolean;
     productKind?: Product["productKind"];
     mcNickname?: string | null;
@@ -1661,6 +1717,7 @@ export function createProduct(
     listingKind: input.listingKind === "individual" ? "individual" : "vending",
     fulfillment: input.fulfillment === "manual" ? "manual" : "auto",
     manualNotice: input.manualNotice?.trim() || null,
+    seller: input.seller ?? null,
     stockBoardHidden: Boolean(input.stockBoardHidden),
     discountPercent: clampDiscount(input.discountPercent),
     productKind: input.productKind === "mc_account" ? "mc_account" : input.productKind === "mc_cape" ? "mc_cape" : "general",
@@ -1704,6 +1761,7 @@ export function updateProduct(
       | "listingKind"
       | "fulfillment"
       | "manualNotice"
+      | "seller"
       | "stockBoardHidden"
       | "mfaAutoInactive"
       | "productKind"
@@ -1764,6 +1822,9 @@ export function updateProduct(
   }
   if (patch.fulfillment !== undefined) {
     product.fulfillment = patch.fulfillment === "manual" ? "manual" : "auto";
+  }
+  if (patch.seller !== undefined) {
+    product.seller = patch.seller ?? null;
   }
   if (patch.manualNotice !== undefined) {
     product.manualNotice = patch.manualNotice?.trim() || null;
@@ -4139,7 +4200,8 @@ export function mineWeekStats(shopId: string, now = new Date()) {
   const weekKey = kstWeekStart(now);
   const claims = (store.randomBoxClaims ?? []).filter((c) => c.shopId === shopId && c.dayKey >= weekKey);
   const settings = getShopSettings(shopId);
-  const target = Math.max(1, Math.floor(settings.mineGoal?.target ?? DEFAULT_MINE_GOAL));
+  const setTarget = settings.mineGoal?.target;
+  const target = Math.max(1, Math.floor(setTarget && setTarget !== LEGACY_MINE_GOAL ? setTarget : DEFAULT_MINE_GOAL));
   const fest = settings.mineFestival;
   const festivalUntil = fest && fest.weekKey === weekKey ? fest.until : null;
   return {
@@ -4156,7 +4218,7 @@ export function mineWeekStats(shopId: string, now = new Date()) {
 
 /**
  * 유료 채굴 (500P) — 하루 1회 무료와 별개로 원하는 만큼.
- * 곡괭이 확률표 × 1.5 · 채굴 축제·프리미엄 배율은 적용하지 않는다 (환급률이 100% 를 넘지 않게).
+ * 곡괭이 확률표 × 1.5, 채굴 축제 중엔 2배를 더해 3.5배, 도스 플랜 배율은 곱한다.
  * 서버 공동 목표 횟수에는 포함된다.
  */
 export function mineWithPoints(shopId: string, userId: string) {
@@ -4171,7 +4233,9 @@ export function mineWithPoints(shopId: string, userId: string) {
   const level = Math.max(0, Math.floor(user.pickaxeLevel ?? 0));
   const rolled = rollRandomBoxAmount(level);
   const week = mineWeekStats(shopId, now);
-  const amount = Math.round(rolled.base * PAID_MINE_MULTIPLIER);
+  // 축제 중엔 1.5 + 2 = 3.5배, 도스 플랜 배율은 곱한다
+  const mult = paidMineMultiplier(week.festivalActive, premiumMineMultiplier(userPremiumPlan(user)));
+  const amount = Math.round(rolled.base * mult);
   user.points -= PAID_MINE_PRICE;
   user.points += amount;
   const claim: RandomBoxClaim = {
@@ -4184,7 +4248,7 @@ export function mineWithPoints(shopId: string, userId: string) {
     createdAt: now.toISOString(),
     ore: rolled.ore,
     base: rolled.base,
-    mult: PAID_MINE_MULTIPLIER,
+    mult,
     paid: true,
   };
   store.randomBoxClaims.unshift(claim);
@@ -4209,7 +4273,7 @@ export function mineWithPoints(shopId: string, userId: string) {
     dayKey: claim.dayKey,
     ore: rolled.ore,
     base: rolled.base,
-    mult: PAID_MINE_MULTIPLIER,
+    mult,
     pickaxeLevel: level,
     festivalStarted,
     festivalActive: week.festivalActive,
@@ -4652,7 +4716,9 @@ export function autoMatchCharge(input: {
     };
   }
 
-  const depositorLabel = parsedName ?? match.depositorName ?? match.reference;
+  // 입금자명이 없으면 회원 이름을 써요 (예전에는 내부 참조 코드가 입금자명처럼 찍혔어요)
+  const matchUser = store.users.find((u) => u.id === match.userId);
+  const depositorLabel = parsedName ?? match.depositorName ?? matchUser?.bankDepositorName ?? matchUser?.name ?? "입금 확인";
   return approve(match.id, depositorLabel);
 }
 

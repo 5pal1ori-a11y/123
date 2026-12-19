@@ -44,6 +44,7 @@ const createSchema = z.object({
   listingKind: z.enum(["vending", "individual"]).optional(),
   fulfillment: z.enum(["auto", "manual"]).optional(),
   manualNotice: z.string().max(800).nullable().optional(),
+  seller: z.enum(["AIR", "DOES", "DOYOON", "PROXY"]).nullable().optional(),
   stockBoardHidden: z.boolean().optional(),
   productKind: z.enum(["general", "mc_account", "mc_cape"]).optional(),
   capeType: z.string().regex(/^[a-z0-9]{2,24}$/).nullable().optional(),

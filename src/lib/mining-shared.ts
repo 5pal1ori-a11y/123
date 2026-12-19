@@ -20,17 +20,18 @@ export const ORES: { key: OreKey; name: string; color: string; glow: string }[] 
 
 /** 확률 구간 (예전 RANDOM_BOX_TABLE 과 같은 구간 · 가중치) — 구간마다 광석을 붙였다 */
 export const MINE_TABLE: { min: number; max: number; weight: number; ore: OreKey }[] = [
-  { min: 0, max: 0, weight: 25, ore: "stone" },
+  // 철 이상이 나올 확률을 예전의 절반으로 줄였다 (줄인 만큼은 돌멩이로)
+  { min: 0, max: 0, weight: 47.5, ore: "stone" },
   { min: 1, max: 99, weight: 30, ore: "coal" },
-  { min: 100, max: 199, weight: 15, ore: "iron" },
-  { min: 200, max: 299, weight: 14, ore: "iron" },
-  { min: 300, max: 499, weight: 8, ore: "gold" },
-  { min: 500, max: 799, weight: 4, ore: "gold" },
-  { min: 800, max: 1199, weight: 2, ore: "diamond" },
-  { min: 1200, max: 1799, weight: 1.2, ore: "diamond" },
-  { min: 1800, max: 2399, weight: 0.5, ore: "emerald" },
-  { min: 2400, max: 2999, weight: 0.25, ore: "emerald" },
-  { min: 3000, max: 3000, weight: 0.05, ore: "netherite" },
+  { min: 100, max: 199, weight: 7.5, ore: "iron" },
+  { min: 200, max: 299, weight: 7, ore: "iron" },
+  { min: 300, max: 499, weight: 4, ore: "gold" },
+  { min: 500, max: 799, weight: 2, ore: "gold" },
+  { min: 800, max: 1199, weight: 1, ore: "diamond" },
+  { min: 1200, max: 1799, weight: 0.6, ore: "diamond" },
+  { min: 1800, max: 2399, weight: 0.25, ore: "emerald" },
+  { min: 2400, max: 2999, weight: 0.125, ore: "emerald" },
+  { min: 3000, max: 3000, weight: 0.025, ore: "netherite" },
 ];
 
 export const PICKAXES: { level: number; name: string; cost: number; stoneCut: number; color: string }[] = [
@@ -101,7 +102,9 @@ export function oreInfo(key: OreKey | string | null | undefined) {
 }
 
 /** 서버 공동 목표 기본값 — 이번 주(월요일 0시, 한국 시간부터) 서버 전체 채굴 횟수 */
-export const DEFAULT_MINE_GOAL = 200;
+export const DEFAULT_MINE_GOAL = 400;
+/** 예전 기본값 — 설정에 이 값이 그대로 남아 있으면 새 기본값을 쓴다 */
+export const LEGACY_MINE_GOAL = 200;
 export const FESTIVAL_HOURS = 24;
 export const FESTIVAL_MULTIPLIER = 2;
 
@@ -113,6 +116,14 @@ export function kstWeekStart(now = new Date()) {
   return monday.toISOString().slice(0, 10);
 }
 
-/** 유료 채굴 — 하루 1회 무료 이후 원하는 만큼. 보상은 무료 확률표 × 1.5 (나무 곡괭이 기대값 약 280P · 환급률 약 56%) */
+/** 유료 채굴 — 하루 1회 무료 이후 원하는 만큼. 보상은 무료 확률표 × 1.5 */
 export const PAID_MINE_PRICE = 500;
 export const PAID_MINE_MULTIPLIER = 1.5;
+
+/**
+ * 유료 채굴 배율: 기본 1.5배, 채굴 축제 중엔 축제 2배를 더해 3.5배,
+ * 그리고 도스 플랜 배율(PASS+ 2배 · BASIC 랜덤)을 곱한다.
+ */
+export function paidMineMultiplier(festivalActive: boolean, planMultiplier = 1) {
+  return (PAID_MINE_MULTIPLIER + (festivalActive ? FESTIVAL_MULTIPLIER : 0)) * Math.max(1, planMultiplier);
+}

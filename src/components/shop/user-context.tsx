@@ -40,7 +40,7 @@ export function ShopUserProvider({
   const router = useRouter();
   const [user, setUser] = useState<PublicUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const liveRef = useRef<{ userId: string; points: number; at: number } | null>(null);
+  const liveRef = useRef<{ userId: string; points: number; before: number; at: number } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -50,9 +50,10 @@ export function ShopUserProvider({
       });
       const data = (await res.json()) as { user?: PublicUser | null };
       const fetched = data.user ?? null;
-      // 방금 실시간으로 받은 잔액보다 낮은 옛 값이 오면 (저장소 반영이 늦을 때) 실시간 값을 유지한다
+      // 충전 직후 서버가 아직 충전 전 잔액을 그대로 줄 때만 실시간 값을 유지한다.
+      // (그사이 구매로 잔액이 바뀌었으면 서버 값을 그대로 쓴다 — 예전엔 2분간 구매 차감이 화면에 안 보였다)
       const live = liveRef.current;
-      if (fetched && live && live.userId === fetched.id && Date.now() - live.at < 120_000 && fetched.points < live.points) {
+      if (fetched && live && live.userId === fetched.id && Date.now() - live.at < 20_000 && fetched.points === live.before) {
         setUser({ ...fetched, points: live.points });
       } else {
         setUser(fetched);
@@ -75,7 +76,7 @@ export function ShopUserProvider({
       if (typeof d?.points !== "number") return;
       setUser((prev) => {
         if (!prev) return prev;
-        liveRef.current = { userId: prev.id, points: d.points!, at: Date.now() };
+        liveRef.current = { userId: prev.id, points: d.points!, before: prev.points, at: Date.now() };
         return { ...prev, points: d.points! };
       });
     };

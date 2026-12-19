@@ -10,6 +10,7 @@ import { CapeFaceImg } from "@/components/capes/cape-face";
 import { shopHeaders } from "@/lib/shop-client";
 import { shopPath, useShopBase } from "@/lib/shop-nav";
 import { formatKRW } from "@/lib/utils";
+import { productDiscountPercent } from "@/lib/pricing";
 
 type Cape = { title: string; hash: string };
 
@@ -19,7 +20,7 @@ function capesOf(p: ProductWithStock, info: McAccountInfo | null | undefined): C
 }
 
 /** MFA 묶음 상품 상세: 묶인 계정 목록에서 하나를 고른다 (고르면 그 계정 상세로 바뀌고, 그대로 구매) */
-export function MfaGroupPicker({ current, shopSlug }: { current: ProductWithStock; shopSlug: string }) {
+export function MfaGroupPicker({ current, shopSlug, tierDiscount = 0 }: { current: ProductWithStock; shopSlug: string; tierDiscount?: number }) {
   const router = useRouter();
   const base = useShopBase();
   const [list, setList] = useState<ProductWithStock[] | null>(null);
@@ -99,7 +100,7 @@ export function MfaGroupPicker({ current, shopSlug }: { current: ProductWithStoc
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-sm font-extrabold text-white">{formatKRW(p.price)}</p>
+                  <p className="text-sm font-extrabold text-white">{formatKRW(Math.round(p.price * (1 - Math.min(90, productDiscountPercent(p) + tierDiscount) / 100)))}</p>
                   {on ? (
                     <span className="mt-0.5 inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-300">
                       <Check className="size-3" /> 선택됨

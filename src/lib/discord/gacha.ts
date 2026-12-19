@@ -92,7 +92,8 @@ export async function handleGachaDraw(shop: Shop, discordId: string) {
           components: [
             container(
               [
-                mediaGallery([gif]),
+                // 뽑기 로그는 예전 3D 마크 GIF (요청: 원래 이미지로)
+                mediaGallery([isMc ? `${origin()}/brand/3d2-raffle-mc.gif` : `${origin()}/brand/gacha3d2-${key === "item" ? "win" : key}.gif`]),
                 textDisplay(
                   key === "none"
                     ? `<@${discordId}> 님이 뽑기를 했는데 **꽝**이 나왔어요`

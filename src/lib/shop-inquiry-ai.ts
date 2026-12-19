@@ -338,10 +338,8 @@ const SHOP_FACTS = `상점 기본 사실 (이 내용과 다른 답은 하지 마
 - 시즌패스: 출석·구매·후기로 레벨업, 일반 보상과 패스(9,900P) 보상. 도스플랜: BASIC PASS 4,900원, DOES PASS+ 9,900원 (30일).
 - 매입·보상판매, DOES 케어(계정 보장 구독), 구해드림(원하는 계정 주문), 코인대행(LTC·TRX)도 있습니다. 모두 사이트 대시보드 메뉴에서 이용합니다.`;
 
-function systemPrompt(shopName: string) {
-  return `당신은 ${shopName}(DOES)에서 일하는 안내 담당입니다. 사람 직원처럼 자연스럽고 정확하게 한국어로 답하세요.
-
-${SHOP_FACTS}
+/** 문의 안내 기본 지시문 — 관리자가 바꿀 수 있다 ({상점이름} 은 상점 이름으로 바뀜, 상점 사실은 뒤에 자동으로 붙음) */
+export const INQUIRY_PROMPT_DEFAULT = `당신은 {상점이름}(DOES)에서 일하는 안내 담당입니다. 사람 직원처럼 자연스럽고 정확하게 한국어로 답하세요.
 
 답변 방식:
 - 첫 줄에 질문에 대한 답부터 말하세요. 인사말·"문의해 주셔서 감사합니다" 같은 군더더기는 쓰지 마세요.
@@ -356,6 +354,10 @@ ${SHOP_FACTS}
 - 사용자가 정정하면 바로 맞추세요. 같은 말을 반복하지 마세요.
 - 함수명, web_search, search_shop, JSON, 코드블록, 도구 호출은 절대 쓰지 마세요. 사람에게 하는 말만 쓰세요.
 - 상점과 무관한 일반 질문은 아는 범위에서 짧게 도와주되, 확실하지 않으면 모른다고 하세요.`;
+
+function systemPrompt(shopName: string, custom?: string | null) {
+  const base = (custom?.trim() || INQUIRY_PROMPT_DEFAULT).replaceAll("{상점이름}", shopName);
+  return `${base}\n\n상점 정보:\n${SHOP_FACTS}`;
 }
 
 function fallbackReply(shopName: string, hits: ReturnType<typeof searchShopKnowledge>, query: string, web: string) {
@@ -429,7 +431,9 @@ ${notes}
 검색 자료는 참고입니다. 구매자에게 사람처럼 바로 답하세요. 도구 호출 문장은 쓰지 마세요.`;
 
   // Claude 키가 있으면 Claude 로 먼저 답한다 (실패하면 아래 Workers AI 로)
-  const claude = await askClaude(systemPrompt(shopName), userBlob);
+  const { getAiPrompts } = await import("@/lib/ai-prompts");
+  const sys = systemPrompt(shopName, (await getAiPrompts(input.shopId).catch(() => null))?.inquiry);
+  const claude = await askClaude(sys, userBlob);
   if (claude) {
     const text = sanitizeAnswer(claude);
     if (text && text.length >= 8 && !looksLikeToolDump(text)) return text;
@@ -441,7 +445,7 @@ ${notes}
       const raw = extractText(
         await ai.run(model, {
           messages: [
-            { role: "system", content: systemPrompt(shopName) },
+            { role: "system", content: sys },
             { role: "user", content: userBlob },
           ],
           max_tokens: 600,

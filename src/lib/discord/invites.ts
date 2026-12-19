@@ -31,7 +31,16 @@ type InviteDb = {
   byUser: Record<string, string>;
   joins: Record<string, { inviter: string; at: string; left?: boolean }>;
   counts: Record<string, { joins: number; left: number }>;
+  /** 관리자가 정한 랭킹 기간 (한국 날짜 YYYY-MM-DD, 양 끝 포함). 없으면 전체 기간 */
+  period?: { from: string; to: string } | null;
 };
+
+const kstStart = (day: string) => new Date(`${day}T00:00:00+09:00`).getTime();
+const kstEnd = (day: string) => new Date(`${day}T23:59:59.999+09:00`).getTime();
+
+function periodNote(db: InviteDb) {
+  return db.period ? `${db.period.from.replaceAll("-", ".")} ~ ${db.period.to.replaceAll("-", ".")} 기간 초대 기준` : "전체 기간 · 실제 남아 있는 인원 기준";
+}
 
 const key = (guildId: string) => `invites:v1:${guildId}`;
 
@@ -154,6 +163,18 @@ export async function handleInviteMine(interaction: DiscordInteraction, userId: 
 }
 
 function rankList(db: InviteDb) {
+  if (db.period) {
+    // 기간 랭킹: 그 기간에 들어와서 지금도 남아 있는 사람만 센다
+    const from = kstStart(db.period.from);
+    const to = kstEnd(db.period.to);
+    const per = new Map<string, number>();
+    for (const j of Object.values(db.joins)) {
+      const t = new Date(j.at).getTime();
+      if (j.left || !(t >= from && t <= to)) continue;
+      per.set(j.inviter, (per.get(j.inviter) ?? 0) + 1);
+    }
+    return [...per.entries()].map(([id, n]) => ({ id, n, joins: n })).sort((a, b) => b.n - a.n);
+  }
   return Object.entries(db.counts)
     .map(([id, c]) => ({ id, n: Math.max(0, c.joins - c.left), joins: c.joins }))
     .filter((x) => x.n > 0)
@@ -292,7 +313,7 @@ async function rankPanel(shop: Shop, db: InviteDb, guildId: string) {
     const now = Math.floor(Date.now() / 1000);
     return {
       flags: MessageFlags.IS_COMPONENTS_V2,
-      components: [container([mediaGallery([url]), textDisplay(`-# 1시간마다 갱신 · 실제 남아 있는 인원 기준 · 마지막 갱신 <t:${now}:R>`)], 0xf59e0b)],
+      components: [container([mediaGallery([url]), textDisplay(`-# 1시간마다 갱신 · ${periodNote(db)} · 마지막 갱신 <t:${now}:R>`)], 0xf59e0b)],
       allowed_mentions: { parse: [] as string[] },
     };
   }
@@ -318,7 +339,7 @@ function rankPanelText(shopName: string, db: InviteDb) {
           separator(true, 1),
           textDisplay(lines.length ? lines.join("\n") : "아직 초대한 사람이 없어요. 초대 이벤트 패널에서 링크를 만들어 보세요!"),
           separator(true, 1),
-          textDisplay(`-# 1시간마다 갱신 · 실제 남아 있는 인원 기준 · 마지막 갱신 <t:${now}:R>`),
+          textDisplay(`-# 1시간마다 갱신 · ${periodNote(db)} · 마지막 갱신 <t:${now}:R>`),
         ],
         0xf59e0b,
       ),
@@ -328,10 +349,29 @@ function rankPanelText(shopName: string, db: InviteDb) {
 }
 
 /** /초대랭킹 — 랭킹판을 올리고 1시간마다 고쳐 쓴다 */
-export async function handleInviteRankCommand(shop: Shop, actor: { roles: string[] }, perms: string | undefined, channelId?: string, guildId?: string) {
+export async function handleInviteRankCommand(
+  shop: Shop,
+  actor: { roles: string[] },
+  perms: string | undefined,
+  channelId?: string,
+  guildId?: string,
+  range?: { from?: string; to?: string },
+) {
   if (!adminOnly(shop, actor, perms)) return errorPanel("관리자만 올릴 수 있어요.", "권한 없음");
   if (!channelId || !guildId) return errorPanel("서버 채널에서 다시 써 주세요.");
   const db = await load(guildId);
+  // 기간: 시작 · 끝을 둘 다 넣으면 그 기간 랭킹, 둘 다 비우면 전체 기간
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  const from = range?.from?.trim().replace(/[./]/g, "-");
+  const to = range?.to?.trim().replace(/[./]/g, "-");
+  if (from || to) {
+    if (!from || !to || !day.test(from) || !day.test(to) || Number.isNaN(kstStart(from)) || Number.isNaN(kstStart(to))) {
+      return errorPanel("기간은 시작과 끝을 둘 다 2026-12-01 처럼 적어 주세요.");
+    }
+    if (kstStart(from) > kstStart(to)) return errorPanel("시작 날짜가 끝 날짜보다 늦어요.");
+    db.period = { from, to };
+  } else db.period = null;
+  await save(guildId, db);
   const posted = await postChannelMessage(channelId, await rankPanel(shop, db, guildId), shop.id);
   const id = posted.ok ? (posted.json as { id?: string } | null)?.id : null;
   if (!id) return errorPanel("랭킹판을 올리지 못했어요. 봇이 이 채널에 글을 쓸 수 있는지 확인해 주세요.");

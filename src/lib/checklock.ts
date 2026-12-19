@@ -205,3 +205,26 @@ export async function runChecklock(shopId: string, force = false) {
     return { skipped: false as const, checked: checked.length, flagged };
   });
 }
+
+/**
+ * 관리자 「문제 해결」 — 문제 기록을 지우고 판매를 다시 켠다.
+ * 다음 점검 때 지금 상태(닉네임 · UUID · 망토)를 새 기준으로 잡는다.
+ */
+export async function resolveChecklock(shopId: string, productId: string) {
+  return withLock(key(shopId), async () => {
+    const db = await getChecklockDb(shopId);
+    const product = getStoreForRead().products.find((p) => p.id === productId && p.shopId === shopId);
+    if (!product) return { ok: false as const, error: "상품을 찾을 수 없어요." };
+    const prev = db.entries[productId];
+    if (prev) {
+      // 닉네임 기록은 계정 여권용으로 남기고, 문제와 기준만 초기화한다
+      db.entries[productId] = { ...prev, uuid: null, capes: [], strikes: 0, issue: null, flaggedAt: null, stopped: false, firstAt: new Date().toISOString() };
+      await kvPutJson(key(shopId), db);
+    }
+    if (!product.active) {
+      updateProduct(shopId, productId, { active: true });
+      await persistAsync();
+    }
+    return { ok: true as const };
+  });
+}

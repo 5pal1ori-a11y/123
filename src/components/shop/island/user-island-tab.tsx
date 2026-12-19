@@ -11,7 +11,7 @@ const EARN = [
   { icon: CalendarCheck, label: "출석체크", reward: "잔디 블록", key: "attendance" as const },
   { icon: Gem, label: "거래 완료", reward: "다이아 블록", key: "orders" as const },
   { icon: TreePine, label: "후기 작성", reward: "참나무", key: "reviews" as const },
-  { icon: Gift, label: "이벤트 · 상인 Deal", reward: "한정 장식품", key: "events" as const },
+  { icon: Gift, label: "이벤트와 상인 할인", reward: "한정 장식품", key: "events" as const },
   { icon: Flag, label: "디스코드 인증", reward: "인증 깃발", key: "verified" as const },
 ];
 
@@ -101,7 +101,7 @@ export function UserIslandTab({ shopSlug, userName }: { shopSlug: string; userNa
           </div>
           <p className="isl-note">결제 금액이 아니라 활동과 업적으로 블록을 모아요. 얻은 블록은 꾸미기 버튼을 눌러 원하는 곳에 놓을 수 있어요.</p>
           <a href="/main" className="mc-btn is-green is-sm isl-world-link">
-            월드 입장 · 광장 · 파쿠르
+            월드 입장, 광장, 파쿠르
           </a>
           <ul className="isl-earn">
             {EARN.map((e) => {

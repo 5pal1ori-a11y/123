@@ -172,26 +172,26 @@ const GUEST_VIEWER = {
 const META: Record<UserTab, { title: string; sub: string }> = {
   main: { title: "홈", sub: "오늘도 좋은 하루 보내세요" },
   products: { title: "쇼핑", sub: "포인트로 바로 구매하고 즉시 받아보세요" },
-  premium: { title: "프리미엄 플랜", sub: "BASIC PASS · DOES PASS+ 로 더 많은 혜택을 받아보세요" },
-  charge: { title: "포인트 충전", sub: "계좌 · 문화상품권 · 코인으로 간편하게" },
+  premium: { title: "프리미엄 플랜", sub: "BASIC PASS와 DOES PASS+로 더 많은 혜택을 받아보세요" },
+  charge: { title: "포인트 충전", sub: "계좌이체, 문화상품권, 코인으로 간편하게 충전해요" },
   coin: { title: "코인대행", sub: "포인트로 코인을 사서 내 지갑으로 받아보세요" },
-  market: { title: "계정 차트", sub: "망토 · 계정 종류별 시세와 내일 추세" },
-  gugo: { title: "구해드림", sub: "원하는 계정을 조건 · 예산으로 주문하면 구해 드려요" },
-  buyback: { title: "계정 매입 · 보상판매", sub: "내 계정 시세 조회 · 매입 · 더 좋은 계정으로 바꾸기" },
-  care: { title: "DOES 케어", sub: "계정이 잠기거나 도난 · 정지돼도 보상받는 구독" },
-  rental: { title: "계정 렌탈", sub: "비싼 망토 · 랭크 계정을 필요한 기간만 빌려 쓰세요" },
-  season: { title: "시즌패스", sub: "활동으로 레벨을 올리고 일반 · 패스 보상을 받으세요" },
-  dosmarket: { title: "도스마켓", sub: "계정 판매 · 매입 · 보상판매 · DOES 케어" },
+  market: { title: "계정 차트", sub: "망토와 계정 종류별 시세, 그리고 내일 추세" },
+  gugo: { title: "구해드림", sub: "원하는 계정의 조건과 예산을 알려 주시면 구해 드려요" },
+  buyback: { title: "계정 매입과 보상판매", sub: "내 계정 시세를 보고 팔거나 더 좋은 계정으로 바꿔요" },
+  care: { title: "DOES 케어", sub: "계정이 잠기거나 도난당하거나 정지돼도 보상받는 구독" },
+  rental: { title: "계정 렌탈", sub: "비싼 망토와 랭크 계정을 필요한 기간만 빌려 쓰세요" },
+  season: { title: "시즌패스", sub: "활동으로 레벨을 올리고 일반 보상과 패스 보상을 받으세요" },
+  dosmarket: { title: "도스마켓", sub: "계정 판매와 매입, 보상판매, DOES 케어" },
   attendance: { title: "출석체크", sub: "매일 한 번, 랜덤 포인트 상자를 열어보세요" },
-  verify: { title: "계정확인", sub: "구매한 계정 코드를 새 창 없이 여기서 바로 확인 · 적용하세요" },
+  verify: { title: "계정확인", sub: "구매한 계정 코드를 새 창 없이 여기서 바로 확인하고 적용하세요" },
   advent: { title: "대림절 달력", sub: "12월에 주문하면 그날부터 매일 문을 열고 보상을 받아요" },
   tutorial: { title: "튜토리얼", sub: "자주 묻는 질문을 주제별로 모았어요" },
-  quiz: { title: "오늘의 퀴즈", sub: "관리자가 낸 퀴즈를 맞히고 포인트를 받아가세요 · 기회 2번" },
+  quiz: { title: "오늘의 퀴즈", sub: "관리자가 낸 퀴즈를 맞히고 포인트를 받아가세요. 기회는 두 번이에요" },
   reviews: { title: "후기내역", sub: "디스코드에 남겨진 후기를 실시간으로 모아봤어요" },
   island: { title: "내 섬", sub: "활동으로 블록을 모아 나만의 스카이블럭 섬을 꾸며보세요" },
   history: { title: "이용 내역", sub: "구매와 충전 기록을 한눈에" },
   leaderboard: { title: "랭킹", sub: "이번 기간 충전 TOP 유저" },
-  account: { title: "계정", sub: "프로필 · 보안 · 추천인" },
+  account: { title: "계정", sub: "프로필과 보안, 추천인 설정" },
 };
 
 function normalizeTab(value: string | null): UserTab {
@@ -1334,7 +1334,7 @@ export function UserDashboard({
 
       <footer className="mf-footer">
         <span>DOES</span>
-        <span className="mf-muted">{shopName} · 안전한 자동 결제</span>
+        <span className="mf-muted">{shopName}의 안전한 자동 결제</span>
       </footer>
 
       <AnimatePresence>

@@ -375,7 +375,7 @@ export function ShopCartBar({
                   </form>
                   {coupon ? (
                     <p className="cx-coupon-ok">
-                      {coupon.code} · {coupon.discountPercent}% 할인 (-{formatKRW(total - payTotal)})
+                      {coupon.code} 쿠폰으로 {coupon.discountPercent}% 할인돼요 (-{formatKRW(total - payTotal)})
                     </p>
                   ) : null}
                   <dl className="cx-rows is-sep">

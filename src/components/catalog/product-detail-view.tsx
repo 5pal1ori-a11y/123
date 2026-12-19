@@ -305,7 +305,7 @@ export function ProductDetailView({
                   </span>
                   <span className="min-w-0 flex-1">
                     <b>웹마크에서 체험하기</b>
-                    <small>이 계정 스킨 · 망토를 입고 직접 돌아다녀 보기</small>
+                    <small>이 계정의 스킨과 망토를 입고 직접 돌아다녀 볼 수 있어요</small>
                   </span>
                   <ChevronRight className="size-4 text-neutral-600" />
                 </Link>
@@ -315,7 +315,7 @@ export function ProductDetailView({
                   </span>
                   <span className="min-w-0 flex-1">
                     <b>계정 여권 보기</b>
-                    <small>이력 · 밴 점검 · 보증 상태 · QR 진위 확인</small>
+                    <small>이력과 밴 점검, 보증 상태, 진위 여부를 확인해요</small>
                   </span>
                   <ChevronRight className="size-4 text-neutral-600" />
                 </Link>

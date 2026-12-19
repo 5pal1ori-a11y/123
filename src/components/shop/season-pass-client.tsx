@@ -72,7 +72,7 @@ export function SeasonPassClient() {
     const r = await fetch("/api/season-pass", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) }).catch(() => null);
     const j = (await r?.json().catch(() => null)) as { ok?: boolean; error?: string; points?: number; tickets?: number; count?: number } | null;
     if (r?.ok && j?.ok) {
-      setMsg({ ok: true, t: action === "buy" ? `패스를 샀어요! 패스 보상이 열리고 XP가 +${(d?.boost ?? 0) * 100}% 올라요.` : `보상 ${j.count}개를 받았어요! ${j.points ? `+${P(j.points)}` : ""}${j.tickets ? ` · 렌탈 1일권 ${j.tickets}장` : ""}` });
+      setMsg({ ok: true, t: action === "buy" ? `패스를 샀어요! 패스 보상이 열리고 XP가 +${(d?.boost ?? 0) * 100}% 올라요.` : `보상 ${j.count}개를 받았어요! ${j.points ? `+${P(j.points)}` : ""}${j.tickets ? `, 렌탈 1일권 ${j.tickets}장` : ""}` });
     } else setMsg({ ok: false, t: j?.error || "처리하지 못했어요." });
     setBusy(false);
     await load();
@@ -89,7 +89,7 @@ export function SeasonPassClient() {
           <div>
             <p className="text-xs font-bold tracking-[0.3em] text-[#7257e8]">SEASON PASS</p>
             <h2 className="mt-0.5 text-2xl font-black" style={text}>DOES {d.season.name}</h2>
-            <p className="text-xs" style={muted}>{d.season.daysLeft}일 남음 · {new Date(d.season.end).toLocaleDateString("ko-KR")} 종료</p>
+            <p className="text-xs" style={muted}>{new Date(d.season.end).toLocaleDateString("ko-KR")}에 끝나요 ({d.season.daysLeft}일 남음)</p>
           </div>
           {d.loggedIn ? (
             <div className="flex gap-2">
@@ -100,7 +100,7 @@ export function SeasonPassClient() {
                 <span className="flex items-center gap-1 rounded-2xl bg-[#7257e8] px-4 py-2.5 text-sm font-black text-white"><Crown className="size-4" /> 패스 보유</span>
               ) : (
                 <button disabled={busy} onClick={() => act("buy")} className="flex items-center gap-1 rounded-2xl bg-[#7257e8] hover:bg-[#5b41d0] px-4 py-2.5 text-sm font-black text-white disabled:opacity-50">
-                  <Crown className="size-4" /> 패스 구매 · {P(d.price)}
+                  <Crown className="size-4" /> {P(d.price)}에 패스 구매하기
                 </button>
               )}
             </div>
@@ -174,8 +174,8 @@ export function SeasonPassClient() {
         <div className="glass p-4 text-sm">
           <p className="mb-2 font-bold" style={text}>패스 혜택</p>
           <ul className="space-y-1 text-xs" style={muted}>
-            <li>· 단계마다 패스 보상 추가 (포인트 · 렌탈 1일권)</li>
-            <li>· 30단계 보상 <b className="text-[#7257e8]">3,000P</b> · 10 · 20단계 <b className="text-violet-400">렌탈 1일권</b></li>
+            <li>· 단계마다 패스 보상이 더해져요 (포인트와 렌탈 1일권)</li>
+            <li>· 30단계 보상 <b className="text-[#7257e8]">3,000P</b>, 10단계와 20단계는 <b className="text-violet-400">렌탈 1일권</b></li>
             <li>· 시즌 중간에 사도 지난 단계 보상까지 전부 받을 수 있어요</li>
             <li>· 디스코드에서 <b>/시즌패스</b>로도 볼 수 있어요</li>
           </ul>

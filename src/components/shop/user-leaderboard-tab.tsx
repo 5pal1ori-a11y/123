@@ -131,7 +131,7 @@ export function UserLeaderboardTab({
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold text-white">오늘의 출석체크</span>
             <span className="mt-0.5 block text-xs text-neutral-400">
-              다이아몬드 캐고 최대 3,000원 받기 · 연속 출석 기록
+              다이아몬드를 캐고 최대 3,000원을 받아요. 연속 출석도 기록돼요
             </span>
           </span>
           <ArrowRight className="size-4 shrink-0 text-neutral-500 transition group-hover:translate-x-1" />
@@ -189,8 +189,8 @@ export function UserLeaderboardTab({
                       row.rank === 1 ? "text-amber-100" : row.rank <= 3 ? "text-white" : "text-neutral-200",
                     )}
                   >
-                    {row.rank <= 3 ? `${row.rank}등 · ${row.name}` : row.name}
-                    {isMine ? " · 나" : ""}
+                    {row.rank <= 3 ? `${row.rank}등 ${row.name}` : row.name}
+                    {isMine ? " (나)" : ""}
                   </p>
                   <p className="text-[11px] text-neutral-500">{row.count}건 구매</p>
                 </div>

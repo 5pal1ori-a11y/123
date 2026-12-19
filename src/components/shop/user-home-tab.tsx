@@ -78,9 +78,9 @@ export function UserHomeTab({
 
   const quick: { tab: HomeTab; icon: typeof Wallet; title: string; desc: string }[] = [
     { tab: "products", icon: ShoppingBag, title: "쇼핑하기", desc: "포인트로 바로 구매" },
-    { tab: "charge", icon: Coins, title: "포인트 충전", desc: "계좌 · 상품권 · 코인" },
+    { tab: "charge", icon: Coins, title: "포인트 충전", desc: "계좌이체, 상품권, 코인" },
     { tab: "attendance", icon: CalendarCheck, title: "출석체크", desc: "매일 최대 3,000원" },
-    { tab: "history", icon: Receipt, title: "이용 내역", desc: "구매 · 충전 기록" },
+    { tab: "history", icon: Receipt, title: "이용 내역", desc: "구매와 충전 기록" },
   ];
   const base = useShopBase();
   const recommended = products
@@ -193,7 +193,7 @@ export function UserHomeTab({
           </span>
           <span className="min-w-0">
             <b>서버 인증</b>
-            <small>인증봇 · 복구키</small>
+            <small>인증봇과 복구키</small>
           </span>
           <ArrowUpRight className="hx-quick-arrow" />
         </Link>
@@ -243,7 +243,7 @@ export function UserHomeTab({
         </motion.section>
 
         <motion.section className="mf-card" {...rise(7)}>
-          <CardHead icon={BellRing} title="공지 · 이벤트" action="상품 보기" onAction={() => onSwitchTab("products")} />
+          <CardHead icon={BellRing} title="공지와 이벤트" action="상품 보기" onAction={() => onSwitchTab("products")} />
           {activeEvents.length === 0 && restockNotes.length === 0 ? (
             <EmptyState icon={BellRing} text="새 소식이 없어요" />
           ) : (

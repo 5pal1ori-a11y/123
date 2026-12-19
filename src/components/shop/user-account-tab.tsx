@@ -352,7 +352,7 @@ export function UserAccountTab({
                     연동됨{user.discordUsername ? `: ${user.discordUsername}` : ""}
                   </p>
                   <p className="text-xs text-neutral-500">
-                    Discord 로그인으로 연결된 계정이에요. 서버에서 `/자판기` · `/충전` 을 바로 쓸 수
+                    Discord 로그인으로 연결된 계정이에요. 서버에서 `/자판기`와 `/충전`을 바로 쓸 수
                     있어요.
                   </p>
                   <button
@@ -576,7 +576,7 @@ export function UserAccountTab({
                   <Shield className="size-4 text-neutral-500" /> 계정 삭제
                 </p>
                 <p className="text-xs text-neutral-500">
-                  계정과 연결된 세션·위시리스트 등 개인 데이터가 삭제됩니다. 주문·충전 기록은 상점 장부에 익명으로 남을 수 있어요.
+                  계정과 연결된 세션과 위시리스트 같은 개인 데이터가 삭제됩니다. 주문과 충전 기록은 상점 장부에 익명으로 남을 수 있어요.
                 </p>
                 <PanelField label="비밀번호 또는 DELETE 확인">
                   <input
@@ -584,7 +584,7 @@ export function UserAccountTab({
                     value={deleteConfirm}
                     onChange={(e) => setDeleteConfirm(e.target.value)}
                     className="toss-admin-field"
-                    placeholder="비밀번호 · 소셜은 DELETE"
+                    placeholder="비밀번호 (소셜 로그인은 DELETE 입력)"
                     autoComplete="off"
                   />
                 </PanelField>

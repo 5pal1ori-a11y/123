@@ -190,7 +190,7 @@ export function MypageBannerAds({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-neutral-500">
-          주 {formatKRW(weeklyPrice)} · 월 {formatKRW(monthlyPrice)} · 보유 {formatKRW(points)}
+          일주일 {formatKRW(weeklyPrice)}, 한 달 {formatKRW(monthlyPrice)}, 내 잔액 {formatKRW(points)}
         </p>
         <button
           type="button"

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bot, Loader2, MessageCircle, Send, ShieldOff, Sparkles, X } from "lucide-react";
+import { Loader2, MessageCircle, Send, ShieldOff, X } from "lucide-react";
 import type { ShopInquiry, ShopInquiryMessage } from "@/lib/types";
 import { shopHeaders } from "@/lib/shop-client";
 import { vxTransition } from "@/lib/motion";
@@ -130,12 +130,12 @@ export function ShopInquiryChatWidget({ shopSlug, shopName }: { shopSlug: string
               <header className="support-chat-header">
                 <div className="flex items-center gap-3">
                   <div className="flex size-10 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500/30 to-sky-400/20">
-                    {adminOn ? <ShieldOff className="size-5 text-amber-300" /> : <Sparkles className="size-5 text-violet-200" />}
+                    {adminOn ? <ShieldOff className="size-5 text-amber-300" /> : <MessageCircle className="size-5 text-violet-200" />}
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-white">{shopName} 문의</p>
                     <p className="text-[11px] text-neutral-500">
-                      {adminOn ? "관리자가 연결됨 · AI 안내 꺼짐" : "AI가 먼저 답하고, 관리자가 오면 AI가 꺼져요"}
+                      {adminOn ? "관리자가 연결되어 직접 답해 드려요" : "자동 안내가 먼저 답하고, 관리자가 오면 직접 이어서 답해 드려요"}
                     </p>
                   </div>
                 </div>
@@ -151,10 +151,10 @@ export function ShopInquiryChatWidget({ shopSlug, shopName }: { shopSlug: string
                   </div>
                 ) : messages.length === 0 ? (
                   <div className="support-chat-empty">
-                    <Bot className="mx-auto size-9 text-violet-300" />
+                    <MessageCircle className="mx-auto size-9 text-violet-300" />
                     <p className="mt-3 text-sm font-medium text-neutral-200">무엇이든 물어보세요</p>
                     <p className="mt-1 text-xs leading-relaxed text-neutral-500">
-                      상품·충전·인증을 검색해서 AI가 먼저 안내합니다. 관리자가 채팅에 들어오면 AI는 바로 꺼집니다.
+                      상품과 충전, 인증에 대해 자동 안내가 먼저 답해 드려요. 관리자가 채팅에 들어오면 관리자가 직접 이어서 답해 드려요.
                     </p>
                   </div>
                 ) : (
@@ -173,7 +173,7 @@ export function ShopInquiryChatWidget({ shopSlug, shopName }: { shopSlug: string
                     >
                       {m.from !== "user" ? (
                         <p className="mb-1 text-[10px] font-medium text-neutral-400">
-                          {m.from === "admin" ? "관리자" : "안내 AI"}
+                          {m.from === "admin" ? "관리자" : "자동 안내"}
                         </p>
                       ) : null}
                       <p className="whitespace-pre-wrap text-sm leading-relaxed">{m.body}</p>

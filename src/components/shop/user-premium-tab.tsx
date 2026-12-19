@@ -51,7 +51,7 @@ export function UserPremiumTab({
       const res = await fetch("/api/premium", { method: "POST", credentials: "include", headers: shopHeaders(shopSlug), body: JSON.stringify(body) });
       const data = (await res.json().catch(() => ({}))) as { error?: string; plan?: string; premium?: { expiresAt: string } };
       if (!res.ok) throw new Error(data.error || "처리하지 못했어요");
-      setMsg({ ok: true, text: `${data.plan} 이(가) 적용됐어요 · ${data.premium ? fmtDate(data.premium.expiresAt) : ""} 까지` });
+      setMsg({ ok: true, text: `${data.plan}이 적용됐어요. ${data.premium ? `${fmtDate(data.premium.expiresAt)}까지 쓸 수 있어요.` : ""}` });
       setConfirm(null);
       await load();
       onPointsChanged?.();
@@ -75,8 +75,8 @@ export function UserPremiumTab({
         <div className="flex items-center gap-3 rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-400/15 to-transparent px-4 py-3">
           <Sparkles className="size-5 shrink-0 text-amber-400" />
           <p className="text-sm">
-            <b>{me.planName}</b> 이용 중 · <b>{me.expiresAt ? fmtDate(me.expiresAt) : ""}</b> 까지
-            {!me.discordLinked ? <span className="opacity-70"> · 디스코드를 연동하면 전용 역할을 받아요</span> : null}
+            <b>{me.planName}</b>을 <b>{me.expiresAt ? fmtDate(me.expiresAt) : ""}</b>까지 이용 중이에요
+            {!me.discordLinked ? <span className="opacity-70">. 디스코드를 연동하면 전용 역할을 받아요</span> : null}
           </p>
         </div>
       ) : null}
@@ -104,7 +104,7 @@ export function UserPremiumTab({
               <h3 className="mt-5 text-lg font-extrabold tracking-wide" style={{ color: ink }}>{p.name}</h3>
               <p className="mt-1.5 text-sm" style={{ color: sub }}>{p.tagline}</p>
               <p className="mt-4 text-[26px] font-extrabold tabular-nums" style={{ color: ink }}>₩{p.price.toLocaleString("ko-KR")}</p>
-              <p className="mt-1 text-sm" style={{ color: sub }}>월 구독 · {PREMIUM_DAYS}일</p>
+              <p className="mt-1 text-sm" style={{ color: sub }}>{PREMIUM_DAYS}일 단위 월 구독</p>
               <hr className={`my-5 ${dark ? "border-white/12" : "border-black/10"}`} />
               <ul className="grid flex-1 gap-3 text-[14px] font-semibold">
                 {p.perks.map((perk) => (

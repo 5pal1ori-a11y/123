@@ -69,9 +69,9 @@ export function UserInquiryTab({
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-neutral-500">고객 지원</p>
-            <h3 className="mt-1 text-lg font-bold tracking-tight text-white">AI가 먼저 답하는 문의</h3>
+            <h3 className="mt-1 text-lg font-bold tracking-tight text-white">바로 답해 드리는 문의</h3>
             <p className="mt-1.5 text-sm leading-relaxed text-neutral-400">
-              오른쪽 아래 문의 버튼으로 채팅하세요. 상품·공지를 검색해 AI가 안내하고, 관리자가 들어오면 AI는 꺼집니다.
+              오른쪽 아래 문의하기 버튼으로 채팅할 수 있어요. 상품과 공지를 바탕으로 자동 안내가 먼저 답해 드리고, 관리자가 들어오면 관리자가 직접 이어서 답해 드려요.
             </p>
             <button
               type="button"
@@ -161,7 +161,7 @@ export function UserInquiryTab({
             <span className="flex items-center justify-between text-sm font-medium text-neutral-300">
               <span>내용</span>
               <span className={cn("text-xs font-normal", bodyLen >= 10 ? "text-emerald-400" : "text-neutral-600")}>
-                {bodyLen}/500 · 최소 10자
+                {bodyLen}/500 (최소 10자)
               </span>
             </span>
             <textarea

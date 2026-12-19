@@ -151,7 +151,7 @@ export function TraderPopup({ shopSlug }: { shopSlug: string }) {
       const data = (await res.json()) as { error?: string; reward?: string; deal?: PublicTraderDeal | null };
       if (res.status === 401) throw new Error("로그인 후 구매할 수 있어요");
       if (!res.ok) throw new Error(data.error || "구매에 실패했어요");
-      setResult({ ok: true, msg: `거래 완료! 이용 내역에서 확인하세요${data.reward ? ` · 섬 장식 '${data.reward}' 획득` : ""}` });
+      setResult({ ok: true, msg: `거래 완료! 이용 내역에서 확인하세요${data.reward ? `. 섬 장식 '${data.reward}'도 받았어요` : ""}` });
       if (data.deal) setDeal(data.deal);
       void refreshUser();
     } catch (err) {
@@ -197,7 +197,7 @@ export function TraderPopup({ shopSlug }: { shopSlug: string }) {
               <img src={deal.thumbnail} alt="" />
             ) : null}
             <div className="trd-deal-body">
-              <span className="trd-label">오늘의 Deal · {off}% 할인</span>
+              <span className="trd-label">오늘의 할인 {off}%</span>
               <p className="trd-name">{deal.productName}</p>
               <p className="trd-price">
                 <s>{formatKRW(deal.originalPrice)}</s>

@@ -126,12 +126,12 @@ export function HomePromos({
                 {advent.year}년 12월 1일~{advent.lastDay}일
               </small>
               <strong>대림절 달력</strong>
-              <em>12월에 한 번 주문하면 그날부터 매일 문을 열고 잔액 충전 · 할인 쿠폰을 받아요.</em>
+              <em>12월에 한 번 주문하시면 그날부터 매일 문을 열고 잔액 충전과 할인 쿠폰을 받아요.</em>
               <span className={`hp-advent-cta ${openedToday ? "is-done" : ""}`}>
                 {openedToday
                   ? `오늘(${advent.today}일) 문 열었어요`
                   : advent.unlockDay
-                    ? `오늘의 문 열기 · ${advent.today}일`
+                    ? `12월 ${advent.today}일의 문 열기`
                     : "달력 보러 가기"}
                 <ArrowRight className="size-3.5" />
               </span>

@@ -529,7 +529,7 @@ export function McHero({ onShop }: { onShop?: () => void }) {
       <div className="mch-body">
         <span className="mch-live">
           <i />
-          LIVE · 월드 오픈
+          월드 오픈
         </span>
         <h2 className="mch-title" aria-label="DOES MC">
           {"DOES".split("").map((ch, i) => (
@@ -537,7 +537,7 @@ export function McHero({ onShop }: { onShop?: () => void }) {
           ))}{" "}
           <span>MC</span>
         </h2>
-        <p className="mch-sub">마인크래프트 계정 · 하늘섬 파쿠르 · 매일 미션으로 토큰 모으기</p>
+        <p className="mch-sub">마인크래프트 계정을 사고, 하늘섬 파쿠르를 즐기고, 매일 미션으로 토큰을 모아요</p>
         <div className="mch-actions">
           <button type="button" className="mc-btn" onClick={onShop}>
             <ShoppingBag className="size-4" />

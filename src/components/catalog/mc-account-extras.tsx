@@ -258,7 +258,7 @@ export function McAccountTriple({
       text:
         typeof status?.hypixelBanned === "boolean"
           ? status.hypixelBanned
-            ? `밴${status.hypixelReason ? ` · ${status.hypixelReason}` : ""}`
+            ? `밴${status.hypixelReason ? ` (${status.hypixelReason})` : ""}`
             : "밴 없음"
           : "확인 전",
       tone: typeof status?.hypixelBanned === "boolean" ? (status.hypixelBanned ? "bad" : "good") : "idle",

@@ -200,7 +200,7 @@ export function ChargePageClient({
       return [
         { id: "1", label: "금액 신청" },
         { id: "2", label: "계좌 입금" },
-        { id: "3", label: "승인·충전" },
+        { id: "3", label: "승인과 충전" },
       ];
     }
     if (method === "culture_gift") {
@@ -381,7 +381,7 @@ export function ChargePageClient({
             </p>
           )}
           <p className="mt-1.5 text-xs leading-relaxed text-neutral-500">
-            프리셋 선택 · 보안 확인 · 즉시 입금 대기까지 한 화면에서
+            금액 선택과 보안 확인, 입금 대기까지 한 화면에서 끝나요
           </p>
         </div>
         <span className="charge-studio-badge">
@@ -474,7 +474,7 @@ export function ChargePageClient({
               />
               <p className="charge-waiting-title flex items-center justify-center gap-2">
                 <Zap className="size-4 text-emerald-400" />
-                {waiting ? "입금 확인 · 자동충전 대기 중" : "아래 계좌로 입금해 주세요"}
+                {waiting ? "입금을 확인하고 자동 충전을 기다리는 중이에요" : "아래 계좌로 입금해 주세요"}
               </p>
               <p className="charge-waiting-desc">
                 입금자명 <strong>{depositorDisplay}</strong>
@@ -499,7 +499,7 @@ export function ChargePageClient({
               {waiting ? (
                 <span className="inline-flex items-center gap-1.5">
                   <Loader2 className="size-3 animate-spin text-emerald-400" />
-                  입금 확인 · 승인 대기 중…
+                  입금을 확인하고 승인을 기다리는 중이에요
                 </span>
               ) : (
                 "입금 후 자동 또는 관리자 승인으로 포인트가 충전돼요. 신청 후 10분이 지나면 만료됩니다."

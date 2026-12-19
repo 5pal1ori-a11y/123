@@ -74,7 +74,7 @@ export function UserReviewsTab({ shopSlug }: { shopSlug: string }) {
             실시간
           </span>
           <b className="tabular-nums">{feed ? feed.total.toLocaleString() : "-"}</b>
-          <small>개의 후기 · 디스코드 후기 채널과 바로 연동돼요</small>
+          <small>개의 후기가 있어요. 디스코드 후기 채널과 바로 연동돼요</small>
         </div>
       </section>
 

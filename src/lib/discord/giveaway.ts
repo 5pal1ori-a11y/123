@@ -1,3 +1,4 @@
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import {
   actionRow,
   button,
@@ -12,7 +13,6 @@ import {
   type DiscordInteraction,
 } from "@/lib/discord/components";
 import { appEmoji, plainEmoji } from "@/lib/discord/app-emojis";
-import { BANNER_PATHS } from "@/lib/gif/banners";
 import { isDiscordAdmin } from "@/lib/discord/handlers";
 import { editChannelMessage, postChannelMessage } from "@/lib/discord/rest";
 import { getShopBySlug, getShopSettings } from "@/lib/store";
@@ -38,7 +38,6 @@ async function hub(op: string, body: Record<string, unknown>) {
 
 async function giveawayMessage(g: Giveaway) {
   const end = Math.floor(g.endsAt / 1000);
-  const origin = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "");
   const endKst = new Date(g.endsAt + 9 * 3_600_000);
   const endText = `${endKst.getUTCMonth() + 1}월 ${endKst.getUTCDate()}일 ${String(endKst.getUTCHours()).padStart(2, "0")}:${String(endKst.getUTCMinutes()).padStart(2, "0")}`;
   // 경품 · 인원 · 마감이 들어간 카드 (참여자 수가 바뀌면 주소도 바뀐다)
@@ -55,7 +54,7 @@ async function giveawayMessage(g: Giveaway) {
       }),
     )
     .catch(() => null);
-  const banner = card ?? `${origin}${g.ended ? BANNER_PATHS.giveawayEnd : BANNER_PATHS.giveaway}`;
+  const banner = card ?? presetCardUrl(g.ended ? "giveaway-end" : "giveaway");
   const winners = g.ended
     ? g.winnerIds.length
       ? g.winnerIds.map((id) => `<@${id}>`).join(" ")

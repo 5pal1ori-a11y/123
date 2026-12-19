@@ -1648,6 +1648,11 @@ function decorSvg(kind, col = MONO.decor) {
     diamond: `<path d="M24 92L66 40h108l42 52-96 124z M24 92h192 M66 40l26 52 28 124 M174 40l-26 52-28 124" ${st}/>`,
     door: `<path d="M86 24h96a10 10 0 0 1 10 10v172a10 10 0 0 1-10 10H86a10 10 0 0 1-10-10V34a10 10 0 0 1 10-10z M20 120h112 M106 92l28 28-28 28" ${st}/>`,
     coin: `<circle cx="120" cy="120" r="92" ${st}/><circle cx="120" cy="120" r="62" ${st}/><path d="M104 96h24a14 14 0 0 1 0 28h-24 M104 96v52" ${st}/>`,
+    chart: `<path d="M30 210h180 M54 210v-60 M98 210v-100 M142 210v-70 M186 210v-140 M46 120l52-46 44 30 52-62" ${st}/>`,
+    star: `<path d="M120 26l28 60 66 8-48 46 12 66-58-32-58 32 12-66-48-46 66-8z" ${st}/>`,
+    ticket: `<path d="M30 70h180v34a18 18 0 0 0 0 36v34H30v-34a18 18 0 0 0 0-36z M150 70v104" ${st}/>`,
+    shield: `<path d="M120 22l84 30v62c0 52-36 90-84 108-48-18-84-56-84-108V52z M84 120l26 26 48-52" ${st}/>`,
+    pick: `<path d="M40 80c40-44 120-44 160 0 M120 52l-60 168 M150 66l-14 30" ${st}/>`,
   }[kind] || "";
   return svgData(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">${body}</svg>`);
 }
@@ -1702,12 +1707,15 @@ export function logCardTree(d) {
           ),
         ),
       ),
+      ...logCardExtras(d, text),
       // 구분선 + 프로필 줄
       h("div", { display: "flex", margin: "30px 38px 0 38px", height: 2, background: MONO.line }),
       h("div", { display: "flex", alignItems: "center", padding: "18px 38px 0 38px" },
         h("div", { display: "flex", width: 62, height: 62, borderRadius: 62, padding: 3, border: `2px solid ${soft}`, alignItems: "center", justifyContent: "center" },
           d.avatar
             ? img(d.avatar, { width: 52, height: 52, borderRadius: 52, objectFit: "cover" })
+            : d.user === "DOES" && d.brandLogo
+            ? img(d.brandLogo, { width: 34, height: 34 })
             : h("div", { display: "flex", width: 52, height: 52, borderRadius: 52, background: "#26262e", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 900, color: "#fff" }, String(d.user || "?").slice(0, 1)),
         ),
         h("div", { display: "flex", flexDirection: "column", marginLeft: 16 },
@@ -1715,11 +1723,63 @@ export function logCardTree(d) {
           text(d.action, { marginTop: 3, fontSize: 17, fontWeight: 500, color: "#80808c" }),
         ),
         h("div", { display: "flex", flexGrow: 1 }),
-        img(CLOCK_SVG, { width: 20, height: 20, marginRight: 8 }),
+        d.time ? img(CLOCK_SVG, { width: 20, height: 20, marginRight: 8 }) : null,
         text(d.time, { fontSize: 19, fontWeight: 500, color: "#9a9aa8" }),
       ),
     ),
   );
+}
+
+const LC_ROW = 58;
+function lcRows(d) {
+  return (d.rows ?? []).slice(0, 11);
+}
+/** 카드 높이: 기본 476 + 통계 칸 + 메모 + 목록 */
+export function logCardHeight(d) {
+  const rows = lcRows(d).length;
+  return 476 + ((d.stats ?? []).length ? 118 : 0) + (d.note ? 62 : 0) + (rows ? 30 + rows * LC_ROW : 0);
+}
+/** 본문 아래: 통계 칸 · 메모 · 목록 (있을 때만) */
+function logCardExtras(d, text) {
+  const out = [];
+  const stats = (d.stats ?? []).slice(0, 4);
+  if (stats.length)
+    out.push(
+      h("div", { display: "flex", padding: "30px 38px 0 38px" },
+        ...stats.map(([l, v], i) =>
+          h("div", { display: "flex", flexDirection: "column", flex: 1, marginLeft: i ? 14 : 0, padding: "14px 20px", height: 88, borderRadius: 20, background: "#131317", border: "2px solid #23232b" },
+            text(l, { fontSize: 16, fontWeight: 700, color: "#80808c" }),
+            text(v, { marginTop: 4, fontSize: 28, fontWeight: 900, letterSpacing: -0.5, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }),
+          ),
+        ),
+      ),
+    );
+  if (d.note)
+    out.push(
+      h("div", { display: "flex", margin: "28px 38px 0 38px", padding: "0 0 0 18px", borderLeft: "3px solid #3a3a44", height: 34, alignItems: "center" },
+        text(d.note, { fontSize: 19, fontWeight: 500, color: "#b4b4c0", maxWidth: 960, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }),
+      ),
+    );
+  const rows = lcRows(d);
+  if (rows.length)
+    out.push(
+      h("div", { display: "flex", flexDirection: "column", margin: "30px 38px 0 38px", borderRadius: 22, border: "2px solid #1f1f26", background: "#0a0a0d", overflow: "hidden" },
+        ...rows.map((r, i) =>
+          h("div", { display: "flex", alignItems: "center", height: LC_ROW - (i === rows.length - 1 ? 2 : 0), padding: "0 22px", borderTop: i ? "1px solid #1c1c23" : "none" },
+            r.a !== undefined
+              ? r.a
+                ? img(r.a, { width: 34, height: 34, borderRadius: 34, objectFit: "cover", marginRight: 14 })
+                : h("div", { display: "flex", width: 34, height: 34, borderRadius: 34, marginRight: 14, background: "#26262e", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 900 }, String(r.l || "?").replace(/^\S+\s+/, "").slice(0, 1))
+              : null,
+            text(r.l, { fontSize: 20, fontWeight: 700, maxWidth: 520, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }),
+            r.s ? text(r.s, { marginLeft: 14, fontSize: 16, fontWeight: 500, color: "#7a7a88", maxWidth: 300, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }) : null,
+            h("div", { display: "flex", flexGrow: 1 }),
+            text(r.r, { fontSize: 20, fontWeight: 900, color: "#e6e6ee" }),
+          ),
+        ),
+      ),
+    );
+  return out;
 }
 
 /** 타일 왼쪽 위 (카드 그림 기준) · 덧그림은 사방 30px 여유를 두고 300x300 */

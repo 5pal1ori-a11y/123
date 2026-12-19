@@ -1,3 +1,4 @@
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import { container, mediaGallery, MessageFlags, textDisplay } from "@/lib/discord/components";
 import { doesDiscordEnvAsync } from "@/lib/discord/does-env";
 import { generateShopInquiryReply } from "@/lib/shop-inquiry-ai";
@@ -21,9 +22,6 @@ const GREETING =
   "### 안녕하세요, 안내 AI예요\n문의하실 내용을 편하게 적어 주세요. 상품·충전·인증은 바로 찾아서 답해 드려요.\n-# 관리자가 답하면 AI는 바로 꺼져요.";
 const GREET_WINDOW_MS = 15 * 60_000;
 
-function appOrigin() {
-  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "");
-}
 const PLACEHOLDER_RE = /^\((첨부 파일|봇 메시지|내용 없음[^)]*)\)$/;
 
 export type TicketAiEvent = {
@@ -74,7 +72,7 @@ async function greetNewTickets(shopId: string, token: string) {
       fresh.map((t) =>
         postTicketChannelMessage(t.channelId, {
           flags: MessageFlags.IS_COMPONENTS_V2,
-          components: [container([mediaGallery([`${appOrigin()}/brand/mc/ticket.png`]), textDisplay(GREETING)])],
+          components: [container([mediaGallery([presetCardUrl("ticket-ai")]), textDisplay(GREETING)])],
           allowed_mentions: { parse: [] },
         }),
       ),

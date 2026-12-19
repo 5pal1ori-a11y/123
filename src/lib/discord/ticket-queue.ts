@@ -2,6 +2,7 @@
  * /문의대기 — 지금 처리 중인 문의(열린 티켓) 수와 예상 대기시간을 보여 주는 고정 패널.
  * 3분 크론(server-status poll)마다 고쳐 쓴다. '내 문의 조회' 를 누르면 본인 순서를 본인에게만 보여 준다.
  */
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import {
   button,
   mediaGallery,
@@ -60,7 +61,7 @@ async function queuePanel(shopSlug: string, shopName: string, guildId: string) {
     flags: MessageFlags.IS_COMPONENTS_V2,
     components: [
       container([
-        mediaGallery([`${(process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "")}/brand/ticket-3d.gif`]),
+        mediaGallery([presetCardUrl("ticket")]),
         textDisplay("## 문의 대기 현황"),
         separator(true, 1),
         textDisplay("서버 전체 문의 대기 현황입니다.\n내 순서를 보려면 오른쪽 버튼을 눌러 주세요."),

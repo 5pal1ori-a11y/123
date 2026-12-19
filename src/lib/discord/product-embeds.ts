@@ -1,3 +1,4 @@
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import {
   actionRow,
   button,
@@ -17,7 +18,6 @@ import { appEmoji, capeEmoji } from "@/lib/discord/app-emojis";
 import { isDiscordAdmin } from "@/lib/discord/handlers";
 import { postChannelMessage } from "@/lib/discord/rest";
 import { shopUrl } from "@/lib/domain";
-import { BANNER_PATHS } from "@/lib/gif/banners";
 import { refreshMfaStockIfStale } from "@/lib/mfa";
 import { getShopBySlug, getShopSettings, listProducts } from "@/lib/store";
 import type { ProductWithStock } from "@/lib/types";
@@ -25,9 +25,6 @@ import { formatKRW } from "@/lib/utils";
 
 export type ProductEmbedKind = "fresh_mfa" | "cape";
 
-function bannerUrl(path: string) {
-  return `${(process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "")}${path}`;
-}
 
 function stockText(p: ProductWithStock) {
   if (p.availableCount <= 0) return "품절";
@@ -50,7 +47,7 @@ function freshMfaKids(slug: string, products: ProductWithStock[]) {
   if (!p) return null;
   const soldOut = p.availableCount <= 0;
   return [
-    mediaGallery([bannerUrl(BANNER_PATHS.freshMfa)]),
+    mediaGallery([presetCardUrl("fresh-mfa")]),
     textDisplay("## Fresh MFA 계정"),
     textDisplay(
       [
@@ -92,7 +89,7 @@ function capeKids(slug: string, products: ProductWithStock[]) {
   const inStock = capes.filter((p) => p.availableCount > 0).length;
 
   const kids: unknown[] = [
-    mediaGallery([bannerUrl(BANNER_PATHS.capes)]),
+    mediaGallery([presetCardUrl("capes")]),
     textDisplay("## 망토"),
     textDisplay(`지금 바로 받을 수 있는 망토 **${inStock}종** · 전체 **${capes.length}종**`),
     separator(true, 1),

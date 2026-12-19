@@ -2,6 +2,7 @@
  * /서버상황 — 관리자(지정한 디스코드 사용자)가 지금 온라인인지 보여 주는 고정 패널.
  * 상태는 StatusWatch Durable Object 가 디스코드 게이트웨이(PRESENCE_UPDATE)로 받아 /api/discord/server-status 로 넘긴다.
  */
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import { container, MessageFlags, mediaGallery, separator, textDisplay } from "@/lib/discord/components";
 import { editChannelMessage, postChannelMessage } from "@/lib/discord/rest";
 import { getShopById, getShopSettings, persistAsync, updateShopSettings } from "@/lib/store";
@@ -18,9 +19,6 @@ export type PresenceStatus = "online" | "idle" | "dnd" | "offline";
 
 const MAX_PANELS = 10;
 
-function appOrigin() {
-  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "");
-}
 
 const LABEL: Record<PresenceStatus, string> = {
   online: "온라인",
@@ -39,7 +37,7 @@ export function buildServerStatusPanel(shopId: string) {
   const now = Math.floor(Date.now() / 1000);
   // 디스코드가 같은 주소 이미지를 오래 캐시하므로 상태마다 다른 파일을 쓴다
   const away = status === "idle" || status === "dnd";
-  const image = `${appOrigin()}/brand/mc/${away ? "admin-idle" : online ? "admin-online" : "admin-offline"}.png`;
+  const image = presetCardUrl(away ? "admin-idle" : online ? "admin-online" : "admin-offline");
 
   return {
     flags: MessageFlags.IS_COMPONENTS_V2,

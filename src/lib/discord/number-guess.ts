@@ -2,6 +2,7 @@
  * 숫자 맞추기 — /숫자 로 관리자가 정답을 정해 채널에 시작 패널을 올리고,
  * /맞추기 로 누구나 숫자를 넣는다. 가장 먼저 맞힌 1명이 나오면 정답 이미지와 함께 발표한다.
  */
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import {
   container,
   errorPanel,
@@ -36,9 +37,6 @@ type Game = {
 const TTL = 14 * 24 * 3600;
 const key = (channelId: string) => `numguess:${channelId}`;
 
-function origin() {
-  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "");
-}
 
 function rangeText(g: Game) {
   if (g.min != null && g.max != null) return `**${g.min.toLocaleString("ko-KR")} ~ ${g.max.toLocaleString("ko-KR")}** 사이 숫자를 맞혀 보세요.`;
@@ -67,7 +65,7 @@ async function startPanel(shopName: string, g: Game, shopSlug?: string) {
     components: [
       container(
         [
-          mediaGallery([card ?? `${origin()}/brand/mc/number-guess.png`]),
+          mediaGallery([card ?? presetCardUrl("number-guess")]),
           textDisplay(`-# ${shopName}`),
           textDisplay(ended ? `## ${appEmoji("does_question")} 숫자 맞추기 종료` : `## ${appEmoji("does_question")} 숫자 맞추기 시작!`),
           textDisplay(
@@ -122,7 +120,7 @@ async function winPanel(shopName: string, g: Game, shopSlug?: string) {
     components: [
       container(
         [
-          mediaGallery([`${origin()}/brand/mc/number-guess-win.png`]),
+          mediaGallery([presetCardUrl("number-guess-win")]),
           textDisplay(`-# ${shopName}`),
           textDisplay(`## ${appEmoji("does_party")} 정답이 나왔어요!`),
           textDisplay(`<@${g.winnerId}> 님이 맞혔어요. 축하합니다!\n**정답** ${g.answer.toLocaleString("ko-KR")}`),

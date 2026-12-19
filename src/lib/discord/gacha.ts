@@ -2,6 +2,7 @@
  * /랜덤뽑기 — 관리자가 채널에 패널을 올리면(모두가 봄), 누구나 버튼을 눌러 잔액에서 가격만큼 내고 뽑는다.
  * 결과(GIF · 상품 · 남은 잔액)는 누른 사람에게만 보인다. 상품 · 확률 · 가격은 관리자 웹에서 바꾼다.
  */
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import {
   actionRow,
   button,
@@ -21,9 +22,6 @@ import { drawGacha, getGachaConfig, getShopSettings, getUserByDiscordId, persist
 import type { Shop } from "@/lib/types";
 import { formatKRW } from "@/lib/utils";
 
-function origin() {
-  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "");
-}
 
 function pct(w: number, total: number) {
   return `${Number(((w / total) * 100).toFixed(2))}%`;
@@ -38,7 +36,7 @@ export function gachaPanel(shop: Shop) {
     components: [
       container(
         [
-          mediaGallery([`${origin()}/brand/mc/gacha-idle.png`]),
+          mediaGallery([presetCardUrl("gacha")]),
           textDisplay(`## 랜덤뽑기\n한 번에 **${formatKRW(cfg.price)}** · 잔액에서 바로 차감돼요`),
           separator(true, 1),
           textDisplay(`### 상품 · 확률\n${lines}`),
@@ -78,7 +76,7 @@ export async function handleGachaDraw(shop: Shop, discordId: string) {
   const key = r.prize.points > 0 ? "coin" : /꽝/.test(r.prize.label) ? "none" : "item";
   // 고화질 연출 GIF (금액 · 상품 이름은 아래 글자로 보여 준다). 마크 계정은 잔디 블록 그림
   const isMc = key === "item" && /마인크래프트|마크|계정/.test(r.prize.label);
-  const gif = isMc ? `${origin()}/brand/mc/gacha-mc.png` : `${origin()}/brand/mc/gacha-${key === "item" ? "win" : key}.png`;
+  const gif = presetCardUrl(isMc ? "gacha-mc" : `gacha-${key === "item" ? "win" : key}`);
   // /뽑기로그 채널: 누가 무엇을 뽑았는지 모두에게
   const logCh = getShopSettings(shop.id).gachaLogChannelId;
   if (logCh) {
@@ -92,8 +90,8 @@ export async function handleGachaDraw(shop: Shop, discordId: string) {
           components: [
             container(
               [
-                // 뽑기 로그는 예전 3D 마크 GIF (요청: 원래 이미지로)
-                mediaGallery([isMc ? `${origin()}/brand/3d2-raffle-mc.gif` : `${origin()}/brand/gacha3d2-${key === "item" ? "win" : key}.gif`]),
+                // 뽑기 로그도 결과와 같은 흑백 카드
+                mediaGallery([gif]),
                 textDisplay(
                   key === "none"
                     ? `<@${discordId}> 님이 뽑기를 했는데 **꽝**이 나왔어요`

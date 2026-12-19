@@ -250,7 +250,7 @@ export async function stockImageUrl(shopId: string, page = 0) {
   const d = await stockImageData(shopId, page);
   const { updated: _u, ...rest } = d;
   void _u;
-  return { url: `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-stock-${d.page}-${await hashOf(rest as StockImageData)}.png`, page: d.page, pages: d.pages };
+  return { url: `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-stock-${d.page}-${await hashOf(rest as StockImageData)}.gif`, page: d.page, pages: d.pages };
 }
 
 export async function renderStockImage(shopId: string, page = 0) {
@@ -308,7 +308,7 @@ export async function statusImageUrl(shopId: string) {
   const shop = getShopById(shopId);
   if (!shop) return null;
   const d = await statusImageData(shopId);
-  return `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-status-${await hashOf(d)}.png`;
+  return `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-status-${await hashOf(d)}.gif`;
 }
 
 export async function renderStatusImage(shopId: string) {
@@ -370,7 +370,7 @@ export async function receiptImageUrl(shopId: string, orderUuid: string) {
   const shop = getShopById(shopId);
   if (!shop || !/^[A-Za-z0-9_-]{6,64}$/.test(orderUuid)) return null;
   const signed = (await rankBinding()) ? await signedDataImageUrl(shop.slug, await receiptData(shopId, orderUuid).catch(() => null)) : null;
-  return signed ?? `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-receipt-${orderUuid}.png`;
+  return signed ?? `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-receipt-${orderUuid}.gif`;
 }
 
 export async function renderPurchaseLogImage(shopId: string, orderUuid: string) {
@@ -496,7 +496,7 @@ export async function reviewImageUrl(shopId: string, reviewId: string) {
   const shop = getShopById(shopId);
   if (!shop) return null;
   const signed = await signedDataImageUrl(shop.slug, await reviewData(shopId, reviewId).catch(() => null));
-  return signed ?? `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-review-${reviewId}.png`;
+  return signed ?? `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-review-${reviewId}.gif`;
 }
 
 async function productImg(productId: string | null | undefined) {
@@ -539,7 +539,7 @@ export async function cachedPng(key: string, render: () => Promise<Response | nu
     get(k: string, type: "arrayBuffer"): Promise<ArrayBuffer | null>;
     put(k: string, v: ArrayBuffer, o?: { expirationTtl?: number }): Promise<void>;
   } | null;
-  const k = `img:v3:${key}`; // v2: 마크 밤 테마 (예전 모양으로 그려 둔 그림은 다시 그린다)
+  const k = `img:v4:${key}`; // v4: 흑백 GIF 카드 (예전 모양으로 그려 둔 그림은 다시 그린다)
   if (kv) {
     const hit = await kv.get(k, "arrayBuffer").catch(() => null);
     if (hit && hit.byteLength > 0) return new Response(hit, { headers: { "content-type": imageType(hit) } });
@@ -645,7 +645,7 @@ export async function profileImageUrl(shopId: string, discordId: string) {
   const shop = getShopById(shopId);
   if (!shop) return null;
   const d = await profileData(shopId, discordId);
-  return { url: `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-profile-${discordId}-${await hashOf(d as unknown as StatusImageData)}.png`, linked: d.linked };
+  return { url: `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-profile-${discordId}-${await hashOf(d as unknown as StatusImageData)}.gif`, linked: d.linked };
 }
 
 export async function renderProfileImage(shopId: string, discordId: string, hash: string) {
@@ -692,7 +692,7 @@ export async function signedDataImageUrl(shopSlug: string, data: ({ kind: string
   if (!data || !SIGNED_KINDS.has(data.kind)) return null;
   const body = b64url(JSON.stringify(data));
   if (body.length > SIGNED_MAX_BODY) return null;
-  const ext = data.kind === "log_card" ? "gif" : "png";
+  const ext = "gif";
   return `${ASSET_ORIGIN}/api/discord/rank-image/${shopSlug}-sd-${body}-${await cardSig(shopSlug, `sd:${body}`)}.${ext}`;
 }
 
@@ -718,8 +718,7 @@ export async function renderSignedDataImage(shopSlug: string, body: string, sig:
     return null;
   }
   if (!d || typeof d.kind !== "string" || !SIGNED_KINDS.has(d.kind)) return null;
-  if (d.kind === "log_card") return cachedPng(`sd:${sig}`, () => postRender(d));
-  return postRender(d);
+  return cachedPng(`sd:${sig}`, () => postRender(d));
 }
 
 /** 발표 카드 이미지 주소 — 내용은 주소에 담고, 서명이 맞아야 그린다 (남이 문구를 바꿔 만들 수 없음) */
@@ -735,7 +734,7 @@ export async function cardImageUrl(shopSlug: string, p: CardPayload) {
     ...(p.note ? { note: p.note.slice(0, 80) } : {}),
   };
   const body = b64url(JSON.stringify(clean));
-  return `${ASSET_ORIGIN}/api/discord/rank-image/${shopSlug}-card-${body}-${await cardSig(shopSlug, body)}.png`;
+  return `${ASSET_ORIGIN}/api/discord/rank-image/${shopSlug}-card-${body}-${await cardSig(shopSlug, body)}.gif`;
 }
 
 export async function renderCardImage(shopSlug: string, body: string, sig: string) {
@@ -791,7 +790,7 @@ export async function rankImageUrl(shopId: string) {
   const shop = getShopById(shopId);
   if (!shop) return null;
   const d = await rankImageData(shopId);
-  const file = `${shop.slug}-${await hashOf(d)}.png`;
+  const file = `${shop.slug}-${await hashOf(d)}.gif`;
   return (await warmPng(file, () => renderRankImage(shopId, null))) ? `${ASSET_ORIGIN}/api/discord/rank-image/${file}` : null;
 }
 
@@ -812,7 +811,7 @@ export async function inviteRankImageUrl(shopId: string, guildId: string) {
   const shop = getShopById(shopId);
   if (!shop) return null;
   const d = await inviteImageData(shopId, guildId);
-  const file = `${shop.slug}-inv-${guildId}-${await hashOf(d)}.png`;
+  const file = `${shop.slug}-inv-${guildId}-${await hashOf(d)}.gif`;
   return (await warmPng(file, () => renderRankImage(shopId, guildId))) ? `${ASSET_ORIGIN}/api/discord/rank-image/${file}` : null;
 }
 
@@ -823,7 +822,7 @@ export async function queueImageUrl(shopId: string, guildId: string, d: QueueIma
   if (!shop) return null;
   const { queue, ...rest } = d;
   const key = { ...rest, queue: queue.map((x) => ({ ...x, waited: "" })), b: Math.floor(Date.now() / 600_000) };
-  return `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-q-${guildId}-${await hashOf(key as unknown as QueueImageData)}.png`;
+  return `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-q-${guildId}-${await hashOf(key as unknown as QueueImageData)}.gif`;
 }
 
 export async function renderQueueImage(d: QueueImageData) {
@@ -951,4 +950,9 @@ export async function welcomeCardUrl(shopId: string, slug: string, guildId: stri
   const file = `${slug}-welcome-${guildId || "0"}-${userId}-${Math.max(0, memberCount)}-${hash}.gif`;
   const ok = await cachedPng(file, () => renderWelcomeImage(shopId, guildId, userId, memberCount, hash)).catch(() => null);
   return ok ? `${ASSET_ORIGIN}/api/discord/rank-image/${file}` : null;
+}
+
+/** 고정 카드 (preset-cards) — 한 번 그리면 KV 에 둔다 */
+export function renderPresetCard(file: string, d: unknown) {
+  return cachedPng(`preset:${file}`, () => postRender(d));
 }

@@ -5065,7 +5065,7 @@ export function purchaseWithPoints(
             codePreview: codes || null,
             receiptUrl: shopSlug
               ? ((await import("@/lib/discord/rank-image").then((m) => m.receiptImageUrl(shopId, first.orderUuid)).catch(() => null)) ??
-                `${ASSET_ORIGIN}/api/discord/rank-image/${shopSlug}-receipt-${first.orderUuid}.png`)
+                `${ASSET_ORIGIN}/api/discord/rank-image/${shopSlug}-receipt-${first.orderUuid}.gif`)
               : null,
           },
           [

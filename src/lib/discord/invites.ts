@@ -3,6 +3,7 @@
  * /초대이벤트(패널) · /초대랭킹(1시간마다 갱신) · /초대로그(누가 누구를 초대했는지)
  * 데이터는 KV `invites:v1:<서버ID>` 에 둔다. 봇에게 '초대 만들기' · '서버 관리'(초대 목록 보기) 권한이 필요하다.
  */
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import {
   actionRow,
   button,
@@ -52,9 +53,6 @@ async function save(guildId: string, db: InviteDb) {
   await kvPutJson(key(guildId), db);
 }
 
-function origin() {
-  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "");
-}
 
 function realCount(db: InviteDb, userId: string) {
   const c = db.counts[userId];
@@ -79,7 +77,7 @@ function eventPanel(shop: Shop) {
     components: [
       container(
         [
-          mediaGallery([`${origin()}/brand/mc/invite-event.png`]),
+          mediaGallery([presetCardUrl("invite-event")]),
           textDisplay("## 초대 이벤트\n아래 버튼으로 **내 초대 링크**를 만들어 친구를 초대해 보세요."),
           separator(true, 1),
           textDisplay(`### 보상\n${DEFAULT_REWARDS.map((r) => `> ${r}`).join("\n")}`),
@@ -334,7 +332,7 @@ function rankPanelText(shopName: string, db: InviteDb) {
     components: [
       container(
         [
-          mediaGallery([`${origin()}/brand/mc/invite-rank.png`]),
+          mediaGallery([presetCardUrl("invite-rank")]),
           textDisplay(`## ${shopName} 초대 랭킹`),
           separator(true, 1),
           textDisplay(lines.length ? lines.join("\n") : "아직 초대한 사람이 없어요. 초대 이벤트 패널에서 링크를 만들어 보세요!"),

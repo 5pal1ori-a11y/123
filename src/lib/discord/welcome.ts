@@ -2,6 +2,7 @@
  * 입장 환영 — StatusWatch(게이트웨이)가 GUILD_MEMBER_ADD 를 받으면 /api/discord/server-status(op: member_add)로 넘기고,
  * 여기서 환영 패널(GIF · 몇 번째 멤버 · 처음 오셨나요? · 웹사이트 열기)을 정해 둔 채널에 올린다.
  */
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import { MFA_SITE_ORIGIN, ASSET_ORIGIN } from "@/lib/domain";
 import { appEmoji } from "@/lib/discord/app-emojis";
 import {
@@ -35,9 +36,6 @@ export type WelcomeConfig = {
 
 const DEFAULT_SITE = `${MFA_SITE_ORIGIN}`;
 
-function appOrigin() {
-  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "");
-}
 
 /** 디스코드 ID(스노우플레이크)에서 계정 만든 시각 */
 function createdAtSec(userId: string) {
@@ -101,7 +99,7 @@ export function welcomePanel(
           text: `## 환영합니다!\n<@${member.userId}> 님, **${shopName}** 에 오신 걸 환영해요 ${appEmoji("does_star")}${info ? `\n-# ${info}` : ""}`,
           accessory: thumbnail(avatarUrl(member.userId, member.avatar)),
         }),
-        mediaGallery([`${appOrigin()}/brand/welcome-3d.gif`]),
+        mediaGallery([presetCardUrl("welcome")]),
       ];
   if (shortcuts.length) {
     kids.push(separator(true, 1), textDisplay("### 바로가기"));
@@ -198,7 +196,7 @@ export async function joinLogCard(shopId: string, guildId: string, userId: strin
     components: [
       container(
         [
-          mediaGallery([card ?? `${appOrigin()}/brand/welcome-3d.gif`]),
+          mediaGallery([card ?? presetCardUrl("welcome")]),
           sectionText({ text: lines.join("\n"), accessory: thumbnail(avatarUrl(userId, avatar ?? user?.avatar)) }),
           separator(true, 1),
           textDisplay(`-# 입장 ${kstStamp(joinedMs, true)}  ·  ID ${userId}`),

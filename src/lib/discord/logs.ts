@@ -1,3 +1,4 @@
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import {
   actionRow,
   button,
@@ -19,7 +20,7 @@ import { shopUrl, ASSET_ORIGIN } from "@/lib/domain";
 import { randomBoxGifUrl } from "@/lib/random-box-gif";
 import { getShopById, getShopSettings, MFA_SHOP_SLUG } from "@/lib/store";
 
-const DOES_PURCHASE_BANNER = `${ASSET_ORIGIN}/brand/mc/purchase.png`;
+const DOES_PURCHASE_BANNER = presetCardUrl("purchase");
 import { formatKRW } from "@/lib/utils";
 
 export type DiscordLogKind =
@@ -204,7 +205,7 @@ export function postReviewLog(
       return postV2Log(shopId, "review", [
         mediaGallery([
           (await import("@/lib/discord/rank-image").then((m) => m.reviewImageUrl(shopId, input.reviewId!)).catch(() => null)) ??
-            `${ASSET_ORIGIN}/api/discord/rank-image/${slug}-review-${input.reviewId}.png`,
+            `${ASSET_ORIGIN}/api/discord/rank-image/${slug}-review-${input.reviewId}.gif`,
         ]),
         textDisplay(`-# ${input.authorMention} 님 후기 감사합니다 · <t:${Math.floor(Date.now() / 1000)}:f>`),
       ]);
@@ -279,7 +280,7 @@ export function postRestockLog(
   const count = (n: number) => `${n.toLocaleString("ko-KR")}개`;
   const textKids = (card: string | null) => [
       // 입고 카드 (흑백 GIF) — 못 그리면 예전 GIF
-      mediaGallery([card ?? `${ASSET_ORIGIN}/brand/stock-board-3d.gif`]),
+      mediaGallery([card ?? presetCardUrl("stock-board")]),
       textDisplay("## 입고 알림"),
       textDisplay(`**${escapeMd(input.productName)}** 상품이 입고되었어요.`),
       separator(true, 1),

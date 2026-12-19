@@ -1,3 +1,4 @@
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import { expectedMine, MAX_PICKAXE_LEVEL, oreForBase, oreInfo, oreOdds, PAID_MINE_PRICE, pickaxe, PICKAXES } from "@/lib/mining-shared";
 import { formatKRW } from "@/lib/utils";
 import { escapeMd } from "@/lib/discord/components";
@@ -61,7 +62,7 @@ import {
 } from "@/lib/store";
 import { refreshMfaStockIfStale } from "@/lib/mfa";
 import { openRandomBoxOnce } from "@/lib/random-box-claim";
-import { RANDOM_BOX_IDLE_GIF_PATH, randomBoxGifPath } from "@/lib/random-box-gif";
+import { randomBoxGifPath } from "@/lib/random-box-gif";
 import { redeemWorldCoupon } from "@/lib/world/server";
 
 function productReviewSummary(shopId: string, productId: string) {
@@ -491,7 +492,7 @@ async function randomBoxPanelComponents(shopId: string, shopSlug: string) {
   return [
     container(
       [
-        mediaGallery([image ?? `${appOrigin()}${RANDOM_BOX_IDLE_GIF_PATH}`]),
+        mediaGallery([image ?? presetCardUrl("mine-wait")]),
         textDisplay(
           goal.festivalActive
             ? `## ${plainEmoji("does_party")} 채굴 축제 진행 중!\n${goal.festivalUntil} 까지 모든 채굴 보상 **2배**`
@@ -605,7 +606,7 @@ export function handleReferralCommand(shopSlug: string) {
   const panel = v2Public([
     container(
       [
-        mediaGallery([`${appOrigin()}/brand/mc/referral.png`]),
+        mediaGallery([presetCardUrl("referral")]),
         textDisplay("### 친구를 초대하고 보상 받기"),
         textDisplay("친구가 내 코드로 가입하면, 그 친구가 결제할 때마다 **결제액의 일부**가 내 포인트로 들어와요."),
         actionRow(button({ customId: cid(shop.slug, "ref_mine"), label: "내 추천인 코드 보기" })),
@@ -629,7 +630,7 @@ export function handleReferralMine(shopSlug: string, discordId: string) {
   return v2Ephemeral([
     container(
       [
-        mediaGallery([`${appOrigin()}/brand/mc/referral.png`]),
+        mediaGallery([presetCardUrl("referral")]),
         textDisplay("### 내 추천인 코드"),
         textDisplay(`# \`${summary.code}\``),
         separator(true, 1),

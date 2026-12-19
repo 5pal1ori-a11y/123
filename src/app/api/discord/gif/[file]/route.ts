@@ -25,6 +25,16 @@ function hqName(payload: string) {
   return null;
 }
 
+async function presetCard(payload: string) {
+  const { presetCardData } = await import("@/lib/discord/preset-cards");
+  const file = `${payload.replace(/^gamble-(w|l)-/, "gamble-$1-")}.gif`;
+  const d = /^(checkin|jackpot|gamble-[wl])-\d+$|^raffle-[a-z]+$/.test(payload) ? presetCardData(file) : null;
+  if (!d) return null;
+  const { renderPresetCard } = await import("@/lib/discord/rank-image");
+  const res = await renderPresetCard(file, d).catch(() => null);
+  return res ? new Response(res.body, { headers: { "content-type": res.headers.get("content-type") || "image/gif", "cache-control": "public, max-age=3600" } }) : null;
+}
+
 function render(payload: string): Uint8Array | null {
   let m = /^(checkin|jackpot)-(\d{1,7})$/.exec(payload);
   if (m) return checkinGif(Number(m[2]), m[1] === "jackpot");
@@ -50,7 +60,9 @@ export async function GET(_request: Request, ctx: { params: Promise<{ file: stri
     return expected.length === given.length && timingSafeEqual(expected, given);
   });
   if (!signed) return notFound();
-  // 고화질로 미리 만든 그림 (금액은 디스코드 메시지 글자로 보인다)
+  // 흑백 로그 카드 (못 그리면 예전 그림)
+  const card = await presetCard(m[1]!);
+  if (card) return card;
   const hq = hqName(m[1]!);
   if (hq) {
     const res = await serveBrandAsset(hq);

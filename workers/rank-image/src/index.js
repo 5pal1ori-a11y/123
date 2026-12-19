@@ -2,7 +2,8 @@
 import { ImageResponse, CustomFont, cache } from "@cf-wasm/og/workerd";
 import { pixelize, withScene } from "./theme.js";
 import { layeredGif } from "./gif.js";
-import { setMcLogo, boardTree, planPanelTree, planPanelHeight, seasonPassTree, passportTree, coinPanelTree, coinLogTree, coinRestockTree, coinReviewTree, attShopTree, attShopHeight, attResultTree, minePanelTree, mineResultTree, pickaxeCardTree, proxyPanelTree, proxyStatusTree, proxyStatusHeight, shopStatsTree, cardTree, logCardTree, logCardOverlay, LOG_CARD_FRAMES, LOG_CARD_TILE, profileTree, receiptTree, restockTree, reviewTree, reviewHeight, welcomeTree, chargeTree, purchaseTree, queueTree, rankTree, rankHeight, statusTree, stockTree, stockHeight } from "./render.js";
+import { toLogCard } from "./cards.js";
+import { setMcLogo, boardTree, planPanelTree, planPanelHeight, seasonPassTree, passportTree, coinPanelTree, coinLogTree, coinRestockTree, coinReviewTree, attShopTree, attShopHeight, attResultTree, minePanelTree, mineResultTree, pickaxeCardTree, proxyPanelTree, proxyStatusTree, proxyStatusHeight, shopStatsTree, cardTree, logCardTree, logCardOverlay, LOG_CARD_FRAMES, LOG_CARD_TILE, logCardHeight, profileTree, receiptTree, restockTree, reviewTree, reviewHeight, welcomeTree, chargeTree, purchaseTree, queueTree, rankTree, rankHeight, statusTree, stockTree, stockHeight } from "./render.js";
 
 const fonts = {};
 async function font(w) {
@@ -58,8 +59,11 @@ export default {
     cache.setExecutionContext(ctx);
     if (request.method !== "POST") return new Response("POST only", { status: 405 });
     const body = await request.json().catch(() => null);
-    const d = body?.data;
+    let d = body?.data;
     if (!d || (!["queue", "stock", "status", "purchase_log", "charge_log", "welcome", "review", "restock", "receipt", "profile", "card", "shop_stats", "proxy_panel", "proxy_status", "mine_panel", "mine_result", "pickaxe_card", "att_shop", "att_result", "coin_panel", "coin_log", "coin_restock", "coin_review", "passport", "season_pass", "plan_panel", "board", "log_card"].includes(d.kind) && !Array.isArray(d.rows))) return new Response("bad", { status: 400 });
+    // 모든 종류를 흑백 로그 카드(GIF)로 — 예전 그림은 body.legacy 로만
+    if (!body.legacy && d.kind !== "log_card") d = toLogCard(d) ?? d;
+    if (d.kind === "log_card" && Array.isArray(d.rows)) d.rows = await Promise.all(d.rows.slice(0, 11).map(async (r) => (r.a ? { ...r, a: await toDataUrl(r.a) } : r)));
     if (["status", "purchase_log", "charge_log", "welcome", "review", "restock", "receipt", "profile", "card", "proxy_status", "mine_result", "att_result", "log_card"].includes(d.kind)) d.avatar = await toDataUrl(d.avatar);
     if (["purchase_log", "review", "restock", "receipt", "log_card"].includes(d.kind)) d.img = await toDataUrl(d.img, d.imgKind === "thumb");
     if (d.kind === "log_card") d.brandLogo = await asset("doesMark", `${ASSET}/does-mark.png`);
@@ -83,7 +87,7 @@ export default {
       // 흑백 로그 카드: 프레임마다 그려서 움직이는 GIF 로 (픽셀 글꼴 · 밤 배경 없이)
       const opts = {
         width: 1100,
-        height: 476,
+        height: logCardHeight(d),
         fonts: [
           new CustomFont("Pretendard", () => medium, { weight: 500 }),
           new CustomFont("Pretendard", () => bold, { weight: 700 }),

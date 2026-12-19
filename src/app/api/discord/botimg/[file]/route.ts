@@ -17,7 +17,7 @@ function notFound() {
 
 export async function GET(_request: Request, ctx: { params: Promise<{ file: string }> }) {
   const { file } = await ctx.params;
-  const m = /^([A-Za-z0-9_-]{8,1900})-([0-9a-f]{16})\.png$/.exec(file);
+  const m = /^([A-Za-z0-9_-]{8,1900})-([0-9a-f]{16})\.(?:png|gif)$/.exec(file);
   if (!m) return notFound();
   const key = await doesForwardKey();
   if (!key) return notFound();
@@ -33,5 +33,5 @@ export async function GET(_request: Request, ctx: { params: Promise<{ file: stri
   if (!data || typeof data.kind !== "string" || !BOT_KINDS.has(data.kind)) return notFound();
   const res = await renderBotImage(data).catch(() => null);
   if (!res) return new Response("unavailable", { status: 502 });
-  return new Response(res.body, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400, s-maxage=86400" } });
+  return new Response(res.body, { headers: { "content-type": res.headers.get("content-type") || "image/png", "cache-control": "public, max-age=86400, s-maxage=86400" } });
 }

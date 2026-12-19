@@ -1,3 +1,4 @@
+import { presetCardUrl } from "@/lib/discord/preset-cards";
 import {
   actionRow,
   button,
@@ -10,7 +11,7 @@ import {
 } from "@/lib/discord/components";
 import { escapeMd } from "@/lib/discord/components";
 import { discordRest, editChannelMessage, postChannelMessage } from "@/lib/discord/rest";
-import { shopUrl, ASSET_ORIGIN } from "@/lib/domain";
+import { shopUrl } from "@/lib/domain";
 import {
   getShopById,
   getShopSettings,
@@ -64,7 +65,7 @@ export function buildStockPanel(shopId: string, mode: "board" | "view") {
 
   const kids: unknown[] = [
     // 상점 주인 서버(DOES)만 3D 배너를 붙인다
-    ...(slug === "mfa" ? [mediaGallery([`${ASSET_ORIGIN}/brand/mc/stock.png`])] : []),
+    ...(slug === "mfa" ? [mediaGallery([presetCardUrl("stock")])] : []),
     textDisplay(`## ${shop?.name ?? "상점"} 재고현황`),
     textDisplay(`-# 10분마다 갱신돼요 · 마지막 갱신 <t:${now}:R>`),
     separator(true, 1),

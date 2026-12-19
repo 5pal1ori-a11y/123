@@ -20,6 +20,7 @@ import {
 } from "@/lib/discord/components";
 import { isDiscordAdmin } from "@/lib/discord/handlers";
 import { discordRest, postChannelMessage } from "@/lib/discord/rest";
+import { welcomeCardUrl } from "@/lib/discord/rank-image";
 import { getShopById, getShopBySlug, getShopSettings, persistAsync, updateShopSettings } from "@/lib/store";
 
 export type WelcomeConfig = {
@@ -63,7 +64,7 @@ function avatarUrl(userId: string, avatar: string | null | undefined) {
 export function welcomePanel(
   shopName: string,
   cfg: WelcomeConfig,
-  member: { userId: string; avatar?: string | null; memberCount?: number | null; guildId?: string | null },
+  member: { userId: string; avatar?: string | null; memberCount?: number | null; guildId?: string | null; image?: string | null },
   shopSlug?: string | null,
 ) {
   const created = createdAtSec(member.userId);
@@ -85,8 +86,10 @@ export function welcomePanel(
   if (cfg.ticketChannelId) shortcuts.push({ channelId: cfg.ticketChannelId, title: "문의하기", desc: "궁금한 점은 티켓으로 물어봐 주세요" });
 
   // 환영 이미지 (프로필 · 이름 · 몇 번째 멤버 · 가입일) — 상점 주소를 알면 이미지, 아니면 예전 GIF 패널
-  const image = shopSlug
-    ? `${ASSET_ORIGIN}/api/discord/rank-image/${shopSlug}-welcome-${member.guildId ?? "0"}-${member.userId}-${member.memberCount ?? 0}-${member.avatar || "0"}.png`
+  const image = member.image !== undefined
+    ? member.image
+    : shopSlug
+    ? `${ASSET_ORIGIN}/api/discord/rank-image/${shopSlug}-welcome-${member.guildId ?? "0"}-${member.userId}-${member.memberCount ?? 0}-${member.avatar || "0"}.gif`
     : null;
   const kids: unknown[] = image
     ? [
@@ -183,6 +186,8 @@ export async function joinLogCard(shopId: string, guildId: string, userId: strin
   const created = createdAtSec(userId);
   const ageDays = created ? Math.max(0, Math.floor((Date.now() - created * 1000) / 86_400_000)) : null;
   const joinedMs = mem?.joined_at ? new Date(mem.joined_at).getTime() : Date.now();
+  const slug = getShopById(shopId)?.slug;
+  const card = slug ? await welcomeCardUrl(shopId, slug, guildId, userId, 0, avatar ?? user?.avatar).catch(() => null) : null;
   const lines = [
     `### ${display}`,
     handle,
@@ -193,7 +198,7 @@ export async function joinLogCard(shopId: string, guildId: string, userId: strin
     components: [
       container(
         [
-          mediaGallery([`${appOrigin()}/brand/welcome-3d.gif`]),
+          mediaGallery([card ?? `${appOrigin()}/brand/welcome-3d.gif`]),
           sectionText({ text: lines.join("\n"), accessory: thumbnail(avatarUrl(userId, avatar ?? user?.avatar)) }),
           separator(true, 1),
           textDisplay(`-# 입장 ${kstStamp(joinedMs, true)}  ·  ID ${userId}`),
@@ -219,6 +224,7 @@ export async function postWelcome(shopId: string, member: { userId: string; avat
       .then((card) => postChannelMessage(cfg.joinLogChannelId!, card, shopId))
       .catch((err) => console.error("[join-log]", err));
   }
-  const r = await postChannelMessage(cfg.channelId, welcomePanel(shop.name, cfg, { ...member, memberCount }, shop.slug), shopId);
+  const image = await welcomeCardUrl(shopId, shop.slug, member.guildId, member.userId, memberCount ?? 0, member.avatar).catch(() => null);
+  const r = await postChannelMessage(cfg.channelId, welcomePanel(shop.name, cfg, { ...member, memberCount, image }, shop.slug), shopId);
   return { ok: r.ok, status: r.status };
 }

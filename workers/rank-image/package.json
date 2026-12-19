@@ -4,6 +4,8 @@
   "type": "module",
   "dependencies": {
     "@cf-wasm/og": "0.5.0",
+    "fast-png": "^6.4.0",
+    "gifenc": "^1.0.3",
     "qrcode-generator": "^1.4.4"
   }
 }

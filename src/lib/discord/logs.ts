@@ -277,9 +277,9 @@ export function postRestockLog(
   const slug = getShopById(shopId)?.slug ?? "shop";
   const roleId = settings.discordRestockRoleId;
   const count = (n: number) => `${n.toLocaleString("ko-KR")}개`;
-  const textKids = [
-      // 입고 로그는 예전 3D 마크 GIF (요청: 원래 이미지로)
-      mediaGallery([`${ASSET_ORIGIN}/brand/stock-board-3d.gif`]),
+  const textKids = (card: string | null) => [
+      // 입고 카드 (흑백 GIF) — 못 그리면 예전 GIF
+      mediaGallery([card ?? `${ASSET_ORIGIN}/brand/stock-board-3d.gif`]),
       textDisplay("## 입고 알림"),
       textDisplay(`**${escapeMd(input.productName)}** 상품이 입고되었어요.`),
       separator(true, 1),
@@ -298,7 +298,15 @@ export function postRestockLog(
       ),
   ];
   const extras = roleId ? { before: [textDisplay(`<@&${roleId}>`)], mentionRoles: [roleId] } : undefined;
-  return scheduleLog(shopId, "restock", textKids, extras);
+  const task = (async () => {
+    const { restockCardUrl } = await import("@/lib/discord/rank-image");
+    const card = input.productId
+      ? await restockCardUrl(slug, input.productId, input.addedCount, input.newTotal).catch(() => null)
+      : null;
+    return scheduleLog(shopId, "restock", textKids(card), extras);
+  })();
+  scheduleDiscordBackground(task);
+  return task;
 }
 
 /** 수동 충전 로그는 admin-commands에서 직접 전송 — 여기선 일반 관리 로그 */

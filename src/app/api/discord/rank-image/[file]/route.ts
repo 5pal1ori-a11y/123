@@ -8,8 +8,8 @@ export async function GET(request: Request, ctx: { params: Promise<{ file: strin
   const { file } = await ctx.params;
   await initStore();
   const img = (res: Response | null, maxAge = 86400) =>
-    res ? new Response(res.body, { headers: { "content-type": "image/png", "cache-control": `public, max-age=${maxAge}, s-maxage=${maxAge}` } }) : new Response("unavailable", { status: 502 });
-  const sd = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-sd-([A-Za-z0-9_-]{8,1900})-([0-9a-f]{16})\.png$/.exec(file);
+    res ? new Response(res.body, { headers: { "content-type": res.headers.get("content-type") || "image/png", "cache-control": `public, max-age=${maxAge}, s-maxage=${maxAge}` } }) : new Response("unavailable", { status: 502 });
+  const sd = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-sd-([A-Za-z0-9_-]{8,1900})-([0-9a-f]{16})\.(?:png|gif)$/.exec(file);
   if (sd) {
     const { renderSignedDataImage } = await import("@/lib/discord/rank-image");
     return img(await renderSignedDataImage(sd[1], sd[2], sd[3]).catch(() => null));
@@ -19,7 +19,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ file: strin
     const { renderCardImage } = await import("@/lib/discord/rank-image");
     return img(await renderCardImage(cd[1], cd[2], cd[3]).catch(() => null));
   }
-  const rs = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-restock-([A-Za-z0-9_]{4,40})-(\d{1,7})-(\d{1,7})\.png$/.exec(file);
+  const rs = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-restock-([A-Za-z0-9_]{4,40})-(\d{1,7})-(\d{1,7})\.(?:png|gif)$/.exec(file);
   if (rs) {
     const { cachedPng, renderRestockImage } = await import("@/lib/discord/rank-image");
     return img(await cachedPng(file, () => renderRestockImage(rs[2], Number(rs[3]), Number(rs[4]))).catch(() => null));
@@ -47,18 +47,19 @@ export async function GET(request: Request, ctx: { params: Promise<{ file: strin
     if (!res) return new Response("unavailable", { status: 502 });
     return new Response(res.body, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400, s-maxage=86400" } });
   }
-  const wl = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-welcome-(\d{1,25})-(\d{15,25})-(\d{1,9})-((?:a_)?[0-9a-f]{32}|0)\.png$/.exec(file);
+  const wl = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-welcome-(\d{1,25})-(\d{15,25})-(\d{1,9})-((?:a_)?[0-9a-f]{32}|0)\.(?:png|gif)$/.exec(file);
   if (wl) {
     const shop = getShopBySlug(wl[1]);
     if (!shop) return new Response("not found", { status: 404 });
     const { getShopSettings, MFA_DISCORD_GUILD_ID } = await import("@/lib/store");
     const guildId = wl[2] !== "0" ? wl[2] : getShopSettings(shop.id).discordGuildId || MFA_DISCORD_GUILD_ID;
     const { renderWelcomeImage } = await import("@/lib/discord/rank-image");
-    const res = await renderWelcomeImage(shop.id, guildId, wl[3], Number(wl[4]), wl[5]).catch(() => null);
+    const { cachedPng } = await import("@/lib/discord/rank-image");
+    const res = await cachedPng(file, () => renderWelcomeImage(shop.id, guildId, wl[3], Number(wl[4]), wl[5])).catch(() => null);
     if (!res) return new Response("unavailable", { status: 502 });
-    return new Response(res.body, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400, s-maxage=86400" } });
+    return new Response(res.body, { headers: { "content-type": res.headers.get("content-type") || "image/png", "cache-control": "public, max-age=86400, s-maxage=86400" } });
   }
-  const ch = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-charge-([A-Za-z0-9_-]{4,64})\.png$/.exec(file);
+  const ch = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-charge-([A-Za-z0-9_-]{4,64})\.(?:png|gif)$/.exec(file);
   if (ch) {
     const shop = getShopBySlug(ch[1]);
     if (!shop) return new Response("not found", { status: 404 });
@@ -66,16 +67,16 @@ export async function GET(request: Request, ctx: { params: Promise<{ file: strin
     const { renderChargeLogImage } = await import("@/lib/discord/rank-image");
     const res = await renderChargeLogImage(shop.id, ch[2], balance).catch(() => null);
     if (!res) return new Response("unavailable", { status: 502 });
-    return new Response(res.body, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400, s-maxage=86400" } });
+    return new Response(res.body, { headers: { "content-type": res.headers.get("content-type") || "image/png", "cache-control": "public, max-age=86400, s-maxage=86400" } });
   }
-  const od = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-order-([A-Za-z0-9_-]{6,64})\.png$/.exec(file);
+  const od = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-order-([A-Za-z0-9_-]{6,64})\.(?:png|gif)$/.exec(file);
   if (od) {
     const shop = getShopBySlug(od[1]);
     if (!shop) return new Response("not found", { status: 404 });
     const { renderPurchaseLogImage } = await import("@/lib/discord/rank-image");
     const res = await renderPurchaseLogImage(shop.id, od[2]).catch(() => null);
     if (!res) return new Response("unavailable", { status: 502 });
-    return new Response(res.body, { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400, s-maxage=86400" } });
+    return new Response(res.body, { headers: { "content-type": res.headers.get("content-type") || "image/png", "cache-control": "public, max-age=86400, s-maxage=86400" } });
   }
   const ad = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-status-([0-9a-f]{12})\.png$/.exec(file);
   if (ad) {

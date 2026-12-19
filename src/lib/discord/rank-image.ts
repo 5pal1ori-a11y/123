@@ -361,8 +361,8 @@ export async function purchaseLogImageUrl(shopId: string, orderUuid: string) {
   if (!(await rankBinding())) return null;
   const shop = getShopById(shopId);
   if (!shop || !/^[A-Za-z0-9_-]{6,64}$/.test(orderUuid)) return null;
-  const signed = await signedDataImageUrl(shop.slug, await purchaseLogData(shopId, orderUuid).catch(() => null));
-  return signed ?? `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-order-${orderUuid}.png`;
+  const signed = await warmSigned(await signedDataImageUrl(shop.slug, await purchaseCard(shopId, orderUuid).catch(() => null)));
+  return signed ?? `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-order-${orderUuid}.gif`;
 }
 
 /** 구매 영수증(DM) 이미지 주소 */
@@ -376,7 +376,7 @@ export async function receiptImageUrl(shopId: string, orderUuid: string) {
 export async function renderPurchaseLogImage(shopId: string, orderUuid: string) {
   const bind = await rankBinding();
   if (!bind) return null;
-  const d = await purchaseLogData(shopId, orderUuid);
+  const d = await purchaseCard(shopId, orderUuid);
   if (!d) return null;
   const res = await bind.fetch("https://rank-image/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: d }) });
   return res.ok ? res : null;
@@ -411,14 +411,14 @@ export async function chargeLogImageUrl(shopId: string, chargeId: string, balanc
   if (!(await rankBinding())) return null;
   const shop = getShopById(shopId);
   if (!shop || !/^[A-Za-z0-9_-]{4,64}$/.test(chargeId)) return null;
-  const signed = await signedDataImageUrl(shop.slug, await chargeLogData(shopId, chargeId, balance).catch(() => null));
-  return signed ?? `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-charge-${chargeId}.png?b=${Math.max(0, Math.round(balance))}`;
+  const signed = await warmSigned(await signedDataImageUrl(shop.slug, await chargeCard(shopId, chargeId, balance).catch(() => null)));
+  return signed ?? `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-charge-${chargeId}.gif?b=${Math.max(0, Math.round(balance))}`;
 }
 
 export async function renderChargeLogImage(shopId: string, chargeId: string, balance: number) {
   const bind = await rankBinding();
   if (!bind) return null;
-  const d = await chargeLogData(shopId, chargeId, balance);
+  const d = await chargeCard(shopId, chargeId, balance);
   if (!d) return null;
   const res = await bind.fetch("https://rank-image/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: d }) });
   return res.ok ? res : null;
@@ -445,7 +445,7 @@ export async function welcomeData(shopId: string, guildId: string, userId: strin
 export async function renderWelcomeImage(shopId: string, guildId: string, userId: string, memberCount: number, avatarHash: string) {
   const bind = await rankBinding();
   if (!bind) return null;
-  const d = await welcomeData(shopId, guildId, userId, memberCount, avatarHash);
+  const d = await welcomeCard(shopId, guildId, userId, memberCount, avatarHash);
   const res = await bind.fetch("https://rank-image/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: d }) });
   return res.ok ? res : null;
 }
@@ -539,28 +539,53 @@ export async function cachedPng(key: string, render: () => Promise<Response | nu
     get(k: string, type: "arrayBuffer"): Promise<ArrayBuffer | null>;
     put(k: string, v: ArrayBuffer, o?: { expirationTtl?: number }): Promise<void>;
   } | null;
-  const k = `img:v2:${key}`; // v2: 마크 밤 테마 (예전 모양으로 그려 둔 그림은 다시 그린다)
+  const k = `img:v3:${key}`; // v2: 마크 밤 테마 (예전 모양으로 그려 둔 그림은 다시 그린다)
   if (kv) {
     const hit = await kv.get(k, "arrayBuffer").catch(() => null);
-    if (hit && hit.byteLength > 0) return new Response(hit, { headers: { "content-type": "image/png" } });
+    if (hit && hit.byteLength > 0) return new Response(hit, { headers: { "content-type": imageType(hit) } });
   }
   const res = await render().catch(() => null);
   if (!res) return null;
   const buf = await res.arrayBuffer();
   if (!buf.byteLength) return null;
   if (kv) await kv.put(k, buf, { expirationTtl: ttl }).catch(() => {});
-  return new Response(buf, { headers: { "content-type": "image/png" } });
+  return new Response(buf, { headers: { "content-type": imageType(buf) } });
+}
+
+/** GIF 는 앞 3바이트가 "GIF" */
+function imageType(buf: ArrayBuffer) {
+  const b = new Uint8Array(buf, 0, Math.min(3, buf.byteLength));
+  return b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 ? "image/gif" : "image/png";
 }
 
 export function restockImageFile(slug: string, productId: string, added: number, total: number) {
-  return `${slug}-restock-${productId}-${Math.max(0, added)}-${Math.max(0, total)}.png`;
+  return `${slug}-restock-${productId}-${Math.max(0, added)}-${Math.max(0, total)}.gif`;
 }
 
 /** 재입고 알림 이미지 */
 export async function renderRestockImage(productId: string, added: number, total: number) {
   const { product, img, imgKind } = await productImg(productId);
   if (!product) return null;
-  return postRender({ kind: "restock", product: product.name, price: product.price, img, imgKind, added, total, time: stamp().replace(" 갱신", "") });
+  const t = new Date(Date.now() + 9 * 3_600_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const card: LogCard = {
+    kind: "log_card",
+    accent: "#4ade80",
+    pill: "재고 로그",
+    tag: "재고 입고",
+    title: clip(product.name, 26),
+    big: `+${nf(added)}`,
+    unit: "개",
+    chip: `남은 재고 ${nf(total)}개`,
+    img,
+    imgKind,
+    avatar: null,
+    user: "DOES",
+    action: `${nf(product.price)}원에 바로 살 수 있어요`,
+    time: `${t.getUTCFullYear()}.${pad(t.getUTCMonth() + 1)}.${pad(t.getUTCDate())}  ${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`,
+    decor: "box",
+  };
+  return postRender(card);
 }
 
 /** 구매 영수증 (DM) 이미지 */
@@ -660,14 +685,22 @@ async function cardSig(slug: string, body: string) {
  * 최대 1분 가까이 안 보여 502 → 디스코드가 깨진 이미지로 캐시한다. 그래서 그릴 데이터를 보낼 때 미리 만들어
  * 서명과 함께 주소에 넣고, 그리는 쪽은 저장소를 다시 읽지 않는다.
  */
-const SIGNED_KINDS = new Set(["purchase_log", "charge_log", "review", "receipt", "shop_stats", "proxy_panel", "proxy_status", "mine_panel", "mine_result", "pickaxe_card", "coin_panel", "coin_log", "coin_restock", "coin_review", "passport", "season_pass", "plan_panel", "board"]);
+const SIGNED_KINDS = new Set(["log_card", "purchase_log", "charge_log", "review", "receipt", "shop_stats", "proxy_panel", "proxy_status", "mine_panel", "mine_result", "pickaxe_card", "coin_panel", "coin_log", "coin_restock", "coin_review", "passport", "season_pass", "plan_panel", "board"]);
 const SIGNED_MAX_BODY = 1900;
 
 export async function signedDataImageUrl(shopSlug: string, data: ({ kind: string } & Record<string, unknown>) | null) {
   if (!data || !SIGNED_KINDS.has(data.kind)) return null;
   const body = b64url(JSON.stringify(data));
   if (body.length > SIGNED_MAX_BODY) return null;
-  return `${ASSET_ORIGIN}/api/discord/rank-image/${shopSlug}-sd-${body}-${await cardSig(shopSlug, `sd:${body}`)}.png`;
+  const ext = data.kind === "log_card" ? "gif" : "png";
+  return `${ASSET_ORIGIN}/api/discord/rank-image/${shopSlug}-sd-${body}-${await cardSig(shopSlug, `sd:${body}`)}.${ext}`;
+}
+
+/** 로그 카드 GIF 는 그리는 데 몇 초 걸려서, 메시지를 올리기 전에 미리 그려 KV 에 둔다 */
+async function warmSigned(url: string | null) {
+  const m = url ? /\/([a-z0-9]+(?:-[a-z0-9]+)*?)-sd-([A-Za-z0-9_-]{8,1900})-([0-9a-f]{16})\.gif$/.exec(url) : null;
+  if (m) await renderSignedDataImage(m[1], m[2], m[3]).catch(() => null);
+  return url;
 }
 
 /** 상점 통계 띠 이미지 (링크 미리보기 맨 아래) — 숫자가 바뀌면 주소도 바뀌어 디스코드 캐시가 갱신된다 */
@@ -685,6 +718,7 @@ export async function renderSignedDataImage(shopSlug: string, body: string, sig:
     return null;
   }
   if (!d || typeof d.kind !== "string" || !SIGNED_KINDS.has(d.kind)) return null;
+  if (d.kind === "log_card") return cachedPng(`sd:${sig}`, () => postRender(d));
   return postRender(d);
 }
 
@@ -805,4 +839,116 @@ export async function renderRankImage(shopId: string, inviteGuildId?: string | n
   const d = inviteGuildId ? await inviteImageData(shopId, inviteGuildId) : await rankImageData(shopId);
   const res = await bind.fetch("https://rank-image/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: d }) });
   return res.ok ? res : null;
+}
+
+
+/* ───────── 새 로그 카드 (검은 카드 · 디스코드 프로필 사진) ───────── */
+
+type LogCard = {
+  kind: "log_card";
+  accent: string;
+  pill: string;
+  tag: string;
+  title: string;
+  big: string;
+  unit: string;
+  chip: string | null;
+  img: string | null;
+  imgKind: string | null;
+  avatar: string | null;
+  user: string;
+  action: string;
+  time: string;
+  decor: "box" | "diamond" | "door" | "coin";
+};
+
+const nf = (n: number) => Math.round(n).toLocaleString("ko-KR");
+const clip = (v: string, n: number) => (v.length > n ? `${v.slice(0, n - 1)}…` : v);
+
+async function purchaseCard(shopId: string, orderUuid: string): Promise<LogCard | null> {
+  const d = await purchaseLogData(shopId, orderUuid);
+  if (!d) return null;
+  const { getStoreForRead, getProductById } = await import("@/lib/store");
+  const first = getStoreForRead().orders.find((o) => o.shopId === shopId && o.orderUuid === orderUuid);
+  const kk = first ? getProductById(first.productId)?.kingkong : null;
+  const boost = kk?.kind === "boost";
+  return {
+    kind: "log_card",
+    accent: boost ? "#f472d0" : kk ? "#38bdf8" : "#60a5fa",
+    pill: "구매 로그",
+    tag: boost ? "서버 부스트" : kk?.kind === "deco" ? "디스코드 장식" : "구매 완료",
+    title: clip(d.product, 26),
+    big: nf(d.amount),
+    unit: "원",
+    chip: d.quantity > 1 ? `${nf(d.quantity)}개 구매` : d.totalSold ? `누적 판매 ${nf(d.totalSold)}개` : null,
+    img: d.img,
+    imgKind: d.imgKind,
+    avatar: d.avatar,
+    user: `${clip(d.buyer, 18)} 님`,
+    action: boost ? "서버 부스트를 주문했어요" : "방금 구매했어요",
+    time: d.time,
+    decor: boost || kk?.kind === "deco" ? "diamond" : "box",
+  };
+}
+
+async function chargeCard(shopId: string, chargeId: string, balance: number): Promise<LogCard | null> {
+  const d = await chargeLogData(shopId, chargeId, balance);
+  if (!d) return null;
+  return {
+    kind: "log_card",
+    accent: "#34d399",
+    pill: "충전 로그",
+    tag: "충전 완료",
+    title: d.method ? `${d.method} 충전` : "포인트 충전",
+    big: nf(d.amount),
+    unit: "원",
+    chip: `잔액 ${nf(d.balance)}원`,
+    img: null,
+    imgKind: null,
+    avatar: d.avatar,
+    user: `${clip(d.user, 18)} 님`,
+    action: "포인트를 충전했어요",
+    time: d.time,
+    decor: "coin",
+  };
+}
+
+async function welcomeCard(shopId: string, guildId: string, userId: string, memberCount: number, avatarHash: string): Promise<LogCard> {
+  const d = await welcomeData(shopId, guildId, userId, memberCount, avatarHash);
+  const t = new Date(Date.now() + 9 * 3_600_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return {
+    kind: "log_card",
+    accent: "#a78bfa",
+    pill: "입장 로그",
+    tag: "새 멤버",
+    title: `${clip(d.name, 14)} 님, 환영해요`,
+    big: memberCount > 0 ? nf(memberCount) : d.shop,
+    unit: memberCount > 0 ? "번째 멤버" : "에 오신 걸 환영해요",
+    chip: null,
+    img: d.avatar,
+    imgKind: d.avatar ? "avatar" : null,
+    avatar: d.avatar,
+    user: `${clip(d.name, 18)} 님`,
+    action: d.created ? `디스코드 가입 ${d.created}` : "방금 서버에 들어왔어요",
+    time: `${t.getUTCFullYear()}.${pad(t.getUTCMonth() + 1)}.${pad(t.getUTCDate())}  ${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`,
+    decor: "door",
+  };
+}
+
+/** 입고 카드 GIF 주소 — 올리기 전에 미리 그려 KV 에 둔다 (그리기 실패면 null) */
+export async function restockCardUrl(slug: string, productId: string, added: number, total: number) {
+  if (!(await rankBinding())) return null;
+  const file = restockImageFile(slug, productId, added, total);
+  const ok = await cachedPng(file, () => renderRestockImage(productId, added, total)).catch(() => null);
+  return ok ? `${ASSET_ORIGIN}/api/discord/rank-image/${file}` : null;
+}
+
+/** 환영 카드 GIF 주소 — 환영 메시지와 입장 로그가 같이 쓴다 */
+export async function welcomeCardUrl(shopId: string, slug: string, guildId: string, userId: string, memberCount: number, avatar: string | null | undefined) {
+  if (!(await rankBinding())) return null;
+  const hash = avatar && /^(?:a_)?[0-9a-f]{32}$/.test(avatar) ? avatar : "0";
+  const file = `${slug}-welcome-${guildId || "0"}-${userId}-${Math.max(0, memberCount)}-${hash}.gif`;
+  const ok = await cachedPng(file, () => renderWelcomeImage(shopId, guildId, userId, memberCount, hash)).catch(() => null);
+  return ok ? `${ASSET_ORIGIN}/api/discord/rank-image/${file}` : null;
 }

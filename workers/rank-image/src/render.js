@@ -1629,3 +1629,123 @@ export function bannerTree(d) {
     ),
   );
 }
+
+/* ───────── 로그 카드 (구매 · 충전 · 입고 · 입장) — 흑백 카드 · 상품 타일 · 프로필 줄 · 움직이는 GIF ─────────
+ * t(0~1)에 따라 상품이 살짝 뜨고, 타일 위로 빛이 지나가고, 체크 배지 둘레가 퍼진다.
+ */
+const MONO = { glow: "rgba(255,255,255,0.10)", glow2: "rgba(255,255,255,0.035)", line: "#202027", soft: "#ececf2", decor: "#25252d" };
+const checkSvg = (stroke) => svgData(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="${stroke}" stroke-width="2"/><path d="M7.8 12.3l2.8 2.8 5.6-5.8" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+const DOC_SVG = svgData(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2.5" fill="none" stroke="#c4c4d2" stroke-width="2"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4.5" stroke="#c4c4d2" stroke-width="2" stroke-linecap="round"/></svg>`);
+const CLOCK_SVG = svgData(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#7a7a8a" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="#7a7a8a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+const MONO_COIN = svgData(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9a9aa6"/></linearGradient><linearGradient id="e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a6a76"/><stop offset="1" stop-color="#2a2a32"/></linearGradient></defs>
+<ellipse cx="120" cy="190" rx="80" ry="20" fill="url(#e)"/><rect x="40" y="172" width="160" height="18" fill="url(#e)"/><ellipse cx="120" cy="172" rx="80" ry="20" fill="url(#g)"/>
+<circle cx="120" cy="92" r="66" fill="url(#e)"/><circle cx="120" cy="86" r="66" fill="url(#g)"/><circle cx="120" cy="86" r="50" fill="none" stroke="#6a6a76" stroke-width="5"/>
+<path d="M104 62h22a16 16 0 0 1 0 32h-22 M104 62v50" fill="none" stroke="#3a3a44" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+function decorSvg(kind, col = MONO.decor) {
+  const st = `fill="none" stroke="${col}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"`;
+  const body = {
+    box: `<path d="M120 22L206 70v100l-86 48-86-48V70z M34 70l86 48 86-48 M120 118v100 M77 46l86 48" ${st}/>`,
+    diamond: `<path d="M24 92L66 40h108l42 52-96 124z M24 92h192 M66 40l26 52 28 124 M174 40l-26 52-28 124" ${st}/>`,
+    door: `<path d="M86 24h96a10 10 0 0 1 10 10v172a10 10 0 0 1-10 10H86a10 10 0 0 1-10-10V34a10 10 0 0 1 10-10z M20 120h112 M106 92l28 28-28 28" ${st}/>`,
+    coin: `<circle cx="120" cy="120" r="92" ${st}/><circle cx="120" cy="120" r="62" ${st}/><path d="M104 96h24a14 14 0 0 1 0 28h-24 M104 96v52" ${st}/>`,
+  }[kind] || "";
+  return svgData(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">${body}</svg>`);
+}
+function cardArt(d) {
+  if (d.img && d.imgKind === "cape")
+    return h("div", { display: "flex", width: 90, height: 144, overflow: "hidden", borderRadius: 6, boxShadow: "0 16px 30px rgba(0,0,0,0.55)" }, img(d.img, { width: 576, height: 288, marginLeft: -9, marginTop: -9 }));
+  if (d.img && d.imgKind === "skin") return img(d.img, { width: 132, height: 154, objectFit: "contain" });
+  if (d.img && d.imgKind === "avatar") return img(d.img, { width: 132, height: 132, borderRadius: 132, objectFit: "cover", boxShadow: "0 16px 34px rgba(0,0,0,0.55)" });
+  if (d.img) return img(d.img, { width: 148, height: 148, borderRadius: 26, objectFit: "cover", boxShadow: "0 16px 34px rgba(0,0,0,0.55)" });
+  if (d.decor === "coin") return img(MONO_COIN, { width: 128, height: 128 });
+  return img(decorSvg(d.decor || "box", "#d8d8e0"), { width: 110, height: 110 });
+}
+export const LOG_CARD_FRAMES = 14;
+export function logCardTree(d) {
+  const soft = MONO.soft;
+  const text = (s, style) => h("div", { display: "flex", ...style }, String(s ?? ""));
+  return h(
+    "div",
+    { display: "flex", width: "100%", height: "100%", padding: 12, background: "#050506", fontFamily: "Pretendard", color: "#f5f5f8" },
+    h(
+      "div",
+      { display: "flex", position: "relative", flexDirection: "column", flexGrow: 1, borderRadius: 34, border: "2px solid #1f1f26", background: "#0d0d10", overflow: "hidden" },
+      // 얇은 사선 (레퍼런스처럼 은은하게)
+      ...[[520, 0.05], [600, 0.035], [940, 0.05], [1010, 0.03]].map(([x, a]) =>
+        h("div", { display: "flex", position: "absolute", left: x, top: -60, width: 2, height: 620, background: `rgba(255,255,255,${a})`, transform: "rotate(32deg)" }),
+      ),
+      img(decorSvg(d.decor || "box"), { position: "absolute", left: 790, top: 70, width: 240, height: 240 }),
+      // 머리줄
+      h("div", { display: "flex", alignItems: "center", height: 72, padding: "30px 38px 0 38px" },
+        d.brandLogo ? img(d.brandLogo, { width: 40, height: 40, marginRight: 12 }) : null,
+        text("DOES", { fontSize: 26, fontWeight: 900, letterSpacing: 0.5 }),
+        h("div", { display: "flex", flexGrow: 1 }),
+        h("div", { display: "flex", alignItems: "center", padding: "8px 18px 8px 14px", borderRadius: 24, background: "#141418", border: "2px solid #2c2c34" },
+          img(DOC_SVG, { width: 20, height: 20, marginRight: 8 }),
+          text(d.pill, { fontSize: 17, fontWeight: 700, color: "#d8d8e2" }),
+        ),
+      ),
+      // 본문
+      h("div", { display: "flex", alignItems: "center", height: 228, padding: "24px 38px 0 38px" },
+        // 타일 자리 (움직이는 상품 · 빛 · 배지는 logCardOverlay 가 프레임마다 위에 얹는다)
+        h("div", { display: "flex", width: 204, height: 204, flexShrink: 0, borderRadius: 38, background: "linear-gradient(180deg, #24242b 0%, #111115 100%)", border: "2px solid #3a3a44" }),
+        h("div", { display: "flex", flexDirection: "column", marginLeft: 38, maxWidth: 600 },
+          h("div", { display: "flex", alignItems: "center", alignSelf: "flex-start", padding: "6px 16px 6px 10px", borderRadius: 22, background: "rgba(255,255,255,0.06)", border: `2px solid ${soft}` },
+            img(checkSvg(soft), { width: 22, height: 22, marginRight: 7 }),
+            text(d.tag, { fontSize: 17, fontWeight: 700, color: soft }),
+          ),
+          text(d.title, { marginTop: 14, fontSize: 44, fontWeight: 900, letterSpacing: -1, maxWidth: 600, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }),
+          h("div", { display: "flex", alignItems: "baseline", marginTop: 4 },
+            text(d.big, { fontSize: 60, fontWeight: 900, letterSpacing: -1.5 }),
+            d.unit ? text(d.unit, { marginLeft: 8, fontSize: 28, fontWeight: 700, color: "#c4c4ce" }) : null,
+            d.chip ? text(d.chip, { marginLeft: 16, padding: "6px 13px", borderRadius: 10, background: "#1b1b21", fontSize: 17, fontWeight: 700, color: "#b0b0bc" }) : null,
+          ),
+        ),
+      ),
+      // 구분선 + 프로필 줄
+      h("div", { display: "flex", margin: "30px 38px 0 38px", height: 2, background: MONO.line }),
+      h("div", { display: "flex", alignItems: "center", padding: "18px 38px 0 38px" },
+        h("div", { display: "flex", width: 62, height: 62, borderRadius: 62, padding: 3, border: `2px solid ${soft}`, alignItems: "center", justifyContent: "center" },
+          d.avatar
+            ? img(d.avatar, { width: 52, height: 52, borderRadius: 52, objectFit: "cover" })
+            : h("div", { display: "flex", width: 52, height: 52, borderRadius: 52, background: "#26262e", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 900, color: "#fff" }, String(d.user || "?").slice(0, 1)),
+        ),
+        h("div", { display: "flex", flexDirection: "column", marginLeft: 16 },
+          text(d.user, { fontSize: 22, fontWeight: 700, maxWidth: 520, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }),
+          text(d.action, { marginTop: 3, fontSize: 17, fontWeight: 500, color: "#80808c" }),
+        ),
+        h("div", { display: "flex", flexGrow: 1 }),
+        img(CLOCK_SVG, { width: 20, height: 20, marginRight: 8 }),
+        text(d.time, { fontSize: 19, fontWeight: 500, color: "#9a9aa8" }),
+      ),
+    ),
+  );
+}
+
+/** 타일 왼쪽 위 (카드 그림 기준) · 덧그림은 사방 30px 여유를 두고 300x300 */
+export const LOG_CARD_TILE = { x: 50, y: 108, pad: 30, size: 300 };
+/** 프레임마다 바뀌는 부분만 투명 배경에 그린다: 상품(둥실) · 그림자 · 지나가는 빛 · 배지와 퍼지는 둘레 */
+export function logCardOverlay(d, t) {
+  const P = LOG_CARD_TILE.pad;
+  const bob = Math.round(Math.sin(t * Math.PI * 2) * 5);
+  const sweepK = t < 0.5 ? t / 0.5 : -1;
+  const pk = (t * 2) % 1;
+  const ring = 52 + pk * 30;
+  const ringA = (1 - pk) * (1 - pk) * 0.55;
+  const bx = P + 204 + 12 - 26; // 배지 가운데
+  return h(
+    "div",
+    { display: "flex", position: "relative", width: LOG_CARD_TILE.size, height: LOG_CARD_TILE.size },
+    h("div", { display: "flex", position: "absolute", left: P, top: P, width: 204, height: 204, borderRadius: 38, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+      h("div", { display: "flex", position: "absolute", left: 62, top: 168, width: 80, height: 14, borderRadius: 40, background: `rgba(0,0,0,${(0.5 - bob * 0.03).toFixed(3)})` }),
+      h("div", { display: "flex", position: "relative", top: bob - 6 }, cardArt(d)),
+      sweepK >= 0
+        ? h("div", { display: "flex", position: "absolute", top: -40, left: -160 + sweepK * 420, width: 130, height: 290, transform: "rotate(18deg)", background: "linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.13) 50%, rgba(255,255,255,0) 100%)" })
+        : null,
+    ),
+    h("div", { display: "flex", position: "absolute", left: bx - ring / 2, top: bx - ring / 2, width: ring, height: ring, borderRadius: ring, border: `2px solid rgba(255,255,255,${ringA.toFixed(3)})` }),
+    h("div", { display: "flex", position: "absolute", left: bx - 26, top: bx - 26, width: 52, height: 52, borderRadius: 52, background: "#0d0d10", alignItems: "center", justifyContent: "center" },
+      h("div", { display: "flex", width: 42, height: 42, borderRadius: 42, background: "#f5f5f8", alignItems: "center", justifyContent: "center" }, img(checkSvg("#141418"), { width: 28, height: 28 })),
+    ),
+  );
+}

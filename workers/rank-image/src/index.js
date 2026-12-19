@@ -1,7 +1,8 @@
 // DOES 랭킹 이미지 워커 — vendix 가 서비스 바인딩으로 POST {data} 를 보내면 PNG 를 돌려준다
 import { ImageResponse, CustomFont, cache } from "@cf-wasm/og/workerd";
 import { pixelize, withScene } from "./theme.js";
-import { setMcLogo, boardTree, planPanelTree, planPanelHeight, seasonPassTree, passportTree, coinPanelTree, coinLogTree, coinRestockTree, coinReviewTree, attShopTree, attShopHeight, attResultTree, minePanelTree, mineResultTree, pickaxeCardTree, proxyPanelTree, proxyStatusTree, proxyStatusHeight, shopStatsTree, cardTree, profileTree, receiptTree, restockTree, reviewTree, reviewHeight, welcomeTree, chargeTree, purchaseTree, queueTree, rankTree, rankHeight, statusTree, stockTree, stockHeight } from "./render.js";
+import { layeredGif } from "./gif.js";
+import { setMcLogo, boardTree, planPanelTree, planPanelHeight, seasonPassTree, passportTree, coinPanelTree, coinLogTree, coinRestockTree, coinReviewTree, attShopTree, attShopHeight, attResultTree, minePanelTree, mineResultTree, pickaxeCardTree, proxyPanelTree, proxyStatusTree, proxyStatusHeight, shopStatsTree, cardTree, logCardTree, logCardOverlay, LOG_CARD_FRAMES, LOG_CARD_TILE, profileTree, receiptTree, restockTree, reviewTree, reviewHeight, welcomeTree, chargeTree, purchaseTree, queueTree, rankTree, rankHeight, statusTree, stockTree, stockHeight } from "./render.js";
 
 const fonts = {};
 async function font(w) {
@@ -58,9 +59,10 @@ export default {
     if (request.method !== "POST") return new Response("POST only", { status: 405 });
     const body = await request.json().catch(() => null);
     const d = body?.data;
-    if (!d || (!["queue", "stock", "status", "purchase_log", "charge_log", "welcome", "review", "restock", "receipt", "profile", "card", "shop_stats", "proxy_panel", "proxy_status", "mine_panel", "mine_result", "pickaxe_card", "att_shop", "att_result", "coin_panel", "coin_log", "coin_restock", "coin_review", "passport", "season_pass", "plan_panel", "board"].includes(d.kind) && !Array.isArray(d.rows))) return new Response("bad", { status: 400 });
-    if (["status", "purchase_log", "charge_log", "welcome", "review", "restock", "receipt", "profile", "card", "proxy_status", "mine_result", "att_result"].includes(d.kind)) d.avatar = await toDataUrl(d.avatar);
-    if (["purchase_log", "review", "restock", "receipt"].includes(d.kind)) d.img = await toDataUrl(d.img, d.imgKind === "thumb");
+    if (!d || (!["queue", "stock", "status", "purchase_log", "charge_log", "welcome", "review", "restock", "receipt", "profile", "card", "shop_stats", "proxy_panel", "proxy_status", "mine_panel", "mine_result", "pickaxe_card", "att_shop", "att_result", "coin_panel", "coin_log", "coin_restock", "coin_review", "passport", "season_pass", "plan_panel", "board", "log_card"].includes(d.kind) && !Array.isArray(d.rows))) return new Response("bad", { status: 400 });
+    if (["status", "purchase_log", "charge_log", "welcome", "review", "restock", "receipt", "profile", "card", "proxy_status", "mine_result", "att_result", "log_card"].includes(d.kind)) d.avatar = await toDataUrl(d.avatar);
+    if (["purchase_log", "review", "restock", "receipt", "log_card"].includes(d.kind)) d.img = await toDataUrl(d.img, d.imgKind === "thumb");
+    if (d.kind === "log_card") d.brandLogo = await asset("doesMark", `${ASSET}/does-mark.png`);
     if (["coin_log", "coin_review"].includes(d.kind)) d.avatar = await toDataUrl(d.avatar);
     if (["coin_log", "coin_restock", "coin_review"].includes(d.kind)) d.icon = await toDataUrl(d.icon);
     if (d.kind === "passport") d.skin = await toDataUrl(d.skin);
@@ -69,7 +71,7 @@ export default {
     if (d.kind === "stock") {
       for (const g of d.groups ?? []) g.items = await Promise.all(g.items.map(async (it) => ({ ...it, img: await toDataUrl(it.img, it.imgKind === "thumb") })));
     }
-    else if (["status", "purchase_log", "charge_log", "welcome", "review", "restock", "receipt", "profile", "card", "shop_stats", "proxy_panel", "proxy_status", "mine_panel", "mine_result", "pickaxe_card", "att_shop", "att_result", "coin_panel", "coin_log", "coin_restock", "coin_review", "passport", "season_pass", "plan_panel", "board"].includes(d.kind)) {
+    else if (["status", "purchase_log", "charge_log", "welcome", "review", "restock", "receipt", "profile", "card", "shop_stats", "proxy_panel", "proxy_status", "mine_panel", "mine_result", "pickaxe_card", "att_shop", "att_result", "coin_panel", "coin_log", "coin_restock", "coin_review", "passport", "season_pass", "plan_panel", "board", "log_card"].includes(d.kind)) {
       /* 위에서 처리 */
     } else if (d.kind === "queue") d.queue = await Promise.all((d.queue ?? []).slice(0, 8).map(async (r) => ({ ...r, avatar: await toDataUrl(r.avatar) })));
     else d.rows = await Promise.all(d.rows.slice(0, 10).map(async (r) => ({ ...r, avatar: await toDataUrl(r.avatar) })));
@@ -77,6 +79,27 @@ export default {
     logoUrl ??= await toDataUrl(`${ASSET}/brand/mc-grass.png`);
     d.logo = logoUrl ?? (await toDataUrl("https://doesmc.xyz/emoji/does_logo.png"));
     const [medium, bold, black, pixel] = await Promise.all([font("Medium"), font("Bold"), font("Black"), galmuri()]);
+    if (d.kind === "log_card") {
+      // 흑백 로그 카드: 프레임마다 그려서 움직이는 GIF 로 (픽셀 글꼴 · 밤 배경 없이)
+      const opts = {
+        width: 1100,
+        height: 476,
+        fonts: [
+          new CustomFont("Pretendard", () => medium, { weight: 500 }),
+          new CustomFont("Pretendard", () => bold, { weight: 700 }),
+          new CustomFont("Pretendard", () => black, { weight: 900 }),
+        ],
+        emoji: "twemoji",
+      };
+      const base = await (await ImageResponse.async(logCardTree(d), opts)).arrayBuffer();
+      const T = LOG_CARD_TILE;
+      const overlays = [];
+      for (let i = 0; i < LOG_CARD_FRAMES; i++) {
+        const r = await ImageResponse.async(logCardOverlay(d, i / LOG_CARD_FRAMES), { ...opts, width: T.size, height: T.size });
+        overlays.push(await r.arrayBuffer());
+      }
+      return new Response(layeredGif(base, overlays, T.x - T.pad, T.y - T.pad, 80), { headers: { "content-type": "image/gif", "cache-control": "public, max-age=86400" } });
+    }
     const queue = d.kind === "queue";
     const stock = d.kind === "stock";
     const status = d.kind === "status";

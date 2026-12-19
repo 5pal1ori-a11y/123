@@ -7,23 +7,33 @@ import { DOES_MARK } from "./does-mark.js";
 import { setMcLogo, boardTree, planPanelTree, planPanelHeight, seasonPassTree, passportTree, coinPanelTree, coinLogTree, coinRestockTree, coinReviewTree, attShopTree, attShopHeight, attResultTree, minePanelTree, mineResultTree, pickaxeCardTree, proxyPanelTree, proxyStatusTree, proxyStatusHeight, shopStatsTree, cardTree, logCardTree, logCardOverlay, LOG_CARD_FRAMES, LOG_CARD_TILE, logCardHeight, profileTree, receiptTree, restockTree, reviewTree, reviewHeight, welcomeTree, chargeTree, purchaseTree, queueTree, rankTree, rankHeight, statusTree, stockTree, stockHeight } from "./render.js";
 
 const fonts = {};
-// 글꼴은 공개 CDN 에서 먼저 (사이트에서 받으면 같은 영역 요청이라 522 로 막히는 일이 있었다), 안 되면 사이트에서
+// 사이트(vendix) 워커에 바로 붙는 서비스 바인딩 — doesmc.xyz 를 주소로 부르면 같은 영역 요청이라 522 로 막힌다
+let SITE = null;
+const SITE_HOST = /^https:\/\/(doesmc\.xyz|([a-z]+\.)?xn--hq1b35z\.com)\//;
+function get(url, init) {
+  return SITE && SITE_HOST.test(url) ? SITE.fetch(url, init) : fetch(url, init);
+}
 const FONT_SOURCES = (w) => [
-  `https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/public/static/Pretendard-${w}.otf`,
   `https://doesmc.xyz/fonts/Pretendard-${w}.otf`,
+  `https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/public/static/Pretendard-${w}.otf`,
 ];
 async function font(w) {
   if (!fonts[w]) {
-    let last = "";
+    const errs = [];
     for (const url of FONT_SOURCES(w)) {
-      const r = await fetch(url, { cf: { cacheTtl: 2592000, cacheEverything: true } }).catch((e) => ({ ok: false, status: String(e) }));
+      const r = await get(url).catch((e) => ({ ok: false, status: String(e).slice(0, 60) }));
       if (r.ok) {
-        fonts[w] = await r.arrayBuffer();
-        break;
-      }
-      last = `${r.status}`;
+        const buf = await r.arrayBuffer();
+        // 글꼴 대신 HTML 이 오는 경우 거르기 (OTF 는 "OTTO", TTF 는 00 01 00 00)
+        const b = new Uint8Array(buf, 0, 4);
+        if (buf.byteLength > 100_000 && (b[0] === 0x4f || b[0] === 0x00)) {
+          fonts[w] = buf;
+          break;
+        }
+        errs.push(`bad ${buf.byteLength}`);
+      } else errs.push(`${r.status}`);
     }
-    if (!fonts[w]) throw new Error(`font ${w} ${last}`);
+    if (!fonts[w]) throw new Error(`font ${w} ${errs.join(" / ")}`);
   }
   return fonts[w];
 }
@@ -45,7 +55,7 @@ let pixelFont = null;
 async function galmuri() {
   if (pixelFont) return pixelFont;
   try {
-    const r = await fetch(`${ASSET}/fonts/Galmuri11-Bold.ttf`);
+    const r = await get(`${ASSET}/fonts/Galmuri11-Bold.ttf`);
     if (r.ok) pixelFont = await r.arrayBuffer();
   } catch {
     /* 없으면 일반 글꼴 */
@@ -56,7 +66,7 @@ async function galmuri() {
 async function toDataUrl(url, any = false) {
   if (!url || !(any ? /^https:\/\//.test(url) : /^https:\/\/((cdn|media)\.discordapp\.(com|net)|doesmc\.xyz|([a-z]+\.)?xn--hq1b35z\.com)\//.test(url))) return null;
   try {
-    const r = await fetch(url);
+    const r = await get(url);
     if (!r.ok || Number(r.headers.get("content-length") || 0) > 3_000_000) return null;
     const buf = new Uint8Array(await r.arrayBuffer());
     let s = "";
@@ -79,6 +89,7 @@ export default {
 };
 
 async function handle(request, env, ctx) {
+  SITE = env.SITE ?? null;
   {
     cache.setExecutionContext(ctx);
     if (request.method !== "POST") return new Response("POST only", { status: 405 });

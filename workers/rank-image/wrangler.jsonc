@@ -4,5 +4,7 @@
   "compatibility_date": "2025-04-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // 글꼴 · 상품 그림을 사이트에서 바로 받는다 (주소로 부르면 같은 영역이라 522)
+  "services": [{ "binding": "SITE", "service": "vendix" }]
 }

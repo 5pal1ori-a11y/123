@@ -404,6 +404,33 @@ async function handleSync(interaction: DiscordInteraction) {
   return handleDiscordInteraction(interaction);
 }
 
+/**
+ * 입력 창(모달) · 자동완성은 미룰 수 없어 3초 안에 바로 답해야 한다.
+ * 그래서 DB 를 새로 받지 않고 이 인스턴스가 들고 있는 것을 쓰고(최대 몇 초 전 값 — 창을 여는 데는 충분, 제출은 다시 최신으로 처리),
+ * 그래도 2.6초가 넘으면 "응답 없음" 대신 다시 눌러 달라는 안내를 보낸다.
+ */
+const SYNC_BUDGET_MS = 2600;
+async function handleSyncFast(interaction: DiscordInteraction) {
+  await initStore();
+  return handleDiscordInteraction(interaction);
+}
+async function respondSyncInTime(interaction: DiscordInteraction) {
+  const work = handleSyncFast(interaction);
+  const late = Symbol("late");
+  const res = await Promise.race([work, new Promise<typeof late>((r) => setTimeout(() => r(late), SYNC_BUDGET_MS))]);
+  if (res !== late) return res;
+  // 늦은 작업은 끝까지 돌려 DB 를 데워 둔다 (다시 누르면 바로 열린다)
+  const waitUntil = await getCfWaitUntil();
+  if (waitUntil) waitUntil(work.catch(() => null));
+  if (interaction.type === InteractionType.APPLICATION_COMMAND_AUTOCOMPLETE) {
+    return { type: InteractionResponseType.APPLICATION_COMMAND_AUTOCOMPLETE_RESULT, data: { choices: [] } };
+  }
+  return {
+    type: InteractionResponseType.CHANNEL_MESSAGE_WITH_SOURCE,
+    data: { content: "준비하는 데 시간이 조금 걸렸어요. 한 번만 다시 눌러 주세요.", flags: MessageFlags.EPHEMERAL },
+  };
+}
+
 export async function POST(request: Request) {
   const env = await discordEnvAsync();
   const signature = request.headers.get("x-signature-ed25519");
@@ -428,7 +455,7 @@ export async function POST(request: Request) {
   // Modal open must be a direct type-9 response (cannot defer)
   if (needsSyncModalResponse(interaction) || (await chargeNeedsDepositorModal(interaction))) {
     try {
-      return NextResponse.json(await handleSync(interaction));
+      return NextResponse.json(await respondSyncInTime(interaction));
     } catch (err) {
       console.error("[discord] interaction error", err);
       return NextResponse.json({

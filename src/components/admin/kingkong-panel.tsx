@@ -17,7 +17,19 @@ type Snapshot = {
   configured: boolean;
   pending: { kkId: string; kind: string; productId: string; orders: number; at: string }[];
   products: { id: string; name: string; price: number; active: boolean; thumbnail: string | null; kingkong: Link; stock: number | null }[];
+  others?: { id: string; name: string; price: number; active: boolean; category: string | null; suggest: Link | null }[];
 };
+
+/** 기존 상품 연결 칸에서 고르는 연동 종류 */
+const LINK_OPTIONS: { id: string; label: string; link: Link }[] = [
+  { id: "rdeco", label: "랜덤 장식 (공급가 1,900원 이하)", link: { kind: "rdeco", maxCost: 1900 } },
+  { id: "nitro", label: "니트로", link: { kind: "nitro", nitro: "nitro" } },
+  { id: "b1-2", label: "서버 부스트 2개 (1개월)", link: { kind: "boost", months: 1, count: 2 } },
+  { id: "b1-14", label: "서버 부스트 14개 (1개월)", link: { kind: "boost", months: 1, count: 14 } },
+  { id: "b3-2", label: "서버 부스트 2개 (3개월)", link: { kind: "boost", months: 3, count: 2 } },
+  { id: "b3-14", label: "서버 부스트 14개 (3개월)", link: { kind: "boost", months: 3, count: 14 } },
+];
+const optionOf = (l: Link | null) => LINK_OPTIONS.find((o) => JSON.stringify(o.link) === JSON.stringify(l))?.id ?? "";
 
 type CatalogItem = { sku: string; name: string; category?: string; price: number; regular_price?: number; image?: string };
 type Supply = {
@@ -126,6 +138,17 @@ export function KingkongPanel({ shopSlug }: { shopSlug: string }) {
     if (!ok) return;
     setSnap(data as unknown as Snapshot);
     setMsg({ ok: true, text: `「${name.trim()}」 상품을 만들었어요. 상품 관리에서 설명과 카테고리를 다듬을 수 있어요.` });
+  }
+
+  const [linkPick, setLinkPick] = useState<Record<string, string>>({});
+
+  async function linkProduct(productId: string, name: string, link: Link | null) {
+    if (link && !confirm(`「${name}」을(를) 자동지급으로 바꿀까요? 이름, 가격, 후기는 그대로예요.`)) return;
+    if (!link && !confirm(`「${name}」 연결을 풀고 수동 지급으로 돌릴까요?`)) return;
+    const { ok, data } = await post({ action: "link", productId, link });
+    if (!ok) return;
+    setSnap(data as unknown as Snapshot);
+    setMsg({ ok: true, text: link ? `「${name}」은(는) 이제 자동지급이에요.` : `「${name}」은(는) 수동 지급으로 돌아갔어요.` });
   }
 
   async function starter() {
@@ -489,6 +512,47 @@ export function KingkongPanel({ shopSlug }: { shopSlug: string }) {
         </div>
       ) : null}
 
+      {snap?.configured && snap.others?.length ? (
+        <div className="mt-6 rounded-2xl border border-white/10 p-4">
+          <p className="mb-1 text-sm font-semibold text-white">기존 상품을 자동지급으로 바꾸기</p>
+          <p className="mb-3 text-xs text-neutral-500">
+            이름에 장식, 니트로, 부스트가 들어간 상품은 종류를 미리 골라 뒀어요. 맞는지 보고 바꾸기를 눌러 주세요.
+          </p>
+          <ul className="divide-y divide-white/10 overflow-hidden rounded-xl border border-white/10 text-sm">
+            {[...snap.others]
+              .sort((a, b) => Number(Boolean(b.suggest)) - Number(Boolean(a.suggest)))
+              .slice(0, 40)
+              .map((p) => {
+                const pick = linkPick[p.id] ?? optionOf(p.suggest);
+                const opt = LINK_OPTIONS.find((o) => o.id === pick);
+                return (
+                  <li key={p.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                    <span className="min-w-0 flex-1 truncate text-white">
+                      {p.name}
+                      <span className="ml-2 text-xs text-neutral-500">{p.price.toLocaleString()}P{p.active ? "" : " (판매중지)"}</span>
+                    </span>
+                    <select
+                      value={pick}
+                      onChange={(e) => setLinkPick((m) => ({ ...m, [p.id]: e.target.value }))}
+                      className="toss-admin-field w-auto py-1 text-xs"
+                    >
+                      <option value="">연동 종류 고르기</option>
+                      {LINK_OPTIONS.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="button" disabled={busy || !opt} onClick={() => opt && linkProduct(p.id, p.name, opt.link)} className="admin-btn">
+                      자동지급으로 바꾸기
+                    </button>
+                  </li>
+                );
+              })}
+          </ul>
+        </div>
+      ) : null}
+
       <div className="mt-6">
         <p className="mb-2 text-xs text-neutral-400">연동된 상품</p>
         {snap?.products.length ? (
@@ -499,8 +563,11 @@ export function KingkongPanel({ shopSlug }: { shopSlug: string }) {
                   {p.name}
                   {p.active ? "" : " (판매중지)"}
                 </span>
-                <span className="shrink-0 text-xs text-neutral-400">
+                <span className="flex shrink-0 items-center gap-2 text-xs text-neutral-400">
                   {linkText(p.kingkong)} · {p.price.toLocaleString()}P{p.stock != null ? ` · 재고 ${p.stock}` : ""}
+                  <button type="button" disabled={busy} onClick={() => linkProduct(p.id, p.name, null)} className="toss-admin-ghost py-0.5 text-[11px]">
+                    연결 풀기
+                  </button>
                 </span>
               </li>
             ))}

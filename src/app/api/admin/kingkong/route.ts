@@ -30,6 +30,7 @@ import {
   listKingkongProducts,
   listPendingKingkongOrders,
   listProductsAdmin,
+  updateProduct,
   persistAsync,
   saveKingkongKey,
 } from "@/lib/store";
@@ -58,7 +59,24 @@ function snapshot(shopId: string) {
       kingkong: p.kingkong,
       stock: p.kingkongStock ?? null,
     })),
+    // 아직 연동 안 된 상품 (기존 수동 상품을 자동지급으로 바꿀 때)
+    others: listProductsAdmin(shopId)
+      .filter((p) => !p.kingkong)
+      .map((p) => ({ id: p.id, name: p.name, price: p.price, active: p.active, category: p.category ?? null, suggest: suggestLink(p.name) })),
   };
+}
+
+/** 상품 이름으로 연동 종류 짐작 (관리자가 고를 수 있게 기본값만) */
+function suggestLink(name: string): KingkongLink | null {
+  const n = name.replace(/\s+/g, "");
+  if (/랜덤장식|랜장/.test(n)) return { kind: "rdeco", maxCost: 1900 };
+  if (/니트로/.test(n)) return { kind: "nitro", nitro: /클래식/.test(n) ? "classic" : /베이직/.test(n) ? "basic" : "nitro" };
+  if (/부스트/.test(n)) {
+    const months = /3개월/.test(n) ? 3 : /2개월/.test(n) ? 2 : 1;
+    const m = n.match(/(\d{1,3})개(?!월)/);
+    return { kind: "boost", months, count: m ? Math.min(100, Math.max(1, Number(m[1]))) : 14 };
+  }
+  return null;
 }
 
 function kkMessage(err: unknown) {
@@ -102,6 +120,7 @@ const schema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("poll") }),
   z.object({ action: z.literal("starter") }),
+  z.object({ action: z.literal("link"), productId: z.string().min(1).max(80), link: linkSchema.nullable() }),
 ]);
 
 function slugFor(shopId: string, link: KingkongLink) {
@@ -215,6 +234,20 @@ export async function POST(request: Request) {
       if (body.action === "supply") {
         const [boost, nitro, me] = await Promise.all([kkBoostCatalog(key), kkNitroCatalog(key), kkMe(key)]);
         return NextResponse.json({ boost, nitro, balance: me.balance });
+      }
+      if (body.action === "link") {
+        const product = listProductsAdmin(shop.id).find((p) => p.id === body.productId);
+        if (!product) return badRequest("상품을 찾지 못했어요.");
+        const link = body.link as KingkongLink | null;
+        updateProduct(shop.id, product.id, {
+          kingkong: link,
+          // 연결하면 자동지급, 풀면 수동 지급으로 돌린다
+          fulfillment: link ? "auto" : "manual",
+          ...(link?.kind === "boost" ? { buyerInput: buyerInputPreset("invite") } : {}),
+        });
+        await refreshKingkongStock(shop.id).catch(() => null);
+        await persistAsync();
+        return NextResponse.json(snapshot(shop.id));
       }
       if (body.action === "starter") {
         const created = await createStarterProducts(shop.id, key);

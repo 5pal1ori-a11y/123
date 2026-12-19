@@ -3,14 +3,27 @@ import { ImageResponse, CustomFont, cache } from "@cf-wasm/og/workerd";
 import { pixelize, withScene } from "./theme.js";
 import { layeredGif } from "./gif.js";
 import { toLogCard } from "./cards.js";
+import { DOES_MARK } from "./does-mark.js";
 import { setMcLogo, boardTree, planPanelTree, planPanelHeight, seasonPassTree, passportTree, coinPanelTree, coinLogTree, coinRestockTree, coinReviewTree, attShopTree, attShopHeight, attResultTree, minePanelTree, mineResultTree, pickaxeCardTree, proxyPanelTree, proxyStatusTree, proxyStatusHeight, shopStatsTree, cardTree, logCardTree, logCardOverlay, LOG_CARD_FRAMES, LOG_CARD_TILE, logCardHeight, profileTree, receiptTree, restockTree, reviewTree, reviewHeight, welcomeTree, chargeTree, purchaseTree, queueTree, rankTree, rankHeight, statusTree, stockTree, stockHeight } from "./render.js";
 
 const fonts = {};
+// 글꼴은 공개 CDN 에서 먼저 (사이트에서 받으면 같은 영역 요청이라 522 로 막히는 일이 있었다), 안 되면 사이트에서
+const FONT_SOURCES = (w) => [
+  `https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/public/static/Pretendard-${w}.otf`,
+  `https://doesmc.xyz/fonts/Pretendard-${w}.otf`,
+];
 async function font(w) {
   if (!fonts[w]) {
-    const r = await fetch(`https://doesmc.xyz/fonts/Pretendard-${w}.otf`);
-    if (!r.ok) throw new Error(`font ${w} ${r.status}`);
-    fonts[w] = await r.arrayBuffer();
+    let last = "";
+    for (const url of FONT_SOURCES(w)) {
+      const r = await fetch(url, { cf: { cacheTtl: 2592000, cacheEverything: true } }).catch((e) => ({ ok: false, status: String(e) }));
+      if (r.ok) {
+        fonts[w] = await r.arrayBuffer();
+        break;
+      }
+      last = `${r.status}`;
+    }
+    if (!fonts[w]) throw new Error(`font ${w} ${last}`);
   }
   return fonts[w];
 }
@@ -77,7 +90,7 @@ async function handle(request, env, ctx) {
     if (d.kind === "log_card" && Array.isArray(d.rows)) d.rows = await Promise.all(d.rows.slice(0, 11).map(async (r) => (r.a ? { ...r, a: await toDataUrl(r.a) } : r)));
     if (["status", "purchase_log", "charge_log", "welcome", "review", "restock", "receipt", "profile", "card", "proxy_status", "mine_result", "att_result", "log_card"].includes(d.kind)) d.avatar = await toDataUrl(d.avatar);
     if (["purchase_log", "review", "restock", "receipt", "log_card"].includes(d.kind)) d.img = await toDataUrl(d.img, d.imgKind === "thumb");
-    if (d.kind === "log_card") d.brandLogo = await asset("doesMark", `${ASSET}/does-mark.png`);
+    if (d.kind === "log_card") d.brandLogo = DOES_MARK;
     if (["coin_log", "coin_review"].includes(d.kind)) d.avatar = await toDataUrl(d.avatar);
     if (["coin_log", "coin_restock", "coin_review"].includes(d.kind)) d.icon = await toDataUrl(d.icon);
     if (d.kind === "passport") d.skin = await toDataUrl(d.skin);
@@ -91,9 +104,11 @@ async function handle(request, env, ctx) {
     } else if (d.kind === "queue") d.queue = await Promise.all((d.queue ?? []).slice(0, 8).map(async (r) => ({ ...r, avatar: await toDataUrl(r.avatar) })));
     else d.rows = await Promise.all(d.rows.slice(0, 10).map(async (r) => ({ ...r, avatar: await toDataUrl(r.avatar) })));
     // 로고는 잔디 블록 (아직 못 받았으면 예전 DOES 로고로 그리고 다음에 다시 시도)
-    logoUrl ??= await toDataUrl(`${ASSET}/brand/mc-grass.png`);
-    d.logo = logoUrl ?? (await toDataUrl("https://doesmc.xyz/emoji/does_logo.png"));
-    const [medium, bold, black, pixel] = await Promise.all([font("Medium"), font("Bold"), font("Black"), galmuri()]);
+    if (d.kind !== "log_card") {
+      logoUrl ??= await toDataUrl(`${ASSET}/brand/mc-grass.png`);
+      d.logo = logoUrl ?? (await toDataUrl("https://doesmc.xyz/emoji/does_logo.png"));
+    }
+    const [medium, bold, black, pixel] = await Promise.all([font("Medium"), font("Bold"), font("Black"), d.kind === "log_card" ? null : galmuri()]);
     if (d.kind === "log_card") {
       // 흑백 로그 카드: 프레임마다 그려서 움직이는 GIF 로 (픽셀 글꼴 · 밤 배경 없이)
       const opts = {

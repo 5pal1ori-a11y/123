@@ -78,6 +78,7 @@ const linkSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("deco"), sku: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/) }),
   z.object({ kind: z.literal("nitro"), nitro: z.enum(["nitro", "classic", "basic"]) }),
   z.object({ kind: z.literal("boost"), months: z.union([z.literal(1), z.literal(2), z.literal(3)]), count: z.number().int().min(1).max(100) }),
+  z.object({ kind: z.literal("rdeco"), maxCost: z.number().int().min(1_000).max(20_000) }),
 ]);
 
 const schema = z.discriminatedUnion("action", [
@@ -100,15 +101,82 @@ const schema = z.discriminatedUnion("action", [
     description: z.string().max(2000).optional(),
   }),
   z.object({ action: z.literal("poll") }),
+  z.object({ action: z.literal("starter") }),
 ]);
 
 function slugFor(shopId: string, link: KingkongLink) {
   const base =
-    link.kind === "deco" ? `kk-${link.sku.slice(-10)}` : link.kind === "nitro" ? `kk-${link.nitro}` : `kk-boost-${link.months}m-${link.count}`;
+    link.kind === "deco"
+      ? `kk-${link.sku.slice(-10)}`
+      : link.kind === "nitro"
+        ? `kk-${link.nitro}`
+        : link.kind === "rdeco"
+          ? `kk-random-deco-${link.maxCost}`
+          : `kk-boost-${link.months}m-${link.count}`;
   const taken = new Set(listProductsAdmin(shopId).map((p) => p.slug));
   if (!taken.has(base)) return base;
   for (let i = 2; i < 200; i++) if (!taken.has(`${base}-${i}`)) return `${base}-${i}`;
   return `${base}-${Date.now().toString(36)}`;
+}
+
+function categoryFor(link: KingkongLink) {
+  return link.kind === "boost" ? "서버 부스트" : link.kind === "nitro" ? "니트로" : link.kind === "rdeco" ? "랜덤 장식" : "디스코드 장식";
+}
+
+const sameLink = (a: KingkongLink | null | undefined, b: KingkongLink) => JSON.stringify(a ?? null) === JSON.stringify(b);
+/** 공급가에 30% 를 붙여 100원 단위로 올린 판매가 (관리자가 나중에 고칠 수 있다) */
+const salePrice = (cost: number) => Math.max(100, Math.ceil((cost * 1.3) / 100) * 100);
+
+/** 기본 상품 한 번에 만들기: 랜덤 장식 · 니트로 · 서버 부스트 (이미 같은 연동 상품이 있으면 건너뜀) */
+async function createStarterProducts(shopId: string, key: string) {
+  const [boost, nitro] = await Promise.all([kkBoostCatalog(key), kkNitroCatalog(key)]);
+  const plan: { name: string; link: KingkongLink; cost: number; description: string }[] = [
+    {
+      name: "랜덤 장식",
+      link: { kind: "rdeco", maxCost: 1900 },
+      cost: 1900,
+      description: "디스코드 프로필 장식 중 하나가 무작위로 지급돼요. 결제하면 바로 자동으로 보내 드려요.",
+    },
+  ];
+  for (const n of nitro.items) {
+    if (n.kind !== "nitro" && n.kind !== "classic" && n.kind !== "basic") continue;
+    plan.push({
+      name: n.name || "니트로",
+      link: { kind: "nitro", nitro: n.kind },
+      cost: n.price,
+      description: "디스코드 니트로 1개월이에요. 결제하면 바로 자동으로 보내 드려요.",
+    });
+  }
+  for (const b of boost.items) {
+    if (b.months !== 1 && b.months !== 2 && b.months !== 3) continue;
+    for (const count of [2, 14]) {
+      plan.push({
+        name: `서버 부스트 ${count}개 (${b.months}개월)`,
+        link: { kind: "boost", months: b.months, count },
+        cost: b.price * count,
+        description: `서버에 부스트 ${count}개를 ${b.months}개월 동안 넣어 드려요.${count >= 14 ? " 14개면 서버 레벨 3이 돼요." : ""} 구매할 때 서버 초대 링크를 적어 주세요.`,
+      });
+    }
+  }
+  const existing = listProductsAdmin(shopId);
+  const created: { id: string; name: string; price: number }[] = [];
+  for (const item of plan) {
+    if (existing.some((p) => sameLink(p.kingkong, item.link))) continue;
+    const product = createProduct(shopId, {
+      name: item.name,
+      slug: slugFor(shopId, item.link),
+      price: salePrice(item.cost),
+      category: categoryFor(item.link),
+      thumbnail: null,
+      description: item.description,
+      active: true,
+      kingkong: item.link,
+      fulfillment: "auto",
+      buyerInput: item.link.kind === "boost" ? buyerInputPreset("invite") : null,
+    });
+    created.push({ id: product.id, name: product.name, price: product.price });
+  }
+  return created;
 }
 
 export async function POST(request: Request) {
@@ -148,6 +216,12 @@ export async function POST(request: Request) {
         const [boost, nitro, me] = await Promise.all([kkBoostCatalog(key), kkNitroCatalog(key), kkMe(key)]);
         return NextResponse.json({ boost, nitro, balance: me.balance });
       }
+      if (body.action === "starter") {
+        const created = await createStarterProducts(shop.id, key);
+        await refreshKingkongStock(shop.id).catch(() => null);
+        await persistAsync();
+        return NextResponse.json({ ...snapshot(shop.id), createdCount: created.length, created });
+      }
       if (body.action === "poll") {
         const result = await pollKingkongAll();
         await refreshKingkongStock(shop.id);
@@ -164,7 +238,7 @@ export async function POST(request: Request) {
       name: body.name,
       slug: slugFor(shop.id, link),
       price: body.price,
-      category: body.category || (link.kind === "boost" ? "서버 부스트" : link.kind === "nitro" ? "니트로" : "디스코드 장식"),
+      category: body.category || categoryFor(link),
       thumbnail: body.thumbnail ?? null,
       description: body.description ?? "",
       active: true,

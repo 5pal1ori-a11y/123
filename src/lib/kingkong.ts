@@ -113,6 +113,37 @@ export function kkNitroCatalog(key: string) {
   );
 }
 
+// ───────── 랜덤 장식 (랜장) ─────────
+
+let decoPool: { at: number; items: { sku: string; name: string; price: number }[] } | null = null;
+const DECO_POOL_TTL = 10 * 60_000;
+
+/** 지금 살 수 있는 프로필 장식 목록 (10분 캐시) */
+async function decoCandidates(key: string) {
+  if (decoPool && Date.now() - decoPool.at < DECO_POOL_TTL && decoPool.items.length) return decoPool.items;
+  const items: { sku: string; name: string; price: number }[] = [];
+  for (let offset = 0; offset < 1000; offset += 100) {
+    const page = await kkCatalog(key, { category: "deco", offset, limit: 100 });
+    for (const it of page.items ?? []) {
+      if (it.purchasable === false || !it.sku || !(it.price > 0)) continue;
+      if (it.category && it.category !== "deco") continue;
+      items.push({ sku: it.sku, name: it.name, price: it.price });
+    }
+    if (!page.items?.length || page.items.length < 100 || (page.total != null && offset + 100 >= page.total)) break;
+  }
+  decoPool = { at: Date.now(), items };
+  return items;
+}
+
+/** maxCost 원 이하 장식에서 quantity 개를 무작위로 (같은 장식이 겹칠 수 있음) */
+async function pickRandomDecos(key: string, maxCost: number, quantity: number) {
+  const pool = (await decoCandidates(key)).filter((i) => i.price <= maxCost);
+  if (!pool.length) return null;
+  const rnd = new Uint32Array(quantity);
+  crypto.getRandomValues(rnd);
+  return Array.from(rnd, (r) => pool[r % pool.length]!);
+}
+
 export function kkMe(key: string) {
   return kkCall<{ balance: number; name?: string; is_reseller?: boolean }>(key, "/me");
 }
@@ -120,7 +151,7 @@ export function kkMe(key: string) {
 /** 부스트 · 니트로 재고를 연동 상품에 맞춘다 (장식은 재고 개념이 없음) */
 export async function refreshKingkongStock(shopId: string) {
   const key = getKingkongKey(shopId);
-  const products = listKingkongProducts(shopId).filter((p) => p.kingkong?.kind !== "deco");
+  const products = listKingkongProducts(shopId).filter((p) => p.kingkong?.kind !== "deco" && p.kingkong?.kind !== "rdeco");
   if (!key || !products.length) return;
   const needBoost = products.some((p) => p.kingkong?.kind === "boost");
   const needNitro = products.some((p) => p.kingkong?.kind === "nitro");
@@ -154,6 +185,7 @@ export function inviteCode(value: string) {
 function linkLabel(link: KingkongLink) {
   if (link.kind === "boost") return `서버 부스트 ${link.count}개 (${link.months}개월)`;
   if (link.kind === "nitro") return link.nitro === "nitro" ? "니트로" : link.nitro === "classic" ? "니트로 클래식" : "니트로 베이직";
+  if (link.kind === "rdeco") return "랜덤 장식";
   return "장식";
 }
 
@@ -190,8 +222,29 @@ export async function purchaseKingkong(
   // 1) 견적 — 가격 · 재고 · 초대 링크를 결제 전에 확인
   let expectedTotal = 0;
   let boostQuoteId: string | null = null;
+  // 랜덤 장식: 고른 장식 (같은 장식끼리 묶어 주문하고, 주문 순서대로 이름을 붙인다)
+  let decoItems: { sku: string; quantity: number }[] = [];
+  let picked: string[] | undefined;
   try {
-    if (link.kind === "deco") {
+    if (link.kind === "rdeco") {
+      const picks = await pickRandomDecos(key, link.maxCost, quantity);
+      if (!picks) return { ok: false, error: "지금은 지급할 수 있는 장식이 없어요. 잠시 후 다시 시도해 주세요." };
+      const order = new Map<string, { sku: string; name: string; n: number }>();
+      for (const p of picks) {
+        const row = order.get(p.sku);
+        if (row) row.n++;
+        else order.set(p.sku, { sku: p.sku, name: p.name, n: 1 });
+      }
+      decoItems = [...order.values()].map((x) => ({ sku: x.sku, quantity: x.n }));
+      picked = [...order.values()].flatMap((x) => Array.from({ length: x.n }, () => x.name));
+      const q = await kkCall<{ total: number; errors?: unknown[] }>(key, "/quote", { method: "POST", body: { items: decoItems } });
+      if ((q.errors && q.errors.length) || !q.total) {
+        console.warn("[kingkong] random deco quote errors", product.id, JSON.stringify(q.errors ?? []).slice(0, 300));
+        decoPool = null;
+        return { ok: false, error: "지금은 구매할 수 없는 상품이에요. 잠시 후 다시 시도해 주세요." };
+      }
+      expectedTotal = q.total;
+    } else if (link.kind === "deco") {
       const q = await kkCall<{ total: number; errors?: unknown[]; items?: unknown[] }>(key, "/quote", {
         method: "POST",
         body: { items: [{ sku: link.sku, quantity }] },
@@ -264,10 +317,10 @@ export async function purchaseKingkong(
   let lastErr: unknown = null;
   for (let attempt = 0; attempt < 2 && !kkId; attempt++) {
     try {
-      if (link.kind === "deco") {
+      if (link.kind === "deco" || link.kind === "rdeco") {
         const r = await kkCall<{ order_id: string }>(key, "/order", {
           method: "POST",
-          body: { items: [{ sku: link.sku, quantity }], expected_total: expectedTotal },
+          body: { items: link.kind === "rdeco" ? decoItems : [{ sku: link.sku, quantity }], expected_total: expectedTotal },
           idempotencyKey: idem,
         });
         kkId = r.order_id;
@@ -307,7 +360,8 @@ export async function purchaseKingkong(
     };
   }
 
-  tagKingkongOrders(shopId, orderIds, kkId, link.kind, link.kind === "boost" ? link.count : 1);
+  // 랜덤 장식은 지급 확인을 일반 장식과 같은 길로 (공급처 주문 종류가 같다)
+  tagKingkongOrders(shopId, orderIds, kkId, link.kind === "rdeco" ? "deco" : link.kind, link.kind === "boost" ? link.count : 1, picked);
 
   // 장식 · 니트로는 보통 몇 초 안에 끝나므로 잠깐 뒤에 한 번 확인한다
   void import("@/lib/discord/schedule").then(({ scheduleDiscordBackground }) =>
@@ -396,7 +450,14 @@ export async function pollKingkongJob(shopId: string, kkId: string) {
         ? failExternalOrders(shopId, rest, "공급처에서 지급하지 못해 포인트를 돌려 드렸어요.", true)
         : { orders: [], refunded: 0 };
       const lines = [`**${shopName}** ${productName} 지급 결과`];
-      if (completed.length) lines.push("", "아래 링크를 눌러 받아 주세요.", ...completed.map((o) => o.dispensedCode ?? ""));
+      // 랜덤 장식은 어떤 장식이 나왔는지 이름을 앞에 붙인다
+      const pickedOf = new Map(orders.map((o) => [o.id, o.kk?.picked ?? null]));
+      if (completed.length)
+        lines.push(
+          "",
+          "아래 링크를 눌러 받아 주세요.",
+          ...completed.map((o) => `${pickedOf.get(o.id) ? `**${pickedOf.get(o.id)}** ` : ""}${o.dispensedCode ?? ""}`),
+        );
       if (failed.refunded) lines.push("", `${failed.orders.length}개는 지급하지 못해 ${failed.refunded.toLocaleString()}P를 돌려 드렸어요.`);
       await dmUser(shopId, userId, lines.join("\n"));
       if (failed.orders.length) {

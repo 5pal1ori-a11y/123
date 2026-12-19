@@ -668,7 +668,9 @@ export type KingkongLink =
   | { kind: "deco"; sku: string }
   | { kind: "nitro"; nitro: "nitro" | "classic" | "basic" }
   /** count: 상품 1개에 들어가는 부스트 수 (예: 14개 묶음) */
-  | { kind: "boost"; months: 1 | 2 | 3; count: number };
+  | { kind: "boost"; months: 1 | 2 | 3; count: number }
+  /** 랜덤 장식 (랜장): 살 때마다 공급처 장식 중 maxCost 원 이하에서 하나를 무작위로 골라 지급 */
+  | { kind: "rdeco"; maxCost: number };
 
 export type ExternalDelivery = {
   /** true 면 아직 지급 전 — 주문은 지급 대기로 두고, 외부 주문이 끝나면 채운다 */
@@ -717,7 +719,7 @@ export type Order = {
   /** 구매할 때 손님이 넣은 정보 (상품의 buyerInput) */
   buyerInput?: { label: string; value: string } | null;
   /** KINGKONG 자동지급 주문 — id: KINGKONG 주문번호, idx: 같은 주문 안의 순서, count: 이 주문에 들어간 개수 */
-  kk?: { id: string; kind: KingkongLink["kind"]; idx: number; count: number; at: string } | null;
+  kk?: { id: string; kind: KingkongLink["kind"]; idx: number; count: number; at: string; picked?: string | null } | null;
 };
 
 export type SystemLog = {

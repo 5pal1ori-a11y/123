@@ -9,7 +9,8 @@ import { shopHeaders } from "@/lib/shop-client";
 type Link =
   | { kind: "deco"; sku: string }
   | { kind: "nitro"; nitro: "nitro" | "classic" | "basic" }
-  | { kind: "boost"; months: 1 | 2 | 3; count: number };
+  | { kind: "boost"; months: 1 | 2 | 3; count: number }
+  | { kind: "rdeco"; maxCost: number };
 
 type Snapshot = {
   keyHint: string | null;
@@ -38,6 +39,7 @@ const CATEGORIES = [
 function linkText(l: Link) {
   if (l.kind === "boost") return `부스트 ${l.count}개 ${l.months}개월`;
   if (l.kind === "nitro") return `니트로 (${l.nitro})`;
+  if (l.kind === "rdeco") return `랜덤 장식 (공급가 ${l.maxCost.toLocaleString()}원 이하)`;
   return `장식 SKU ${l.sku}`;
 }
 
@@ -57,6 +59,7 @@ export function KingkongPanel({ shopSlug }: { shopSlug: string }) {
   const [catalog, setCatalog] = useState<{ items: CatalogItem[]; total?: number; offset: number } | null>(null);
   const [prices, setPrices] = useState<Record<string, string>>({});
   const [boostForm, setBoostForm] = useState({ months: 1 as 1 | 2 | 3, count: "2", price: "", name: "" });
+  const [rdecoForm, setRdecoForm] = useState({ maxCost: "1900", price: "", name: "랜덤 장식" });
   const [nitroForm, setNitroForm] = useState({ nitro: "nitro" as "nitro" | "classic" | "basic", price: "", name: "" });
 
   const load = useCallback(async () => {
@@ -125,6 +128,20 @@ export function KingkongPanel({ shopSlug }: { shopSlug: string }) {
     setMsg({ ok: true, text: `「${name.trim()}」 상품을 만들었어요. 상품 관리에서 설명과 카테고리를 다듬을 수 있어요.` });
   }
 
+  async function starter() {
+    if (!confirm("랜덤 장식, 니트로, 서버 부스트(2개, 14개) 상품을 한 번에 만들까요? 이미 있는 연동 상품은 건너뛰어요.")) return;
+    const { ok, data } = await post({ action: "starter" });
+    if (!ok) return;
+    setSnap(data as unknown as Snapshot);
+    const list = (data.created as { name: string; price: number }[] | undefined) ?? [];
+    setMsg({
+      ok: true,
+      text: list.length
+        ? `${list.length}개 상품을 만들었어요: ${list.map((x) => `${x.name} ${x.price.toLocaleString()}P`).join(", ")}. 판매가는 공급가에 30%를 붙인 값이라 상품 관리에서 바꿀 수 있어요.`
+        : "이미 모든 기본 상품이 있어요.",
+    });
+  }
+
   async function poll() {
     const { ok, data } = await post({ action: "poll" });
     if (ok) {
@@ -181,6 +198,9 @@ export function KingkongPanel({ shopSlug }: { shopSlug: string }) {
           <button type="button" disabled={busy || !snap?.configured} onClick={loadSupply} className="toss-admin-ghost">
             <Rocket className="size-3.5" /> 부스트와 니트로 재고
           </button>
+          <button type="button" disabled={busy || !snap?.configured} onClick={starter} className="admin-btn">
+            <Sparkles className="size-3.5" /> 랜장, 니트로, 서버부스트 한 번에 만들기
+          </button>
           <button type="button" disabled={busy || !snap?.configured} onClick={poll} className="toss-admin-ghost">
             <RefreshCw className="size-3.5" /> 지급 대기 확인
           </button>
@@ -192,6 +212,55 @@ export function KingkongPanel({ shopSlug }: { shopSlug: string }) {
         </div>
         {msg ? <p className={`text-xs ${msg.ok ? "text-emerald-400" : "text-red-400"}`}>{msg.text}</p> : null}
       </form>
+
+      {snap?.configured ? (
+        <div className="mt-6 rounded-2xl border border-white/10 p-4">
+          <p className="mb-1 text-sm font-semibold text-white">랜덤 장식 (랜장) 상품 만들기</p>
+          <p className="mb-3 text-xs text-neutral-500">
+            살 때마다 공급가가 아래 금액 이하인 프로필 장식 중 하나를 무작위로 골라 자동으로 보내요. 공급처 장식은 대부분 1,900원이에요.
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            <label className="text-xs text-neutral-400">
+              공급가 상한 (원)
+              <input
+                value={rdecoForm.maxCost}
+                onChange={(e) => setRdecoForm((f) => ({ ...f, maxCost: e.target.value.replace(/\D/g, "") }))}
+                className="toss-admin-field mt-1 text-sm"
+                inputMode="numeric"
+              />
+            </label>
+            <label className="text-xs text-neutral-400">
+              판매가 (P)
+              <input
+                value={rdecoForm.price}
+                onChange={(e) => setRdecoForm((f) => ({ ...f, price: e.target.value.replace(/\D/g, "") }))}
+                placeholder={String(suggestPrice(Number(rdecoForm.maxCost) || 1900))}
+                className="toss-admin-field mt-1 text-sm"
+                inputMode="numeric"
+              />
+            </label>
+            <label className="text-xs text-neutral-400">
+              상품 이름
+              <input
+                value={rdecoForm.name}
+                onChange={(e) => setRdecoForm((f) => ({ ...f, name: e.target.value }))}
+                className="toss-admin-field mt-1 text-sm"
+              />
+            </label>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            className="admin-btn mt-3"
+            onClick={() => {
+              const maxCost = Math.min(20000, Math.max(1000, Number(rdecoForm.maxCost) || 1900));
+              create({ kind: "rdeco", maxCost }, rdecoForm.name || "랜덤 장식", Number(rdecoForm.price) || suggestPrice(maxCost));
+            }}
+          >
+            랜덤 장식 상품 만들기
+          </button>
+        </div>
+      ) : null}
 
       {supply ? (
         <div className="mt-6 grid gap-4 md:grid-cols-2">

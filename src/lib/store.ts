@@ -2178,6 +2178,7 @@ function cleanKingkong(v: Product["kingkong"] | undefined): Product["kingkong"] 
     const count = Math.min(100, Math.max(1, Math.floor(Number(v.count) || 1)));
     return { kind: "boost", months, count };
   }
+  if (v.kind === "rdeco") return { kind: "rdeco", maxCost: Math.min(20_000, Math.max(1_000, Math.floor(Number(v.maxCost) || 1_900))) };
   return null;
 }
 
@@ -3620,12 +3621,12 @@ export function listKingkongProducts(shopId: string) {
 }
 
 /** KINGKONG 주문번호를 지급 대기 주문에 붙인다 (크론이 이 표시로 상태를 확인함) */
-export function tagKingkongOrders(shopId: string, orderIds: string[], kkId: string, kind: KingkongLink["kind"], count: number) {
+export function tagKingkongOrders(shopId: string, orderIds: string[], kkId: string, kind: KingkongLink["kind"], count: number, picked?: string[]) {
   const store = getStore();
   const at = new Date().toISOString();
   orderIds.forEach((id, idx) => {
     const order = store.orders.find((o) => o.id === id && o.shopId === shopId);
-    if (order) order.kk = { id: kkId, kind, idx, count, at };
+    if (order) order.kk = { id: kkId, kind, idx, count, at, ...(picked?.[idx] ? { picked: picked[idx] } : {}) };
   });
   persist(store);
 }

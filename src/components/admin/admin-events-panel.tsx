@@ -16,7 +16,7 @@ import {
   PanelTabBody,
 } from "./admin-panel-ui";
 
-type Tab = "events" | "create-event" | "trader";
+type Tab = "events" | "create-event" | "deal" | "advent" | "trader";
 
 type AdminDeal = Omit<TraderDeal, "buyers"> & { buyerCount: number };
 
@@ -217,6 +217,179 @@ function TraderDealSettings({
   );
 }
 
+/** 오늘의 딜 — 상품 하나를 정해서 몇 시간 동안 할인. 고객 홈 맨 위에 카운트다운과 함께 나와요 */
+function TodayDealForm({
+  shopSlug,
+  products,
+  onMessage,
+  onDone,
+}: {
+  shopSlug: string;
+  products: ProductWithStock[];
+  onMessage: (msg: string) => void;
+  onDone: () => Promise<void>;
+}) {
+  const [form, setForm] = useState({ productId: "", discountPercent: "20", hours: "24" });
+  const [busy, setBusy] = useState(false);
+  const product = products.find((p) => p.id === form.productId);
+  const pct = Math.max(0, Math.min(99, Number(form.discountPercent) || 0));
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!product) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/shop", {
+        method: "POST",
+        credentials: "include",
+        headers: shopHeaders(shopSlug),
+        body: JSON.stringify({
+          type: "event",
+          title: "오늘의 딜",
+          discountPercent: pct,
+          productId: product.id,
+          hours: Math.max(1, Math.min(720, Math.floor(Number(form.hours) || 24))),
+        }),
+      });
+      onMessage(res.ok ? "오늘의 딜을 올렸어요" : "등록 실패");
+      if (res.ok) {
+        setForm({ productId: "", discountPercent: "20", hours: "24" });
+        await onDone();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <p className="text-sm text-neutral-400">
+        상품과 할인율을 정하면 고객 홈 맨 위에 &lsquo;오늘의 딜&rsquo;로 남은 시간과 함께 보여요. 끝나면 자동으로 원래 가격으로 돌아가요.
+        여러 개면 가장 먼저 끝나는 딜이 보여요.
+      </p>
+      <PanelField label="상품">
+        <select
+          value={form.productId}
+          onChange={(e) => setForm({ ...form, productId: e.target.value })}
+          className="toss-admin-field"
+          required
+        >
+          <option value="">상품 선택</option>
+          {products.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name} · {formatKRW(p.price)} (재고 {p.availableCount})
+            </option>
+          ))}
+        </select>
+      </PanelField>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <PanelField label="할인율 (%)">
+          <input
+            type="number"
+            min={1}
+            max={99}
+            value={form.discountPercent}
+            onChange={(e) => setForm({ ...form, discountPercent: e.target.value })}
+            className="toss-admin-field"
+            required
+          />
+        </PanelField>
+        <PanelField label="진행 시간 (시간)">
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="number"
+              min={1}
+              max={720}
+              value={form.hours}
+              onChange={(e) => setForm({ ...form, hours: e.target.value })}
+              className="toss-admin-field w-28"
+            />
+            {[6, 12, 24, 48].map((h) => (
+              <button key={h} type="button" className="toss-admin-ghost" onClick={() => setForm({ ...form, hours: String(h) })}>
+                {h}시간
+              </button>
+            ))}
+          </div>
+        </PanelField>
+      </div>
+      {product ? (
+        <p className="text-sm text-neutral-300">
+          {formatKRW(product.price)} → <b className="text-white">{formatKRW(Math.round(product.price * (1 - pct / 100)))}</b> ({pct}%)
+          <span className="ml-1 text-xs text-neutral-500">· 상품 자체 할인·등급 할인은 따로 더해져요</span>
+        </p>
+      ) : null}
+      <PanelPrimaryBtn type="submit" disabled={busy || !product} className="w-full sm:w-auto sm:min-w-[200px]">
+        오늘의 딜 올리기
+      </PanelPrimaryBtn>
+    </form>
+  );
+}
+
+/** 대림절 달력 — 켜기/끄기 · 하루 보상 */
+function AdventSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
+  const [cfg, setCfg] = useState<{ enabled: boolean; points: string; bonusPoints: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      const res = await fetch("/api/advent", { credentials: "include", headers: shopHeaders(shopSlug, false), cache: "no-store" });
+      if (!res.ok) return;
+      const d = (await res.json()) as { enabled: boolean; points: number; bonusPoints: number };
+      setCfg({ enabled: d.enabled, points: String(d.points), bonusPoints: String(d.bonusPoints) });
+    })();
+  }, [shopSlug]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!cfg) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/advent", {
+        method: "PUT",
+        credentials: "include",
+        headers: shopHeaders(shopSlug),
+        body: JSON.stringify({
+          enabled: cfg.enabled,
+          points: Math.max(0, Math.floor(Number(cfg.points) || 0)),
+          bonusPoints: Math.max(0, Math.floor(Number(cfg.bonusPoints) || 0)),
+        }),
+      });
+      onMessage(res.ok ? "대림절 달력 설정을 저장했어요" : "저장 실패");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!cfg) return <p className="py-6 text-center text-sm text-neutral-500">불러오는 중…</p>;
+  return (
+    <form onSubmit={save} className="space-y-4">
+      <p className="text-sm text-neutral-400">
+        12월 1일~25일 고객 홈 맨 위에 대림절 달력이 나와요. 고객은 하루에 그날의 문 하나만 열 수 있고, 열면 포인트를 받아요.
+      </p>
+      <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-white/10 px-4 py-3">
+        <span className="text-sm text-neutral-300">대림절 달력 보이기</span>
+        <input
+          type="checkbox"
+          checked={cfg.enabled}
+          onChange={(e) => setCfg({ ...cfg, enabled: e.target.checked })}
+          className="size-4 accent-accent"
+        />
+      </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <PanelField label="하루 보상 (P)">
+          <input type="number" min={0} value={cfg.points} onChange={(e) => setCfg({ ...cfg, points: e.target.value })} className="toss-admin-field" />
+        </PanelField>
+        <PanelField label="24일 · 25일 보상 (P)">
+          <input type="number" min={0} value={cfg.bonusPoints} onChange={(e) => setCfg({ ...cfg, bonusPoints: e.target.value })} className="toss-admin-field" />
+        </PanelField>
+      </div>
+      <PanelPrimaryBtn type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[200px]">
+        저장
+      </PanelPrimaryBtn>
+    </form>
+  );
+}
+
 export function AdminEventsPanel({
   shopSlug,
   events,
@@ -268,6 +441,8 @@ export function AdminEventsPanel({
       tabs={[
         { id: "events", label: "이벤트 목록" },
         { id: "create-event", label: "이벤트 등록" },
+        { id: "deal", label: "오늘의 딜" },
+        { id: "advent", label: "대림절 달력" },
         { id: "trader", label: "떠돌이 상인" },
       ]}
       activeTab={tab}
@@ -290,7 +465,10 @@ export function AdminEventsPanel({
                 <PanelRow key={ev.id}>
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-white">{ev.title}</p>
-                    <p className="text-xs text-neutral-500">{ev.discountPercent}% 할인 · 진행 중</p>
+                    <p className="text-xs text-neutral-500">
+                      {ev.discountPercent}% 할인 · {new Date(ev.endsAt).toLocaleString("ko-KR")}까지
+                      {ev.productId ? ` · ${products.find((p) => p.id === ev.productId)?.name ?? "삭제된 상품"} (홈 '오늘의 딜'에 표시)` : ""}
+                    </p>
                   </div>
                   <button
                     type="button"
@@ -359,6 +537,18 @@ export function AdminEventsPanel({
               이벤트 등록
             </PanelPrimaryBtn>
           </form>
+        </PanelTabBody>
+      )}
+
+      {tab === "deal" && (
+        <PanelTabBody tabKey="deal">
+          <TodayDealForm shopSlug={shopSlug} products={products} onMessage={onMessage} onDone={async () => { setTab("events"); await onReload(); }} />
+        </PanelTabBody>
+      )}
+
+      {tab === "advent" && (
+        <PanelTabBody tabKey="advent">
+          <AdventSettings shopSlug={shopSlug} onMessage={onMessage} />
         </PanelTabBody>
       )}
 

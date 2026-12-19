@@ -1393,7 +1393,7 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
       ) : null}
 
       <div className="vx-top">
-        <button type="button" className="vx-chip" onClick={() => router.push("/main")}>
+        <button type="button" className="vx-chip" onClick={() => router.push("/main?plaza=1")}>
           ← 광장
         </button>
         {mode === "wild" && wildMode === "multi" ? (
@@ -1494,7 +1494,7 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
                 </button>
               )}
             </div>
-            <button type="button" className="mc-btn" onClick={() => router.push("/main")}>
+            <button type="button" className="mc-btn" onClick={() => router.push("/main?plaza=1")}>
               {mode === "wild" ? "저장 후 광장으로 나가기" : "광장으로 나가기"}
             </button>
             <div className="vx-keys">
@@ -1552,7 +1552,7 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
             >
               부활
             </button>
-            <button type="button" className="mc-btn" onClick={() => router.push("/main")}>
+            <button type="button" className="mc-btn" onClick={() => router.push("/main?plaza=1")}>
               광장으로
             </button>
           </div>
@@ -1654,7 +1654,7 @@ export function VoxelClient({ shopSlug, mode }: { shopSlug: string; mode: Mode }
                   >
                     {phase === "done" ? "다시 도전" : "시작하기"}
                   </button>
-                  <button type="button" className="mc-btn" onClick={() => router.push("/main")}>
+                  <button type="button" className="mc-btn" onClick={() => router.push("/main?plaza=1")}>
                     광장으로
                   </button>
                 </div>

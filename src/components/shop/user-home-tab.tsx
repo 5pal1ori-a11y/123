@@ -28,6 +28,7 @@ import { MypageBannerAds } from "@/components/shop/mypage-banner-ads";
 import { McHero } from "@/components/shop/mc-hero";
 import { GeoPlaceholder } from "@/components/shop/geo";
 import { Geo3D } from "@/components/shop/brand";
+import { HomePromos } from "@/components/shop/home-promos";
 import { shopPath, useShopBase } from "@/lib/shop-nav";
 
 type HomeTab = "products" | "charge" | "history" | "attendance";
@@ -88,6 +89,13 @@ export function UserHomeTab({
 
   return (
     <div className="mf-home">
+      <HomePromos
+        shopSlug={shopSlug}
+        products={products}
+        activeEvents={activeEvents}
+        tier={tier}
+        onPointsChange={onPointsChange}
+      />
       {shopSlug === "mfa" ? <McHero onShop={() => onSwitchTab("products")} /> : null}
       <MypageBannerAds shopSlug={shopSlug} points={points} onPointsChange={onPointsChange} />
 

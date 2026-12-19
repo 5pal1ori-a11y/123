@@ -1026,6 +1026,7 @@ export function WorldClient({ shopSlug }: { shopSlug: string }) {
 
   return (
     <div className="mcw">
+      <WorldChoice />
       {trial ? <TrialHud trial={trial} onCape={(i) => setTrial((t) => (t ? { ...t, capeIdx: i } : t))} onEnd={endTrial} /> : null}
       <div ref={hostRef} className="mcw-canvas" />
 
@@ -1450,6 +1451,74 @@ const BOOT_HINTS = [
   "채팅에 /내섬 을 치면 내 섬으로 바로 갈 수 있어요",
   "T 또는 Enter 키로 채팅, V 또는 F5 키로 시점을 바꿀 수 있어요",
 ];
+
+/**
+ * 처음 들어오면 고르기: 야생으로 플레이하기 / 광장으로 가기.
+ * 구매 전 체험(?try) · 섬 구경(?island) · 야생에서 돌아온 경우(?plaza)는 바로 광장으로.
+ * 한 번 고르면 이 탭(세션)에서는 다시 묻지 않아요.
+ */
+function WorldChoice() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.has("try") || sp.has("island") || sp.has("plaza")) {
+      if (sp.has("plaza")) {
+        const u = new URL(window.location.href);
+        u.searchParams.delete("plaza");
+        window.history.replaceState(null, "", u.toString());
+      }
+      return;
+    }
+    try {
+      if (sessionStorage.getItem("does-world-choice")) return;
+    } catch {
+      /* 저장소를 못 쓰면 매번 물어봐요 */
+    }
+    setOpen(true);
+  }, []);
+  if (!open) return null;
+  const remember = () => {
+    try {
+      sessionStorage.setItem("does-world-choice", "1");
+    } catch {
+      /* noop */
+    }
+  };
+  return (
+    <div className="mcw-choice" role="dialog" aria-modal="true" aria-label="어디로 갈까요">
+      <div className="mcw-choice-panel">
+        <span className="mcw-boot-kicker">MINECRAFT WORLD</span>
+        <h2>어디로 갈까요?</h2>
+        <div className="mcw-choice-grid">
+          <button
+            type="button"
+            className="mcw-choice-card is-wild"
+            onClick={() => {
+              remember();
+              window.location.assign("/wild");
+            }}
+          >
+            <span className="mcw-choice-art" aria-hidden />
+            <b>야생으로 플레이하기</b>
+            <small>다른 플레이어와 함께 캐고, 짓고, 살아남기</small>
+          </button>
+          <button
+            type="button"
+            className="mcw-choice-card is-plaza"
+            onClick={() => {
+              remember();
+              setOpen(false);
+            }}
+          >
+            <span className="mcw-choice-art" aria-hidden />
+            <b>광장으로 가기</b>
+            <small>내 섬 · 상점 · 미니게임이 있는 광장</small>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function BootHint() {
   const [i, setI] = useState(0);

@@ -101,6 +101,8 @@ const eventSchema = z.object({
   productId: z.string().nullable().optional(),
   discountPercent: z.number().int().min(1).max(99),
   days: z.number().int().min(1).max(90).optional(),
+  /** 오늘의 딜처럼 시간 단위로 끝내고 싶을 때 (days 보다 우선) */
+  hours: z.number().int().min(1).max(720).optional(),
 });
 
 export async function POST(request: Request) {
@@ -125,7 +127,9 @@ export async function POST(request: Request) {
       if (!parsed.success) return badRequest("이벤트 내용을 확인하세요.");
       const days = parsed.data.days ?? 7;
       const startsAt = new Date().toISOString();
-      const endsAt = new Date(Date.now() + days * 86400000).toISOString();
+      const endsAt = new Date(
+        Date.now() + (parsed.data.hours ? parsed.data.hours * 3_600_000 : days * 86400000),
+      ).toISOString();
       const event = createEvent(shop.id, {
         title: parsed.data.title,
         description: parsed.data.description ?? "",

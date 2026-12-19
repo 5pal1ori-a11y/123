@@ -2907,3 +2907,53 @@ html body .mcw .mcw-gui :is(*):not(code):not(pre):not(samp) { font-family: "Pret
 .mcw .mcw-adv-toast { border: 1px solid rgba(129, 140, 248, 0.4); border-radius: 16px; background: linear-gradient(135deg, rgba(30, 27, 75, 0.94), rgba(10, 12, 26, 0.94)); box-shadow: 0 0 30px -10px rgba(129, 140, 248, 0.9), 0 18px 40px -18px rgba(0, 0, 0, 0.8); backdrop-filter: var(--gl-blur); -webkit-backdrop-filter: var(--gl-blur); }
 .mcw .mcw-adv-toast small { color: #c4b5fd; font-weight: 800; }
 .mcw .mcw-adv-toast b { color: #fff; font-weight: 900; }
+
+/* ── 입장 선택: 야생 / 광장 ── */
+.mcw-choice {
+  position: fixed; inset: 0; z-index: 80;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: radial-gradient(120% 80% at 50% 0%, rgba(114, 87, 232, .35), transparent 60%), rgba(8, 8, 14, .86);
+  backdrop-filter: blur(6px);
+  animation: mcw-choice-in .35s ease both;
+}
+@keyframes mcw-choice-in { from { opacity: 0; } to { opacity: 1; } }
+.mcw-choice-panel { width: min(720px, 100%); text-align: center; color: #fff; }
+.mcw-choice-panel h2 {
+  margin: 10px 0 22px; font-size: clamp(24px, 4.5vw, 34px); font-weight: 800; letter-spacing: -.02em;
+  text-shadow: 3px 3px 0 rgba(0, 0, 0, .45);
+}
+.mcw-choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.mcw-choice-card {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  min-height: 220px; padding: 18px; text-align: left; color: #fff; cursor: pointer;
+  border: 2px solid #000; border-radius: 4px; overflow: hidden;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, .28), inset -2px -4px 0 rgba(0, 0, 0, .35), 0 18px 40px rgba(0, 0, 0, .45);
+  transition: translate .18s ease, filter .18s ease;
+  animation: mcw-choice-card .5s cubic-bezier(.16, 1, .3, 1) both;
+}
+.mcw-choice-card.is-plaza { animation-delay: .08s; }
+@keyframes mcw-choice-card { from { opacity: 0; translate: 0 18px; } to { opacity: 1; translate: 0 0; } }
+.mcw-choice-card:hover { translate: 0 -4px; filter: brightness(1.08); }
+.mcw-choice-card:active { translate: 0 1px; }
+.mcw-choice-card:focus-visible { outline: 3px solid #ffffa0; outline-offset: 3px; }
+.mcw-choice-card.is-wild { background: linear-gradient(180deg, #5fa8e8 0 46%, #6aa84f 46% 58%, #8b6a3e 58% 100%); }
+.mcw-choice-card.is-plaza { background: linear-gradient(180deg, #8f7bf0 0 46%, #c9c3d8 46% 58%, #6e6a7d 58% 100%); }
+.mcw-choice-art {
+  position: absolute; right: 16px; top: 16px; width: 54px; height: 54px;
+  background:
+    linear-gradient(135deg, rgba(255,255,255,.35) 0 50%, transparent 50%) 0 0 / 18px 18px,
+    rgba(0, 0, 0, .18);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .35);
+  image-rendering: pixelated;
+}
+.mcw-choice-card b {
+  margin-top: auto; font-size: 20px; font-weight: 800; text-shadow: 2px 2px 0 rgba(0, 0, 0, .55);
+}
+.mcw-choice-card small { font-size: 13px; line-height: 1.45; color: rgba(255, 255, 255, .9); text-shadow: 1px 1px 0 rgba(0, 0, 0, .5); }
+@media (max-width: 560px) {
+  .mcw-choice-grid { grid-template-columns: 1fr; }
+  .mcw-choice-card { min-height: 150px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mcw-choice, .mcw-choice-card { animation: none; }
+}

@@ -165,6 +165,21 @@ async function refreshCoinPanel(env: Env, ctx: ExecutionContext) {
 }
 
 /** 3분마다: /서버상황 패널이 있으면 관리자 상태를 잠깐 접속해서 확인 */
+/** 다시 오세요 쿠폰 · 장바구니 알림 (앱 안에서 상점마다 한 시간에 한 번만 실제로 돌아요) */
+async function runWinback(env: Env, ctx: ExecutionContext) {
+  const secret = (env.AOS_BRIDGE_SECRET || env.AUTH_SECRET || "").trim();
+  if (secret.length < 8) return;
+  const res: Response = await handler.fetch(
+    new Request("https://vendix.team/api/winback", {
+      method: "POST",
+      headers: { "x-vendix-bridge-secret": secret },
+    }),
+    env,
+    ctx,
+  );
+  console.log("winback", res.status, (await res.text()).slice(0, 200));
+}
+
 async function pollServerStatus(env: Env, ctx: ExecutionContext) {
   const secret = (env.AOS_BRIDGE_SECRET || env.AUTH_SECRET || "").trim();
   if (secret.length < 8) return;
@@ -215,5 +230,6 @@ export default {
     ctx.waitUntil(syncDiscordCommands(env, ctx));
     ctx.waitUntil(syncTicketGateway(env, ctx));
     ctx.waitUntil(syncStatusWatch(env, ctx));
+    ctx.waitUntil(runWinback(env, ctx));
   },
 } satisfies ExportedHandler<Env>;

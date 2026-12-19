@@ -16,7 +16,7 @@ import {
   PanelTabBody,
 } from "./admin-panel-ui";
 
-type Tab = "events" | "create-event" | "deal" | "advent" | "quiz" | "tutorial" | "trader";
+type Tab = "events" | "create-event" | "deal" | "advent" | "quiz" | "winback" | "tutorial" | "trader";
 
 type AdminDeal = Omit<TraderDeal, "buyers"> & { buyerCount: number };
 
@@ -628,6 +628,138 @@ function HolidaySettings({ shopSlug, onMessage }: { shopSlug: string; onMessage:
   );
 }
 
+type WinbackForm = {
+  wEnabled: boolean;
+  days: string;
+  percent: string;
+  validDays: string;
+  cooldownDays: string;
+  cEnabled: boolean;
+  hours: string;
+};
+
+function WinbackSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
+  const [f, setF] = useState<WinbackForm | null>(null);
+  const [info, setInfo] = useState<{ candidates: number; winbackSent: number; cartSent: number; lastRunAt: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      const res = await fetch("/api/winback", { credentials: "include", headers: shopHeaders(shopSlug, false), cache: "no-store" });
+      if (!res.ok) return;
+      const d = (await res.json()) as {
+        config: { winback: { enabled: boolean; days: number; percent: number; validDays: number; cooldownDays: number }; cart: { enabled: boolean; hours: number } };
+        stats: { winbackSent: number; cartSent: number; lastRunAt: string | null };
+        candidates: number;
+      };
+      const w = d.config.winback;
+      setF({
+        wEnabled: w.enabled,
+        days: String(w.days),
+        percent: String(w.percent),
+        validDays: String(w.validDays),
+        cooldownDays: String(w.cooldownDays),
+        cEnabled: d.config.cart.enabled,
+        hours: String(d.config.cart.hours),
+      });
+      setInfo({ candidates: d.candidates, ...d.stats });
+    })();
+  }, [shopSlug]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!f) return;
+    if (f.wEnabled && info && info.candidates > 0 && !confirm(`지금 대상 회원 ${info.candidates}명에게 한 시간에 최대 20명씩 쿠폰 DM이 나가요. 켤까요?`)) return;
+    setBusy(true);
+    const n = (v: string, d: number) => Math.floor(Number(v) || d);
+    try {
+      const res = await fetch("/api/winback", {
+        method: "PUT",
+        credentials: "include",
+        headers: shopHeaders(shopSlug),
+        body: JSON.stringify({
+          winback: {
+            enabled: f.wEnabled,
+            days: Math.min(365, Math.max(7, n(f.days, 30))),
+            percent: Math.min(50, Math.max(1, n(f.percent, 10))),
+            validDays: Math.min(60, Math.max(1, n(f.validDays, 7))),
+            cooldownDays: Math.min(365, Math.max(14, n(f.cooldownDays, 60))),
+          },
+          cart: { enabled: f.cEnabled, hours: Math.min(168, Math.max(1, n(f.hours, 24))) },
+        }),
+      });
+      const d = (await res.json().catch(() => ({}))) as { candidates?: number };
+      if (res.ok && info && d.candidates !== undefined) setInfo({ ...info, candidates: d.candidates });
+      onMessage(res.ok ? "자동 쿠폰 설정을 저장했어요" : "저장 실패");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!f) return <p className="py-6 text-center text-sm text-neutral-500">불러오는 중…</p>;
+  const field = (k: keyof WinbackForm, label: string, min: number, max: number) => (
+    <PanelField label={label}>
+      <input type="number" min={min} max={max} value={f[k] as string} onChange={(e) => setF({ ...f, [k]: e.target.value })} className="toss-admin-field" />
+    </PanelField>
+  );
+  return (
+    <form onSubmit={save} className="space-y-6">
+      <p className="text-sm text-neutral-400">
+        디스코드를 연동한 회원에게 DM으로 보내요. 한 시간에 한 번, 최대 20통씩 나가요. 둘 다 꺼 두면 아무것도 보내지 않아요.
+      </p>
+      {info ? (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {[
+            { k: "지금 쿠폰 대상", v: `${info.candidates.toLocaleString()}명` },
+            { k: "보낸 쿠폰", v: `${info.winbackSent.toLocaleString()}통` },
+            { k: "보낸 장바구니 알림", v: `${info.cartSent.toLocaleString()}통` },
+          ].map((x) => (
+            <div key={x.k} className="rounded-2xl border border-white/10 px-4 py-3">
+              <p className="text-xs text-neutral-500">{x.k}</p>
+              <p className="mt-1 text-lg font-bold text-white">{x.v}</p>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="space-y-3 rounded-2xl border border-white/10 p-4">
+        <label className="flex cursor-pointer items-center justify-between">
+          <span>
+            <b className="text-sm text-white">다시 오세요 쿠폰</b>
+            <small className="mt-0.5 block text-xs text-neutral-500">
+              예전에 산 적이 있지만 한동안 사지 않은 회원에게 1회용 할인 쿠폰을 보내요. 대상 수는 저장한 기간 기준이에요.
+            </small>
+          </span>
+          <input type="checkbox" checked={f.wEnabled} onChange={(e) => setF({ ...f, wEnabled: e.target.checked })} className="size-4 accent-accent" />
+        </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {field("days", "마지막 결제 뒤 며칠이 지나면 (일)", 7, 365)}
+          {field("percent", "할인율 (%)", 1, 50)}
+          {field("validDays", "쿠폰 유효 기간 (일)", 1, 60)}
+          {field("cooldownDays", "같은 회원에게 다시 보내기까지 (일)", 14, 365)}
+        </div>
+      </div>
+
+      <div className="space-y-3 rounded-2xl border border-white/10 p-4">
+        <label className="flex cursor-pointer items-center justify-between">
+          <span>
+            <b className="text-sm text-white">장바구니 알림</b>
+            <small className="mt-0.5 block text-xs text-neutral-500">
+              로그인한 회원이 장바구니에 담아 두고 결제하지 않으면 한 번 알려요. 그 사이 결제했으면 보내지 않아요.
+            </small>
+          </span>
+          <input type="checkbox" checked={f.cEnabled} onChange={(e) => setF({ ...f, cEnabled: e.target.checked })} className="size-4 accent-accent" />
+        </label>
+        <div className="grid gap-4 sm:grid-cols-2">{field("hours", "담아 두고 몇 시간 뒤에 (시간)", 1, 168)}</div>
+      </div>
+
+      <PanelPrimaryBtn type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[200px]">
+        저장
+      </PanelPrimaryBtn>
+    </form>
+  );
+}
+
 function TutorialSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
   const [text, setText] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -746,6 +878,7 @@ export function AdminEventsPanel({
         { id: "deal", label: "오늘의 딜" },
         { id: "advent", label: "시즌 달력" },
         { id: "quiz", label: "퀴즈" },
+        { id: "winback", label: "자동 쿠폰" },
         { id: "tutorial", label: "튜토리얼" },
         { id: "trader", label: "떠돌이 상인" },
       ]}
@@ -862,6 +995,12 @@ export function AdminEventsPanel({
       {tab === "quiz" && (
         <PanelTabBody tabKey="quiz">
           <QuizSettings shopSlug={shopSlug} onMessage={onMessage} />
+        </PanelTabBody>
+      )}
+
+      {tab === "winback" && (
+        <PanelTabBody tabKey="winback">
+          <WinbackSettings shopSlug={shopSlug} onMessage={onMessage} />
         </PanelTabBody>
       )}
 

@@ -29,8 +29,20 @@ export function loadCart(shopSlug: string): CartLine[] {
   }
 }
 
+let syncTimer: ReturnType<typeof setTimeout> | null = null;
+
 export function saveCart(shopSlug: string, items: CartLine[]) {
   localStorage.setItem(cartKey(shopSlug), JSON.stringify(items));
+  // 로그인한 회원이면 서버에도 남겨요 (장바구니 알림용). 게스트는 401이라 조용히 무시돼요.
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    void fetch("/api/cart", {
+      method: "PUT",
+      credentials: "include",
+      headers: shopHeaders(shopSlug),
+      body: JSON.stringify({ items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })) }),
+    }).catch(() => {});
+  }, 1200);
 }
 
 export function emitCartAdd(detail?: { quantity?: number }) {

@@ -4969,6 +4969,7 @@ export function listPurchaseLeaderboard(
     const t = new Date(order.paidAt || order.createdAt).getTime();
     if (!Number.isFinite(t) || t < from) continue;
     const user = store.users.find((u) => u.id === order.userId);
+    if (user?.hideFromLeaderboard) continue;
     const row = totals.get(order.userId) ?? {
       userId: order.userId,
       name: user?.name || user?.discordUsername || "이용자",

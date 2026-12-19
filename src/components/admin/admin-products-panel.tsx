@@ -10,7 +10,7 @@ import { formatKRW } from "@/lib/utils";
 import type { LicensePlan, ProductWithStock, ShopCategory } from "@/lib/types";
 import { PlanLimitUsageBars } from "./plan-limit-usage";
 import { MC_NICKNAME_RE, maskMcNickname } from "@/lib/mc-account";
-import { AdminStockList } from "./admin-stock-list";
+import { AdminStockEditor } from "./admin-stock-editor";
 
 type ProductsTab = "list" | "create" | "edit" | "stock" | "categories";
 
@@ -87,8 +87,6 @@ export function AdminProductsPanel({
   const [editId, setEditId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [productId, setProductId] = useState("");
-  const [codesText, setCodesText] = useState("");
-  const [stockRefresh, setStockRefresh] = useState(0);
   const [categoryName, setCategoryName] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [newProduct, setNewProduct] = useState<NewProductForm>({
@@ -278,35 +276,6 @@ export function AdminProductsPanel({
       await onReload();
     } catch {
       onMessage(tab === "edit" ? "수정 중 오류가 발생했어요." : "등록 중 오류가 발생했어요.");
-    }
-  }
-
-  async function addStock(e: React.FormEvent) {
-    e.preventDefault();
-    const codes = codesText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (demoMode) {
-      onMessage("데모에서는 재고가 추가되지 않아요.");
-      return;
-    }
-    const res = await fetch("/api/inventory", {
-      method: "POST",
-      credentials: "include",
-      headers: shopHeaders(shopSlug),
-      body: JSON.stringify({ productId, codes }),
-    });
-    const data = (await res.json().catch(() => ({}))) as { added?: number; duplicates?: number; error?: string };
-    onMessage(
-      res.ok
-        ? `재고 ${data.added ?? codes.length}건 추가됨${data.duplicates ? ` · 중복 ${data.duplicates}건 제외` : ""}`
-        : (data.error ?? "재고 추가 실패"),
-    );
-    if (res.ok) {
-      setCodesText("");
-      setStockRefresh((n) => n + 1);
-      await onReload();
     }
   }
 
@@ -767,7 +736,7 @@ export function AdminProductsPanel({
           {tab === "stock" && (
             <motion.form
               key="stock"
-              onSubmit={addStock}
+              onSubmit={(e) => e.preventDefault()}
               className="mt-5 space-y-4"
               initial={fadeUp.initial}
               animate={fadeUp.animate}
@@ -788,25 +757,9 @@ export function AdminProductsPanel({
                   ))}
                 </select>
               </Field>
-              <Field label="제품 재고 (한 줄에 하나)" hint={`${codesText.split(/\r?\n/).filter((l) => l.trim()).length}줄`}>
-                <textarea
-                  value={codesText}
-                  onChange={(e) => setCodesText(e.target.value)}
-                  placeholder={"XXXX-XXXX-XXXX\nYYYY-YYYY-YYYY"}
-                  className="toss-admin-field min-h-[160px] resize-y font-mono text-xs leading-relaxed"
-                />
-              </Field>
-              <button
-                type="submit"
-                disabled={!productId || !codesText.trim()}
-                className="toss-admin-primary vx-btn-press w-full disabled:opacity-35 sm:w-auto sm:min-w-[200px]"
-              >
-                재고 추가
-              </button>
-              <AdminStockList
+              <AdminStockEditor
                 shopSlug={shopSlug}
                 productId={productId}
-                refreshKey={stockRefresh}
                 demoMode={demoMode}
                 onMessage={onMessage}
                 onChanged={onReload}

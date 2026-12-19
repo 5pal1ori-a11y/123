@@ -1,9 +1,10 @@
 "use client";
 
+import { DeliveredCodes } from "./delivered-code";
 import { StatusPill } from "./brand";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useState } from "react";
-import { Check, Copy, Loader2, MessageSquarePlus, ShoppingBag, Coins, BarChart3 } from "lucide-react";
+import { Loader2, MessageSquarePlus, ShoppingBag, Coins, BarChart3 } from "lucide-react";
 import { shopHeaders } from "@/lib/shop-client";
 import { formatKRW } from "@/lib/utils";
 import type { ChargeStatus, OrderStatus, MonthlyReportRow } from "@/lib/types";
@@ -122,8 +123,6 @@ export function UserHistoryTab({
   orders,
   charges,
   monthlyReport,
-  copiedId,
-  onCopyCode,
   onReviewed,
 }: {
   shopSlug: string;
@@ -228,25 +227,7 @@ export function UserHistoryTab({
                       </p>
                     ) : null}
                     {order.dispensedCode && order.status !== "awaiting_fulfillment" ? (
-                      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <code className="block flex-1 break-all rounded-xl border border-white/10 bg-black/30 px-3 py-2 font-mono text-xs">
-                          {order.dispensedCode}
-                        </code>
-                        <PanelPrimaryBtn
-                          className="shrink-0 px-4 py-2 text-xs"
-                          onClick={() => onCopyCode(order.id, order.dispensedCode!)}
-                        >
-                          {copiedId === order.id ? (
-                            <>
-                              <Check className="mr-1 inline size-3.5" /> 복사됨
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="mr-1 inline size-3.5" /> 복사
-                            </>
-                          )}
-                        </PanelPrimaryBtn>
-                      </div>
+                      <DeliveredCodes raw={order.dispensedCode} className="mt-3" />
                     ) : null}
                     {order.canReview && onReviewed ? (
                       <ReviewForm shopSlug={shopSlug} orderId={order.id} onDone={onReviewed} />

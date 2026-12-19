@@ -112,7 +112,19 @@ export function AdminMcProductsPanel({
   onMessage: (msg: string) => void;
   onDeleteProduct: (productId: string, name: string) => void;
 }) {
-  const list = useMemo(() => products.filter((p) => p.productKind === "mc_account"), [products]);
+  // 판매중 → 판매됨 순서, 같은 묶음 안에서는 최근 등록일 순
+  const list = useMemo(
+    () =>
+      products
+        .filter((p) => p.productKind === "mc_account")
+        .slice()
+        .sort(
+          (a, b) =>
+            Number(b.availableCount > 0) - Number(a.availableCount > 0) ||
+            (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
+        ),
+    [products],
+  );
   const [form, setForm] = useState<Form>({ ...EMPTY, category: "일반 계정" });
   void categories;
   const [busy, setBusy] = useState(false);
@@ -598,6 +610,7 @@ export function AdminMcProductsPanel({
                       )}
                       {" · "}
                       {p.availableCount > 0 ? "판매중" : "판매됨/재고 없음"}
+                      {p.createdAt ? ` · ${new Date(p.createdAt).toLocaleDateString("ko-KR")} 등록` : ""}
                       {" · "}
                       {mcAccountCategory(p.category, mcCats)}
                       {p.mfaProduct ? " · MFA 연동" : ""}

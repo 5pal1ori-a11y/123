@@ -253,6 +253,7 @@ const actionSchema = z.discriminatedUnion("action", [
       .optional(),
     banned: z.boolean().optional(),
     banReason: z.string().max(300).nullable().optional(),
+    hideFromLeaderboard: z.boolean().optional(),
   }),
   z.object({
     action: z.literal("inquiry-reply"),

@@ -517,6 +517,8 @@ export type ShopUser = {
   banned: boolean;
   banReason: string | null;
   bannedAt: string | null;
+  /** 관리자가 구매 랭킹에서 뺀 회원 */
+  hideFromLeaderboard?: boolean;
   /** 동의한 약관/개인정보 버전 */
   acceptedTermsVersion: string | null;
   acceptedPrivacyVersion: string | null;

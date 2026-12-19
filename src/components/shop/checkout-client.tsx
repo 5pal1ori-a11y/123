@@ -1,5 +1,6 @@
 "use client";
 
+import { DeliveredCodes, parseDelivered } from "./delivered-code";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { GeoPlaceholder } from "@/components/shop/geo";
 
@@ -201,7 +202,7 @@ export function CheckoutClient({
                   type="button"
                   className="ck-text-btn"
                   onClick={() => {
-                    void navigator.clipboard.writeText(codes.join("\n")).then(() => {
+                    void navigator.clipboard.writeText(codes.flatMap((c) => parseDelivered(c).map((x) => x.code)).join("\n")).then(() => {
                       setCopied(true);
                       setTimeout(() => setCopied(false), 1500);
                     });
@@ -211,13 +212,11 @@ export function CheckoutClient({
                   {copied ? "복사됨" : "전체 복사"}
                 </button>
               </header>
-              <ul className="ck-codes">
+              <div className="ck-codes">
                 {codes.map((c) => (
-                  <li key={c}>
-                    <code>{c}</code>
-                  </li>
+                  <DeliveredCodes key={c} raw={c} />
                 ))}
-              </ul>
+              </div>
             </section>
           ) : null}
 

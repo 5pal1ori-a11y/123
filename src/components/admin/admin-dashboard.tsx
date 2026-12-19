@@ -651,6 +651,7 @@ export function AdminDashboard({ shopSlug }: { shopSlug: string }) {
       staffPermissions?: import("@/lib/types").StaffPermission[];
       banned?: boolean;
       banReason?: string | null;
+      hideFromLeaderboard?: boolean;
     },
   ) {
     await runAction({ action: "user-update", userId, ...patch }, "유저 정보 업데이트됨");

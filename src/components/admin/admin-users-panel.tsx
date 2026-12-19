@@ -77,6 +77,7 @@ export function AdminUsersPanel({
       staffPermissions?: import("@/lib/types").StaffPermission[];
       banned?: boolean;
       banReason?: string | null;
+      hideFromLeaderboard?: boolean;
     },
   ) => Promise<void>;
   onDelete: (userId: string, email: string) => void;
@@ -277,6 +278,21 @@ export function AdminUsersPanel({
                   type="checkbox"
                   checked={selected.isSubAdmin}
                   onChange={(e) => void onUpdate(selected.id, { isSubAdmin: e.target.checked })}
+                  className="size-4 accent-accent"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-white/10 px-4 py-3">
+                <span className="text-sm text-neutral-300">
+                  구매 랭킹에서 숨기기
+                  <span className="mt-0.5 block text-[11px] text-neutral-500">
+                    켜면 랭킹 목록에서 빠지고, 끄면 다시 보여요
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={Boolean(selected.hideFromLeaderboard)}
+                  onChange={(e) => void onUpdate(selected.id, { hideFromLeaderboard: e.target.checked })}
                   className="size-4 accent-accent"
                 />
               </label>

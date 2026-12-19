@@ -26,6 +26,9 @@ export type AdminOverviewStats = {
   dailyOrderCount: number;
   dailyAvgAmount: number;
   monthlyRevenue: number;
+  /** 지금까지 누적된 총매출 (지급 완료 주문 합계) */
+  revenue?: number;
+  orderCount?: number;
   available: number;
   inventoryPct: number;
   lowStockCount: number;
@@ -146,6 +149,14 @@ export function AdminOverview({
   ];
 
   const kpis = [
+    {
+      icon: Wallet,
+      label: "누적 총매출",
+      value: stats.revenue ?? 0,
+      fmt: formatKRW,
+      sub: `${(stats.orderCount ?? 0).toLocaleString()}건 누적`,
+      wide: true,
+    },
     { icon: Receipt, label: "오늘 거래", value: stats.dailyOrderCount, fmt: (n: number) => `${n.toLocaleString()}건` },
     { icon: Activity, label: "평균 단가", value: stats.dailyAvgAmount, fmt: formatKRW },
     { icon: TrendingUp, label: "이달 누적", value: stats.monthlyRevenue, fmt: formatKRW },
@@ -201,11 +212,16 @@ export function AdminOverview({
       </motion.section>
 
       {/* KPI */}
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {kpis.map((k, i) => {
           const Icon = k.icon;
+          const extra = k as { sub?: string; wide?: boolean };
           return (
-            <motion.div key={k.label} className="adm-tile p-4 sm:p-5" {...enter(1 + i)}>
+            <motion.div
+              key={k.label}
+              className={`adm-tile p-4 sm:p-5 ${extra.wide ? "col-span-2 sm:col-span-1" : ""}`}
+              {...enter(1 + i)}
+            >
               <div className="flex items-center justify-between">
                 <span className="text-[12px] font-medium text-zinc-500">{k.label}</span>
                 <span className="adm-tile-icon">
@@ -215,6 +231,7 @@ export function AdminOverview({
               <p className="mt-3 truncate text-xl font-semibold tracking-tight tabular-nums text-white sm:text-2xl">
                 <CountUp value={k.value} format={k.fmt} />
               </p>
+              {extra.sub ? <p className="mt-1 text-[11px] text-zinc-500">{extra.sub}</p> : null}
             </motion.div>
           );
         })}

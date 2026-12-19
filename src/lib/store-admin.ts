@@ -328,6 +328,7 @@ export function adminUpdateUser(
     staffPermissions?: StaffPermission[];
     banned?: boolean;
     banReason?: string | null;
+    hideFromLeaderboard?: boolean;
   },
 ) {
   const { getStore, persist, pushLog } = s();
@@ -356,6 +357,7 @@ export function adminUpdateUser(
   if (patch.banReason !== undefined) {
     user.banReason = patch.banReason?.trim() || null;
   }
+  if (patch.hideFromLeaderboard !== undefined) user.hideFromLeaderboard = patch.hideFromLeaderboard;
   pushLog("admin", "user.update", { userId, patch }, shopId);
   persist(store);
   return user;

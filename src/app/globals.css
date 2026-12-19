@@ -7264,3 +7264,54 @@ html.mfa-dark.mfa-light .support-chat-bubble--human { border-color: rgba(34, 197
 }
 .avx .avx-serif { font-family: var(--font-serif-kr), "Noto Serif KR", serif !important; }
 .avx-page { z-index: 60; }
+
+/* ── 새해 · 설날 출석 달력 (대림절 달력 틀을 같이 써요) ───────────── */
+.sck-newyear { --gold: #E9C987; --gold-soft: rgba(233,201,135,.32); --ivory: #FBF4E6;
+  background: radial-gradient(80% 50% at 50% 0%, rgba(233,201,135,.10), transparent 60%), linear-gradient(180deg, #070A16 0%, #0A0F22 50%, #05070F 100%); }
+.sck-seollal { --gold: #E7C27D; --gold-soft: rgba(231,194,125,.34); --ivory: #FBF1E4;
+  background: radial-gradient(70% 45% at 50% 0%, rgba(214,82,74,.20), transparent 62%), linear-gradient(180deg, #1A0F1F 0%, #1C1028 45%, #100A18 100%); }
+.avx-page-newyear { background: linear-gradient(180deg, #070A16 0%, #0A0F22 50%, #05070F 100%); }
+.avx-page-seollal { background: linear-gradient(180deg, #1A0F1F 0%, #1C1028 45%, #100A18 100%); }
+.avx-page-newyear .avx-landing, .avx-page-seollal .avx-landing { background: transparent; }
+.sck-fireworks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .9; }
+.avx-landing .sck-fireworks { position: fixed; }
+.sck-lanterns { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.avx-landing .sck-lanterns { position: fixed; }
+.sck-lanterns i { position: absolute; bottom: -60px; width: 22px; height: 30px; border-radius: 45% 45% 40% 40%;
+  background: radial-gradient(60% 55% at 50% 45%, #FFD9A0 0%, #F08A5D 55%, rgba(200,60,50,.0) 100%);
+  box-shadow: 0 0 28px 8px rgba(240,138,93,.28); opacity: .55; animation: sck-rise linear infinite; }
+@keyframes sck-rise { from { translate: 0 0; } 50% { translate: 14px -55vh; } to { translate: -6px -115vh; } }
+@media (prefers-reduced-motion: reduce) { .sck-lanterns, .sck-fireworks { display: none; } }
+.sck .avx-hero, .sck .avx-status, .sck .avx-notice, .sck .avx-how { z-index: 1; }
+
+.sck-grid { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; max-width: 1040px; margin: 32px auto 0; }
+.sck-day { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-height: 196px; padding: 16px 14px; border-radius: 16px; text-align: left;
+  background: rgba(255,255,255,.04); border: 1px solid var(--gold-soft); color: var(--ivory); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.06); transition: box-shadow .3s, border-color .3s, background .3s; }
+.sck-day:disabled { cursor: default; }
+.sck-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.sck-top small { font-size: 11.5px; color: rgba(251,244,230,.55); }
+.sck-top em { font-style: normal; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--gold); color: #1A1308; }
+.sck-date { display: flex; flex-direction: column; gap: 4px; }
+.sck-date b { font-size: 40px; font-weight: 700; line-height: 1; color: var(--gold); }
+.sck-date small { font-size: 12px; color: rgba(251,244,230,.62); }
+.sck-foot { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; color: rgba(251,244,230,.78); line-height: 1.4; }
+.sck-day.is-bonus:not(.is-missed) { border-color: var(--gold); background: linear-gradient(160deg, rgba(233,201,135,.14), rgba(255,255,255,.03)); }
+.sck-seollal .sck-day.is-bonus:not(.is-missed) { background: linear-gradient(160deg, rgba(196,62,58,.34), rgba(120,30,40,.18)); }
+.sck-day.is-today { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 18px 44px -16px rgba(233,201,135,.6); }
+.sck-day.is-today .sck-foot { color: var(--ivory); }
+.sck-day.can-open { cursor: pointer; animation: avx-breathe 2.6s ease-in-out infinite; }
+.sck-day.is-done { background: var(--ivory); border-color: var(--gold); color: #2A2418; }
+.sck-day.is-done .sck-date b { color: #6B4E1E; }
+.sck-day.is-done .sck-date small, .sck-day.is-done .sck-top small { color: #8A7652; }
+.sck-day.is-done .sck-foot { color: #3A2A12; }
+.sck-day.is-missed { opacity: .45; border-style: dashed; border-color: rgba(251,244,230,.16); }
+.sck-day.is-missed .sck-date b { color: rgba(251,244,230,.35); }
+@media (max-width: 900px) {
+  .sck-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .sck-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .sck-day { min-height: 150px; padding: 13px 12px; }
+  .sck-date b { font-size: 32px; }
+}

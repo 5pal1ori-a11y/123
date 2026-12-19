@@ -516,7 +516,7 @@ function AdventSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: 
   return (
     <form onSubmit={save} className="space-y-4">
       <p className="text-sm text-neutral-400">
-        12월 1일~24일, 메뉴의 ‘대림절 달력’과 홈 맨 위에 나와요. 12월에 결제된 주문이 있는 고객만, 그 달 첫 주문 날부터 매일 그날의 문 하나를
+        크리스마스 기간(12월 1일~25일)에만 첫 화면과 메뉴의 ‘대림절 달력’, 홈 맨 위에 나와요. 문은 24일까지 열 수 있어요. 12월에 결제된 주문이 있는 고객만, 그 달 첫 주문 날부터 매일 그날의 문 하나를
         열 수 있어요. 문을 열면 잔액 충전(포인트) 또는 1회용 할인 쿠폰을 받아요.
       </p>
       <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-white/10 px-4 py-3">
@@ -545,6 +545,82 @@ function AdventSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: 
           <input type="number" min={1} max={60} value={cfg.couponValidDays} onChange={(e) => setCfg({ ...cfg, couponValidDays: e.target.value })} className="toss-admin-field" />
         </PanelField>
       </div>
+      <PanelPrimaryBtn type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[200px]">
+        저장
+      </PanelPrimaryBtn>
+    </form>
+  );
+}
+
+type HolidayPart = { enabled: boolean; points: string; bonusPoints: string };
+
+function HolidaySettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
+  const [cfg, setCfg] = useState<{ newyear: HolidayPart; seollal: HolidayPart } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      const res = await fetch("/api/season?admin=1", { credentials: "include", headers: shopHeaders(shopSlug, false), cache: "no-store" });
+      if (!res.ok) return;
+      const d = (await res.json()) as { config: Record<"newyear" | "seollal", { enabled: boolean; points: number; bonusPoints: number }> };
+      const part = (p: { enabled: boolean; points: number; bonusPoints: number }) => ({ enabled: p.enabled, points: String(p.points), bonusPoints: String(p.bonusPoints) });
+      setCfg({ newyear: part(d.config.newyear), seollal: part(d.config.seollal) });
+    })();
+  }, [shopSlug]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (!cfg) return;
+    setBusy(true);
+    const num = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
+    const out = (p: HolidayPart) => ({ enabled: p.enabled, points: num(p.points), bonusPoints: num(p.bonusPoints) });
+    try {
+      const res = await fetch("/api/season", {
+        method: "PUT",
+        credentials: "include",
+        headers: shopHeaders(shopSlug),
+        body: JSON.stringify({ newyear: out(cfg.newyear), seollal: out(cfg.seollal) }),
+      });
+      onMessage(res.ok ? "새해와 설날 출석 달력 설정을 저장했어요" : "저장 실패");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!cfg) return <p className="py-6 text-center text-sm text-neutral-500">불러오는 중…</p>;
+  const rows: { key: "newyear" | "seollal"; title: string; desc: string; bonus: string }[] = [
+    { key: "newyear", title: "새해 달력", desc: "1월 1일부터 7일까지 첫 화면과 메뉴에 나와요. 뒤에서 폭죽이 터져요.", bonus: "새해 첫날 보상 (원)" },
+    { key: "seollal", title: "설날 출석 달력", desc: "설날 3일 전부터 3일 뒤까지 7일 동안 나와요.", bonus: "설날 당일 세뱃돈 (원)" },
+  ];
+  return (
+    <form onSubmit={save} className="space-y-6">
+      <p className="text-sm text-neutral-400">
+        새해와 설날에는 주문하지 않아도 로그인한 고객이 하루에 한 번 출석하고 잔액 충전을 받아요. 지난 날은 다시 출석할 수 없어요.
+      </p>
+      {rows.map((r) => (
+        <div key={r.key} className="space-y-3 rounded-2xl border border-white/10 p-4">
+          <label className="flex cursor-pointer items-center justify-between">
+            <span>
+              <b className="text-sm text-white">{r.title}</b>
+              <small className="mt-0.5 block text-xs text-neutral-500">{r.desc}</small>
+            </span>
+            <input
+              type="checkbox"
+              checked={cfg[r.key].enabled}
+              onChange={(e) => setCfg({ ...cfg, [r.key]: { ...cfg[r.key], enabled: e.target.checked } })}
+              className="size-4 accent-accent"
+            />
+          </label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <PanelField label="하루 보상 (원)">
+              <input type="number" min={0} value={cfg[r.key].points} onChange={(e) => setCfg({ ...cfg, [r.key]: { ...cfg[r.key], points: e.target.value } })} className="toss-admin-field" />
+            </PanelField>
+            <PanelField label={r.bonus}>
+              <input type="number" min={0} value={cfg[r.key].bonusPoints} onChange={(e) => setCfg({ ...cfg, [r.key]: { ...cfg[r.key], bonusPoints: e.target.value } })} className="toss-admin-field" />
+            </PanelField>
+          </div>
+        </div>
+      ))}
       <PanelPrimaryBtn type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[200px]">
         저장
       </PanelPrimaryBtn>
@@ -668,7 +744,7 @@ export function AdminEventsPanel({
         { id: "events", label: "이벤트 목록" },
         { id: "create-event", label: "이벤트 등록" },
         { id: "deal", label: "오늘의 딜" },
-        { id: "advent", label: "대림절 달력" },
+        { id: "advent", label: "시즌 달력" },
         { id: "quiz", label: "퀴즈" },
         { id: "tutorial", label: "튜토리얼" },
         { id: "trader", label: "떠돌이 상인" },
@@ -777,6 +853,9 @@ export function AdminEventsPanel({
       {tab === "advent" && (
         <PanelTabBody tabKey="advent">
           <AdventSettings shopSlug={shopSlug} onMessage={onMessage} />
+          <div className="mt-8 border-t border-white/10 pt-6">
+            <HolidaySettings shopSlug={shopSlug} onMessage={onMessage} />
+          </div>
         </PanelTabBody>
       )}
 

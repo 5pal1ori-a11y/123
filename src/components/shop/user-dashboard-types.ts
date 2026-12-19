@@ -43,6 +43,7 @@ export type UserTab =
   | "quiz"
   | "verify"
   | "advent"
+  | "holiday"
   | "tutorial"
   | "reviews"
   | "island";

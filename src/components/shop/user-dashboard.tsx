@@ -49,6 +49,7 @@ import {
   HelpCircle,
   Gift,
   BookOpen,
+  PartyPopper,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useShopUser } from "./user-context";
@@ -76,6 +77,8 @@ import { UserAttendanceTab } from "./user-attendance-tab";
 import { UserQuizTab } from "./user-quiz-tab";
 import { UserVerifyTab } from "./user-verify-tab";
 import { UserAdventTab } from "./user-advent-tab";
+import { SeasonCheckinCalendar } from "./season-checkin-calendar";
+import { activeSeason, type SeasonKind } from "@/lib/season-calendar";
 import { UserTutorialTab } from "./user-tutorial-tab";
 import { UserReviewsTab } from "./user-reviews-tab";
 import { UserIslandTab } from "./island/user-island-tab";
@@ -138,6 +141,7 @@ const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }
   { id: "gugo", label: "구해드림", icon: Sparkles, group: "스토어" },
   { id: "market", label: "시세", icon: LineChart, group: "스토어" },
   { id: "advent", label: "대림절 달력", icon: Gift, group: "스토어" },
+  { id: "holiday", label: "새해 달력", icon: PartyPopper, group: "스토어" },
   { id: "verify", label: "계정확인", icon: ShieldCheck, group: "스토어" },
   { id: "charge", label: "충전", icon: Coins, group: "지갑" },
   { id: "coin", label: "코인대행", icon: Bitcoin, group: "지갑" },
@@ -155,6 +159,13 @@ const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }
 
 /** 비공개 기능을 뺀 메뉴 */
 const NAV = ALL_NAV.filter((n) => !HIDDEN_TABS.has(n.id));
+
+/** 오늘 날짜에 맞춘 메뉴 — 대림절 달력은 크리스마스 기간에만, 새해 · 설날 달력은 그 주에만 */
+function seasonalNav(season: SeasonKind | null) {
+  return NAV.filter((n) => (n.id !== "advent" || season === "christmas") && (n.id !== "holiday" || season === "newyear" || season === "seollal")).map(
+    (n) => (n.id === "holiday" ? { ...n, label: season === "seollal" ? "설날 출석" : "새해 달력", icon: season === "seollal" ? Gift : PartyPopper } : n),
+  );
+}
 
 const TABS = NAV.map((n) => n.id);
 
@@ -184,6 +195,7 @@ const META: Record<UserTab, { title: string; sub: string }> = {
   dosmarket: { title: "도스마켓", sub: "계정 판매와 매입, 보상판매, DOES 케어" },
   attendance: { title: "출석체크", sub: "매일 한 번, 랜덤 포인트 상자를 열어보세요" },
   verify: { title: "계정확인", sub: "구매한 계정 코드를 새 창 없이 여기서 바로 확인하고 적용하세요" },
+  holiday: { title: "출석 달력", sub: "기간 동안 매일 한 칸씩 출석하고 잔액 충전을 받아요" },
   advent: { title: "대림절 달력", sub: "12월에 주문하면 그날부터 매일 문을 열고 보상을 받아요" },
   tutorial: { title: "튜토리얼", sub: "자주 묻는 질문을 주제별로 모았어요" },
   quiz: { title: "오늘의 퀴즈", sub: "관리자가 낸 퀴즈를 맞히고 포인트를 받아가세요. 기회는 두 번이에요" },
@@ -258,6 +270,9 @@ export function UserDashboard({
   const [bellOpen, setBellOpen] = useState(false);
   const [productQuery, setProductQuery] = useState("");
   const [productCategory, setProductCategory] = useState("all");
+  // 시즌은 화면을 열 때 한 번 정해요 (서버에 오래 남은 모듈 값을 쓰지 않도록 컴포넌트 안에서)
+  const [season] = useState<SeasonKind | null>(() => activeSeason());
+  const nav = useMemo(() => seasonalNav(season), [season]);
   const [productSort, setProductSort] = useState<ProductSort>("default");
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
   const [liveStock, setLiveStock] = useState<Record<string, { count: number; status: StockStatus }>>({});
@@ -326,7 +341,7 @@ export function UserDashboard({
     return ["all", ...Array.from(set).sort()];
   }, [sectionProducts, productSection, mcCategories]);
 
-  // 맨 위 카테고리 줄 — 계정 종류 · 망토 · 일반 상품 · 대림절 달력 · 계정확인
+  // 맨 위 카테고리 줄 (시즌 달력은 기간에만) — 계정 종류 · 망토 · 일반 상품 · 대림절 달력 · 계정확인
   const catStrip = (() => {
     const goShop = (section: ProductSection, cat: string) => () => {
       setProductSection(section);
@@ -347,7 +362,11 @@ export function UserDashboard({
     if (sectionCounts.mc_cape > 0) list.push({ key: "cape", label: "망토", icon: Gem, on: onShop("mc_cape", "all"), go: goShop("mc_cape", "all") });
     if (sectionCounts.general > 0) list.push({ key: "general", label: "일반 상품", icon: Package, on: onShop("general", "all"), go: goShop("general", "all") });
     list.push(
-      { key: "advent", label: "대림절 달력", icon: Gift, on: tab === "advent", go: () => switchTab("advent") },
+      ...(season === "christmas"
+        ? [{ key: "advent", label: "대림절 달력", icon: Gift, on: tab === "advent", go: () => switchTab("advent") }]
+        : season
+          ? [{ key: "holiday", label: season === "seollal" ? "설날 출석" : "새해 달력", icon: season === "seollal" ? Gift : PartyPopper, on: tab === "holiday", go: () => switchTab("holiday") }]
+          : []),
       { key: "verify", label: "계정확인", icon: ShieldCheck, on: tab === "verify", go: () => switchTab("verify") },
     );
     return list;
@@ -723,7 +742,7 @@ export function UserDashboard({
   }
 
   const meta = META[tab];
-  const navItem = NAV.find((n) => n.id === tab);
+  const navItem = nav.find((n) => n.id === tab);
   const TabIcon = navItem?.icon ?? Home;
   const initial = (displayName || viewer.email).slice(0, 1).toUpperCase();
   const msgIsError = msg ? /실패|오류|없|못/.test(msg) : false;
@@ -769,10 +788,10 @@ export function UserDashboard({
         </button>
 
         <nav className="udx-side-nav" aria-label="마이페이지">
-          {NAV.map((item, i) => {
+          {nav.map((item, i) => {
             const Icon = item.icon;
             const active = tab === item.id;
-            const header = item.group && item.group !== NAV[i - 1]?.group ? item.group : null;
+            const header = item.group && item.group !== nav[i - 1]?.group ? item.group : null;
             return (
               <Fragment key={item.id}>
               {header ? <p className="udx-side-group">{header}</p> : null}
@@ -1310,6 +1329,8 @@ export function UserDashboard({
                 />
               )}
 
+              {tab === "holiday" && <SeasonCheckinCalendar shopSlug={shopSlug} variant="tab" onPointsChange={() => void loadProfile()} />}
+
               {tab === "tutorial" && <UserTutorialTab shopSlug={shopSlug} />}
 
               {tab === "reviews" && <UserReviewsTab shopSlug={shopSlug} />}
@@ -1506,7 +1527,7 @@ export function UserDashboard({
                 </span>
               </button>
               <div className="udx-sheet-grid">
-                {NAV.map((item, i) => {
+                {nav.map((item, i) => {
                   const Icon = item.icon;
                   return (
                     <motion.button
@@ -1528,7 +1549,7 @@ export function UserDashboard({
                 <motion.div
                   initial={reduceMotion ? false : { opacity: 0, y: 14 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.06 + NAV.length * 0.03, duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                  transition={{ delay: 0.06 + nav.length * 0.03, duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
                 >
                   <Link href="/verify">
                     <span>

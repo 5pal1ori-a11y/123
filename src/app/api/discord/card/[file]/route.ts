@@ -9,6 +9,10 @@ export async function GET(_request: Request, ctx: { params: Promise<{ file: stri
   const d = presetCardData(file);
   if (!d) return new Response("not found", { status: 404 });
   const res = await renderPresetCard(file, d).catch(() => null);
-  if (!res) return new Response("unavailable", { status: 502 });
+  if (!res) {
+    const { presetCardError } = await import("@/lib/discord/rank-image");
+    const why = await presetCardError(d).catch((e: unknown) => String(e).slice(0, 200));
+    return new Response(`unavailable: ${why}`, { status: 502 });
+  }
   return new Response(res.body, { headers: { "content-type": res.headers.get("content-type") || "image/gif", "cache-control": "public, max-age=604800, s-maxage=604800" } });
 }

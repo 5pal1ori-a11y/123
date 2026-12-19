@@ -56,6 +56,17 @@ async function toDataUrl(url, any = false) {
 
 export default {
   async fetch(request, env, ctx) {
+    try {
+      return await handle(request, env, ctx);
+    } catch (err) {
+      console.error("[rank-image]", err && err.stack ? err.stack : err);
+      return new Response(`render failed: ${String(err && err.message ? err.message : err).slice(0, 300)}`, { status: 500 });
+    }
+  },
+};
+
+async function handle(request, env, ctx) {
+  {
     cache.setExecutionContext(ctx);
     if (request.method !== "POST") return new Response("POST only", { status: 405 });
     const body = await request.json().catch(() => null);
@@ -134,5 +145,5 @@ export default {
       emoji: "twemoji",
       headers: { "cache-control": "public, max-age=86400" },
     });
-  },
-};
+  }
+}

@@ -956,3 +956,13 @@ export async function welcomeCardUrl(shopId: string, slug: string, guildId: stri
 export function renderPresetCard(file: string, d: unknown) {
   return cachedPng(`preset:${file}`, () => postRender(d));
 }
+
+/** 고정 카드를 못 그렸을 때 이유 (워커 상태와 오류 첫 줄) — 고정 카드는 공개 그림이라 그대로 보여 줘도 된다 */
+export async function presetCardError(d: unknown) {
+  const bind = await rankBinding();
+  if (!bind) return "no image worker";
+  const res = await bind.fetch("https://rank-image/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: d }) }).catch((e: unknown) => e);
+  if (!(res instanceof Response)) return `binding error: ${String(res).slice(0, 200)}`;
+  if (res.ok) return `ok ${res.headers.get("content-type")} ${(await res.arrayBuffer()).byteLength}`;
+  return `${res.status} ${(await res.text()).slice(0, 300)}`;
+}

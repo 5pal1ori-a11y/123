@@ -243,6 +243,7 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
         shopChannelId: o("구매채널"),
         ticketChannelId: o("문의채널"),
         siteUrl: o("웹사이트"),
+        joinLogChannelId: o("입장로그"),
         userId: actor.id,
         guildId: interaction.guild_id,
       });

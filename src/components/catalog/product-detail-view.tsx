@@ -25,7 +25,7 @@ import {
 import type { ProductWithStock } from "@/lib/types";
 import { formatKRW } from "@/lib/utils";
 import { productDiscountPercent } from "@/lib/pricing";
-import { McAccountDetails, McCapeChips, McHypixelPanel, McSkinHero, useMcAccountInfo } from "@/components/catalog/mc-account-extras";
+import { McAccountTriple, McCapeChips, McSkinHero, useMcAccountInfo } from "@/components/catalog/mc-account-extras";
 import { StockBadge } from "@/components/ui/stock-badge";
 import { CapeFaceImg } from "@/components/capes/cape-face";
 import { MfaGroupPicker } from "@/components/catalog/mfa-group-picker";
@@ -279,6 +279,8 @@ export function ProductDetailView({
           </div>
 
 
+          {isMc ? <McAccountTriple status={product.mcStatus} info={mcInfo} /> : null}
+
           {/* 상품 정보 표 */}
           <dl className="pd-specs">
             {specs.map((r) => (
@@ -293,8 +295,6 @@ export function ProductDetailView({
             <div className="pd-block">
               {product.mcGroup ? <MfaGroupPicker current={product} shopSlug={shopSlug} /> : null}
               <McCapeChips productId={product.id} version={product.mcVersion} info={mcInfo} />
-              <McAccountDetails status={product.mcStatus} info={mcInfo} />
-              <McHypixelPanel info={mcInfo} />
               <div className="pd-links">
                 <Link
                   href={`/main?try=${encodeURIComponent(product.id)}&slug=${encodeURIComponent(product.slug)}&name=${encodeURIComponent(title)}`}

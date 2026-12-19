@@ -5378,3 +5378,40 @@ registerStoreBinder(() => {
     availableCount: (store, productId) => availableCount(store as DbStore, productId),
   });
 });
+
+// ─── 장바구니 할인 쿠폰 (관리자 → 쿠폰에서 만든 % 할인 코드) ───────────────
+
+export function checkShopCoupon(
+  shopId: string,
+  rawCode: string,
+): { ok: true; coupon: ShopCoupon } | { ok: false; error: string } {
+  const code = rawCode.trim().toUpperCase();
+  if (!code) return { ok: false, error: "쿠폰 코드를 입력해 주세요." };
+  const coupon = getStore().coupons.find((c) => c.shopId === shopId && c.code === code);
+  if (!coupon || !coupon.active) return { ok: false, error: "없는 쿠폰 코드예요." };
+  if (coupon.expiresAt && new Date(coupon.expiresAt).getTime() < Date.now()) return { ok: false, error: "기간이 지난 쿠폰이에요." };
+  if (coupon.maxUses > 0 && coupon.usedCount >= coupon.maxUses) return { ok: false, error: "사용 횟수가 다 된 쿠폰이에요." };
+  if (!(coupon.discountPercent > 0)) return { ok: false, error: "할인이 없는 쿠폰이에요." };
+  return { ok: true, coupon };
+}
+
+/** 등급 · 이벤트 할인까지 적용한 단가에 쿠폰 %를 한 번 더 적용 */
+export function couponUnitPrice(shopId: string, userId: string, productId: string, percent: number) {
+  const store = getStore();
+  const user = store.users.find((u) => u.id === userId && u.shopId === shopId);
+  const product = store.products.find((p) => p.id === productId && p.shopId === shopId);
+  if (!user || !product) return null;
+  const event = listEvents(shopId).find((e) => e.productId === productId) ?? null;
+  const base = calcProductPrice(product, pricingTier(shopId, user), event).finalPrice;
+  const pct = Math.max(0, Math.min(90, Math.floor(percent)));
+  return Math.max(0, Math.round(base * (1 - pct / 100)));
+}
+
+export function consumeShopCoupon(shopId: string, couponId: string, userId: string) {
+  const store = getStore();
+  const coupon = store.coupons.find((c) => c.id === couponId && c.shopId === shopId);
+  if (!coupon) return;
+  coupon.usedCount += 1;
+  pushLog(userId, "coupon.use", { code: coupon.code, used: coupon.usedCount }, shopId);
+  persist(store);
+}

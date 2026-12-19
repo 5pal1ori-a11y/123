@@ -40,10 +40,15 @@ import {
   Sun,
   TreePine,
   Trophy,
+  Tag,
+  Gem,
+  Handshake,
   X,
   KeyRound,
   Medal,
   HelpCircle,
+  Gift,
+  BookOpen,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useShopUser } from "./user-context";
@@ -69,6 +74,9 @@ import { UserAccountTab } from "./user-account-tab";
 import { UserLeaderboardTab } from "./user-leaderboard-tab";
 import { UserAttendanceTab } from "./user-attendance-tab";
 import { UserQuizTab } from "./user-quiz-tab";
+import { UserVerifyTab } from "./user-verify-tab";
+import { UserAdventTab } from "./user-advent-tab";
+import { UserTutorialTab } from "./user-tutorial-tab";
 import { UserReviewsTab } from "./user-reviews-tab";
 import { UserIslandTab } from "./island/user-island-tab";
 import { ShopInquiryChatWidget } from "./shop-inquiry-chat-widget";
@@ -112,6 +120,16 @@ function saveDarkTheme(dark: boolean) {
   themeListeners.forEach((listener) => listener());
 }
 
+/** 맨 위 카테고리 줄 아이콘 (마크 계정 종류) */
+const CAT_ICON: Record<string, typeof Home> = {
+  "일반 계정": Tag,
+  "OG 계정": Crown,
+  Minecon: Trophy,
+  Hypixel: Star,
+  대리판매: Handshake,
+  기타: Gem,
+};
+
 const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }[] = [
   { id: "main", label: "홈", icon: Home },
   { id: "products", label: "쇼핑", icon: Package, group: "스토어" },
@@ -119,6 +137,8 @@ const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }
   { id: "rental", label: "렌탈", icon: KeyRound, group: "스토어" },
   { id: "gugo", label: "구해드림", icon: Sparkles, group: "스토어" },
   { id: "market", label: "시세", icon: LineChart, group: "스토어" },
+  { id: "advent", label: "대림절 달력", icon: Gift, group: "스토어" },
+  { id: "verify", label: "계정확인", icon: ShieldCheck, group: "스토어" },
   { id: "charge", label: "충전", icon: Coins, group: "지갑" },
   { id: "coin", label: "코인대행", icon: Bitcoin, group: "지갑" },
   { id: "history", label: "내역", icon: Receipt, group: "지갑" },
@@ -130,6 +150,7 @@ const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }
   { id: "leaderboard", label: "랭킹", icon: Trophy, group: "커뮤니티" },
   { id: "reviews", label: "후기", icon: Star, group: "커뮤니티" },
   { id: "account", label: "계정", icon: Settings, group: "내 정보" },
+  { id: "tutorial", label: "튜토리얼", icon: BookOpen, group: "내 정보" },
 ];
 
 /** 비공개 기능을 뺀 메뉴 */
@@ -162,6 +183,9 @@ const META: Record<UserTab, { title: string; sub: string }> = {
   season: { title: "시즌패스", sub: "활동으로 레벨을 올리고 일반 · 패스 보상을 받으세요" },
   dosmarket: { title: "도스마켓", sub: "계정 판매 · 매입 · 보상판매 · DOES 케어" },
   attendance: { title: "출석체크", sub: "매일 한 번, 랜덤 포인트 상자를 열어보세요" },
+  verify: { title: "계정확인", sub: "구매한 계정 코드를 새 창 없이 여기서 바로 확인 · 적용하세요" },
+  advent: { title: "대림절 달력", sub: "12월에 주문하면 그날부터 매일 문을 열고 보상을 받아요" },
+  tutorial: { title: "튜토리얼", sub: "자주 묻는 질문을 주제별로 모았어요" },
   quiz: { title: "오늘의 퀴즈", sub: "관리자가 낸 퀴즈를 맞히고 포인트를 받아가세요 · 기회 2번" },
   reviews: { title: "후기내역", sub: "디스코드에 남겨진 후기를 실시간으로 모아봤어요" },
   island: { title: "내 섬", sub: "활동으로 블록을 모아 나만의 스카이블럭 섬을 꾸며보세요" },
@@ -301,6 +325,33 @@ export function UserDashboard({
     const set = new Set(sectionProducts.map((p) => p.category).filter(Boolean));
     return ["all", ...Array.from(set).sort()];
   }, [sectionProducts, productSection, mcCategories]);
+
+  // 맨 위 카테고리 줄 — 계정 종류 · 망토 · 일반 상품 · 대림절 달력 · 계정확인
+  const catStrip = (() => {
+    const goShop = (section: ProductSection, cat: string) => () => {
+      setProductSection(section);
+      setProductCategory(cat);
+      switchTab("products");
+    };
+    const onShop = (section: ProductSection, cat: string) => tab === "products" && productSection === section && productCategory === cat;
+    const list: { key: string; label: string; icon: typeof Home; on: boolean; go: () => void }[] = [
+      { key: "mc-all", label: "전체 계정", icon: LayoutGrid, on: onShop("mc_account", "all"), go: goShop("mc_account", "all") },
+      ...mcCategories.map((c) => ({
+        key: `mc-${c}`,
+        label: c,
+        icon: CAT_ICON[c] ?? Tag,
+        on: onShop("mc_account", c),
+        go: goShop("mc_account", c),
+      })),
+    ];
+    if (sectionCounts.mc_cape > 0) list.push({ key: "cape", label: "망토", icon: Gem, on: onShop("mc_cape", "all"), go: goShop("mc_cape", "all") });
+    if (sectionCounts.general > 0) list.push({ key: "general", label: "일반 상품", icon: Package, on: onShop("general", "all"), go: goShop("general", "all") });
+    list.push(
+      { key: "advent", label: "대림절 달력", icon: Gift, on: tab === "advent", go: () => switchTab("advent") },
+      { key: "verify", label: "계정확인", icon: ShieldCheck, on: tab === "verify", go: () => switchTab("verify") },
+    );
+    return list;
+  })();
 
   const filteredProducts = useMemo(() => {
     const q = productQuery.trim().toLowerCase();
@@ -791,6 +842,14 @@ export function UserDashboard({
           </nav>
 
           <div className="udx-bar-right">
+            <nav className="udx-toplinks udx-hide-m" aria-label="바로가기">
+              <button type="button" className={tab === "products" ? "is-on" : ""} onClick={() => switchTab("products")}>
+                제품
+              </button>
+              <button type="button" className={tab === "tutorial" ? "is-on" : ""} onClick={() => switchTab("tutorial")}>
+                튜토리얼
+              </button>
+            </nav>
             <button
               type="button"
               className="udx-round udx-hide-m"
@@ -938,6 +997,17 @@ export function UserDashboard({
       </header>
 
       <main className="udx-main" data-tab={tab}>
+        <nav className="udx-cats" aria-label="카테고리">
+          {catStrip.map((c) => {
+            const Icon = c.icon;
+            return (
+              <button key={c.key} type="button" className={c.on ? "is-on" : ""} onClick={c.go}>
+                <Icon className="size-4" />
+                {c.label}
+              </button>
+            );
+          })}
+        </nav>
         {needDiscord ? (
           <div className="udx-discord-gate" role="alert">
             <span className="udx-discord-gate-icon">
@@ -1229,6 +1299,18 @@ export function UserDashboard({
                   }}
                 />
               )}
+
+              {tab === "verify" && <UserVerifyTab orders={orders} loggedIn={Boolean(user)} />}
+
+              {tab === "advent" && (
+                <UserAdventTab
+                  shopSlug={shopSlug}
+                  onShop={() => switchTab("products")}
+                  onPointsChange={() => void loadProfile()}
+                />
+              )}
+
+              {tab === "tutorial" && <UserTutorialTab shopSlug={shopSlug} />}
 
               {tab === "reviews" && <UserReviewsTab shopSlug={shopSlug} />}
 

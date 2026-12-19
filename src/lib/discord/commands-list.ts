@@ -213,6 +213,7 @@ export const VENDIX_DISCORD_COMMANDS = [
       { name: "구매채널", description: "자판기·구매 채널", type: 7, channel_types: [0, 5], required: false },
       { name: "문의채널", description: "문의 채널", type: 7, channel_types: [0, 5], required: false },
       { name: "웹사이트", description: "웹사이트 열기 버튼 주소 (비우면 shop.도스.com)", type: 3, required: false },
+      { name: "입장로그", description: "입장 로그 카드(프로필 · 가입일 · 입장 시각 · ID)를 올릴 채널", type: 7, channel_types: [0, 5], required: false },
     ],
   },
   {

@@ -31,7 +31,7 @@ import { Geo3D } from "@/components/shop/brand";
 import { HomePromos } from "@/components/shop/home-promos";
 import { shopPath, useShopBase } from "@/lib/shop-nav";
 
-type HomeTab = "products" | "charge" | "history" | "attendance";
+type HomeTab = "products" | "charge" | "history" | "attendance" | "advent";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
@@ -95,6 +95,7 @@ export function UserHomeTab({
         activeEvents={activeEvents}
         tier={tier}
         onPointsChange={onPointsChange}
+        onOpenAdvent={() => onSwitchTab("advent")}
       />
       {shopSlug === "mfa" ? <McHero onShop={() => onSwitchTab("products")} /> : null}
       <MypageBannerAds shopSlug={shopSlug} points={points} onPointsChange={onPointsChange} />

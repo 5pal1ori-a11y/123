@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUpRight, Check, Copy } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Check, Copy } from "lucide-react";
+import { shopPath, useShopBase } from "@/lib/shop-nav";
 
 export type ParsedCode = { code: string; url: string | null };
 
@@ -37,6 +39,7 @@ export function parseDelivered(raw: string): ParsedCode[] {
 /** 코드만 보여주고, 복사 · 바로 적용하기 버튼을 붙여요 */
 export function DeliveredCodes({ raw, className = "" }: { raw: string; className?: string }) {
   const items = parseDelivered(raw);
+  const base = useShopBase();
   const [copied, setCopied] = useState<number | null>(null);
 
   async function copy(i: number, code: string) {
@@ -60,15 +63,12 @@ export function DeliveredCodes({ raw, className = "" }: { raw: string; className
               {copied === i ? "복사됨" : "복사"}
             </button>
             {it.url ? (
-              <a
-                href={it.url}
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href={shopPath(base, `/dashboard?tab=verify&code=${encodeURIComponent(it.code)}`)}
                 className="dc-btn is-primary"
-                onClick={() => void navigator.clipboard?.writeText(it.code).catch(() => {})}
               >
-                코드 바로 적용하기 <ArrowUpRight className="size-3.5" />
-              </a>
+                코드 바로 적용하기 <ArrowRight className="size-3.5" />
+              </Link>
             ) : null}
           </div>
         </li>

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { assertSameOrigin, badRequest, isShop, isShopAdmin, requireShop, unauthorized } from "@/lib/api";
 import { adventState, openAdventDoor, setAdventConfig } from "@/lib/advent";
 import { getUserSession } from "@/lib/session-server";
-import { initStore } from "@/lib/store";
+import { getUserById, initStore } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,13 +34,16 @@ export async function POST(request: Request) {
   if (!parsed.success) return badRequest("날짜가 올바르지 않아요.");
   const result = await openAdventDoor(shop.id, session.user.id, parsed.data.day);
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
-  return NextResponse.json({ ...result, balance: session.user.points });
+  return NextResponse.json({ ...result, balance: getUserById(session.user.id)?.points ?? session.user.points });
 }
 
 const cfgSchema = z.object({
   enabled: z.boolean().optional(),
   points: z.number().int().min(0).max(100_000).optional(),
   bonusPoints: z.number().int().min(0).max(100_000).optional(),
+  couponDays: z.array(z.number().int().min(1).max(24)).max(24).optional(),
+  couponPercent: z.number().int().min(1).max(50).optional(),
+  couponValidDays: z.number().int().min(1).max(60).optional(),
 });
 
 /** 관리자 — 켜기/끄기 · 하루 보상 포인트 */

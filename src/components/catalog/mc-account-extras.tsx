@@ -240,3 +240,62 @@ export function McAccountDetails({
     </div>
   );
 }
+
+/** 상세: 하이픽셀 · 도넛 SMP · 닉네임 변경 — 이 3가지만 한눈에 */
+export function McAccountTriple({
+  status,
+  info,
+}: {
+  status: { hypixelBanned?: boolean | null; hypixelReason?: string | null; donutBanned?: boolean | null } | null | undefined;
+  info: McAccountInfo | null;
+}) {
+  type Tone = "good" | "bad" | "info" | "idle";
+  const hyRank = info?.hypixel?.rank ?? null;
+  const rows: { label: string; sub: string; text: string; tone: Tone }[] = [
+    {
+      label: "하이픽셀",
+      sub: hyRank ? `[${hyRank}]` : "Hypixel",
+      text:
+        typeof status?.hypixelBanned === "boolean"
+          ? status.hypixelBanned
+            ? `밴${status.hypixelReason ? ` · ${status.hypixelReason}` : ""}`
+            : "밴 없음"
+          : "확인 전",
+      tone: typeof status?.hypixelBanned === "boolean" ? (status.hypixelBanned ? "bad" : "good") : "idle",
+    },
+    {
+      label: "도넛 SMP",
+      sub: "DonutSMP",
+      text: typeof status?.donutBanned === "boolean" ? (status.donutBanned ? "밴" : "밴 없음") : "확인 전",
+      tone: typeof status?.donutBanned === "boolean" ? (status.donutBanned ? "bad" : "good") : "idle",
+    },
+    {
+      label: "닉네임 변경",
+      sub: "Name change",
+      text: info?.nameChange
+        ? info.nameChange.available
+          ? "지금 가능"
+          : `${fmtDate(info.nameChange.availableAt)} 부터`
+        : info
+          ? "확인 전"
+          : "불러오는 중",
+      tone: info?.nameChange ? (info.nameChange.available ? "good" : "info") : "idle",
+    },
+  ];
+  return (
+    <ul className="pd-triple">
+      {rows.map((r) => (
+        <li key={r.label} className={`pd-triple-row is-${r.tone}`}>
+          <span className="pd-triple-label">
+            <b>{r.label}</b>
+            <small>{r.sub}</small>
+          </span>
+          <span className="pd-triple-val">
+            <i aria-hidden />
+            {r.text}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}

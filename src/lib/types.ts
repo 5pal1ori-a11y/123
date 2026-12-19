@@ -172,6 +172,8 @@ export type ShopSettings = {
     shopChannelId?: string | null;
     ticketChannelId?: string | null;
     siteUrl?: string | null;
+    /** 입장 로그 카드를 올릴 채널 */
+    joinLogChannelId?: string | null;
   } | null;
   /** /랜덤뽑기 — 한 번 가격(원)과 상품 · 확률(가중치). points 가 있으면 그만큼 잔액으로 바로 지급 */
   gacha?: {

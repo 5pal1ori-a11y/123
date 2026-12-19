@@ -29,6 +29,7 @@ export type WelcomeConfig = {
   shopChannelId?: string | null;
   ticketChannelId?: string | null;
   siteUrl?: string | null;
+  joinLogChannelId?: string | null;
 };
 
 const DEFAULT_SITE = `${MFA_SITE_ORIGIN}`;
@@ -140,16 +141,67 @@ export async function handleWelcomeSetup(
     shopChannelId: opts.shopChannelId || null,
     ticketChannelId: opts.ticketChannelId || null,
     siteUrl: site || null,
+    joinLogChannelId: opts.joinLogChannelId || null,
   };
   updateShopSettings(shop.id, { welcome: cfg });
   await persistAsync();
   // 미리보기: 설정한 사람으로 한 번 올려 본다
   if (opts.userId) {
     await postChannelMessage(cfg.channelId, welcomePanel(shop.name, cfg, { userId: opts.userId, guildId: opts.guildId }, shop.slug), shop.id).catch(() => null);
+    if (cfg.joinLogChannelId && opts.guildId) {
+      const card = await joinLogCard(shop.id, opts.guildId, opts.userId, null);
+      await postChannelMessage(cfg.joinLogChannelId, card, shop.id).catch(() => null);
+    }
   }
   return plainEphemeral(
-    `입장 환영 채널을 <#${cfg.channelId}> 로 정했어요. 미리보기를 한 번 올렸어요.\n-# 새 멤버가 들어오면 자동으로 올라가요 · 디스코드 개발자 포털에서 봇의 **Server Members Intent** 가 켜져 있어야 해요`,
+    `입장 환영 채널을 <#${cfg.channelId}> 로 정했어요.${cfg.joinLogChannelId ? ` 입장 로그는 <#${cfg.joinLogChannelId}> 에 올라가요.` : ""} 미리보기를 한 번 올렸어요.\n-# 새 멤버가 들어오면 자동으로 올라가요 · 디스코드 개발자 포털에서 봇의 **Server Members Intent** 가 켜져 있어야 해요`,
   );
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+/** 한국 시간 YYYY.MM.DD (HH:mm) */
+function kstStamp(ms: number, withTime: boolean) {
+  const t = new Date(ms + 9 * 3_600_000);
+  const d = `${t.getUTCFullYear()}.${pad2(t.getUTCMonth() + 1)}.${pad2(t.getUTCDate())}`;
+  return withTime ? `${d} ${pad2(t.getUTCHours())}:${pad2(t.getUTCMinutes())}` : d;
+}
+
+/**
+ * 입장 로그 카드 — 프로필 사진 · 표시 이름 · @아이디 · 디스코드 가입일(며칠 전) / 아래: 입장 시각 · 사용자 ID
+ */
+export async function joinLogCard(shopId: string, guildId: string, userId: string, avatar: string | null | undefined) {
+  type U = { username?: string; global_name?: string | null; avatar?: string | null };
+  const m = await discordRest("GET", `/guilds/${guildId}/members/${userId}`, undefined, shopId).catch(() => null);
+  const mem = m?.ok ? (m.json as { nick?: string | null; joined_at?: string; user?: U }) : null;
+  let user: U | null = mem?.user ?? null;
+  if (!user) {
+    const r = await discordRest("GET", `/users/${userId}`, undefined, shopId).catch(() => null);
+    user = r?.ok ? (r.json as U) : null;
+  }
+  const display = (mem?.nick || user?.global_name || user?.username || "새 멤버").slice(0, 40);
+  const handle = user?.username ? `@${user.username}` : `<@${userId}>`;
+  const created = createdAtSec(userId);
+  const ageDays = created ? Math.max(0, Math.floor((Date.now() - created * 1000) / 86_400_000)) : null;
+  const joinedMs = mem?.joined_at ? new Date(mem.joined_at).getTime() : Date.now();
+  const lines = [
+    `### ${display}`,
+    handle,
+    created ? `-# ${kstStamp(created * 1000, false)} 가입 · ${ageDays!.toLocaleString("ko-KR")}일 전` : "",
+  ].filter(Boolean);
+  return {
+    flags: MessageFlags.IS_COMPONENTS_V2,
+    components: [
+      container(
+        [
+          sectionText({ text: lines.join("\n"), accessory: thumbnail(avatarUrl(userId, avatar ?? user?.avatar)) }),
+          separator(true, 1),
+          textDisplay(`-# 입장 ${kstStamp(joinedMs, true)}  ·  ID ${userId}`),
+        ],
+        0x7257e8,
+      ),
+    ],
+    allowed_mentions: { parse: [] },
+  };
 }
 
 /** 게이트웨이에서 받은 입장 이벤트 */
@@ -160,6 +212,12 @@ export async function postWelcome(shopId: string, member: { userId: string; avat
   let memberCount: number | null = null;
   const g = await discordRest("GET", `/guilds/${member.guildId}?with_counts=true`, undefined, shopId).catch(() => null);
   if (g?.ok) memberCount = (g.json as { approximate_member_count?: number })?.approximate_member_count ?? null;
+  if (cfg.joinLogChannelId) {
+    // 입장 로그는 환영 메시지와 따로 — 실패해도 환영은 올린다
+    await joinLogCard(shopId, member.guildId, member.userId, member.avatar)
+      .then((card) => postChannelMessage(cfg.joinLogChannelId!, card, shopId))
+      .catch((err) => console.error("[join-log]", err));
+  }
   const r = await postChannelMessage(cfg.channelId, welcomePanel(shop.name, cfg, { ...member, memberCount }, shop.slug), shopId);
   return { ok: r.ok, status: r.status };
 }

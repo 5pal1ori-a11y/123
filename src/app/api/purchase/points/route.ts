@@ -5,7 +5,7 @@ import { evaluateShopVisitorAccess } from "@/lib/access-guard";
 import { DISCORD_LINK_REQUIRED, isMfaShopSlug } from "@/lib/discord/does-env";
 import { getUserSession } from "@/lib/session-server";
 import { purchaseCartWithPointsSmart, purchaseWithPointsSmart } from "@/lib/mfa";
-import { getProductById, getShopSettings, initStore, persistAsync, setOrderBuyerInput } from "@/lib/store";
+import { checkShopCoupon, consumeShopCoupon, getProductById, getShopSettings, initStore, persistAsync, setOrderBuyerInput } from "@/lib/store";
 import { checkBuyerInput } from "@/lib/buyer-input";
 import type { Order } from "@/lib/types";
 
@@ -80,8 +80,19 @@ export async function POST(request: Request) {
     }
 
     if ("items" in parsed.data) {
-      const result = await purchaseCartWithPointsSmart(shop.id, session.user.id, parsed.data.items);
+      // 장바구니 할인 쿠폰
+      const couponCode = String((json as { couponCode?: unknown }).couponCode ?? "").trim();
+      let coupon: { id: string; discountPercent: number } | null = null;
+      if (couponCode) {
+        const checked = checkShopCoupon(shop.id, couponCode);
+        if (!checked.ok) return NextResponse.json({ error: checked.error, code: "coupon_invalid" }, { status: 400 });
+        coupon = checked.coupon;
+      }
+      const result = await purchaseCartWithPointsSmart(shop.id, session.user.id, parsed.data.items, {
+        couponPercent: coupon?.discountPercent,
+      });
       if (!result.ok) return NextResponse.json({ error: result.error }, { status: 409 });
+      if (coupon) consumeShopCoupon(shop.id, coupon.id, session.user.id);
       await attachInputs(shop.id, result.orders, inputValues);
       await persistAsync();
       return NextResponse.json({

@@ -2,6 +2,7 @@
 
 import { randomUUID } from "crypto";
 import {
+  couponUnitPrice,
   createProduct,
   getProductById,
   getShopById,
@@ -378,6 +379,7 @@ export async function purchaseCartWithPointsSmart(
   shopId: string,
   userId: string,
   items: { productId: string; quantity: number }[],
+  opts?: { couponPercent?: number },
 ): Promise<{ ok: true; orders: Order[]; total: number; partialError?: string } | { ok: false; error: string }> {
   const normalized = items
     .map((i) => ({ productId: i.productId, quantity: Math.max(1, Math.floor(i.quantity)) }))
@@ -387,7 +389,10 @@ export async function purchaseCartWithPointsSmart(
   const orders: Order[] = [];
   let total = 0;
   for (const item of normalized) {
-    const result = await purchaseWithPointsSmart(shopId, userId, item.productId, { quantity: item.quantity });
+    const unitPriceOverride = opts?.couponPercent
+      ? (couponUnitPrice(shopId, userId, item.productId, opts.couponPercent) ?? undefined)
+      : undefined;
+    const result = await purchaseWithPointsSmart(shopId, userId, item.productId, { quantity: item.quantity, unitPriceOverride });
     if (!result.ok) {
       if (!orders.length) return { ok: false, error: result.error };
       // 앞에서 결제된 상품은 이미 지급됐으니 그 결과를 돌려준다

@@ -16,7 +16,7 @@ import {
   PanelTabBody,
 } from "./admin-panel-ui";
 
-type Tab = "events" | "create-event" | "deal" | "advent" | "quiz" | "trader";
+type Tab = "events" | "create-event" | "deal" | "advent" | "quiz" | "tutorial" | "trader";
 
 type AdminDeal = Omit<TraderDeal, "buyers"> & { buyerCount: number };
 
@@ -451,15 +451,36 @@ function QuizSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (m
 
 /** 대림절 달력 — 켜기/끄기 · 하루 보상 */
 function AdventSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
-  const [cfg, setCfg] = useState<{ enabled: boolean; points: string; bonusPoints: string } | null>(null);
+  const [cfg, setCfg] = useState<{
+    enabled: boolean;
+    points: string;
+    bonusPoints: string;
+    couponDays: string;
+    couponPercent: string;
+    couponValidDays: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void (async () => {
       const res = await fetch("/api/advent", { credentials: "include", headers: shopHeaders(shopSlug, false), cache: "no-store" });
       if (!res.ok) return;
-      const d = (await res.json()) as { enabled: boolean; points: number; bonusPoints: number };
-      setCfg({ enabled: d.enabled, points: String(d.points), bonusPoints: String(d.bonusPoints) });
+      const d = (await res.json()) as {
+        enabled: boolean;
+        points: number;
+        bonusPoints: number;
+        couponDays: number[];
+        couponPercent: number;
+        couponValidDays: number;
+      };
+      setCfg({
+        enabled: d.enabled,
+        points: String(d.points),
+        bonusPoints: String(d.bonusPoints),
+        couponDays: (d.couponDays ?? []).join(", "),
+        couponPercent: String(d.couponPercent ?? 5),
+        couponValidDays: String(d.couponValidDays ?? 14),
+      });
     })();
   }, [shopSlug]);
 
@@ -468,6 +489,10 @@ function AdventSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: 
     if (!cfg) return;
     setBusy(true);
     try {
+      const days = cfg.couponDays
+        .split(/[,\s]+/)
+        .map((x) => Math.floor(Number(x)))
+        .filter((x) => x >= 1 && x <= 24);
       const res = await fetch("/api/advent", {
         method: "PUT",
         credentials: "include",
@@ -476,6 +501,9 @@ function AdventSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: 
           enabled: cfg.enabled,
           points: Math.max(0, Math.floor(Number(cfg.points) || 0)),
           bonusPoints: Math.max(0, Math.floor(Number(cfg.bonusPoints) || 0)),
+          couponDays: [...new Set(days)],
+          couponPercent: Math.min(50, Math.max(1, Math.floor(Number(cfg.couponPercent) || 5))),
+          couponValidDays: Math.min(60, Math.max(1, Math.floor(Number(cfg.couponValidDays) || 14))),
         }),
       });
       onMessage(res.ok ? "대림절 달력 설정을 저장했어요" : "저장 실패");
@@ -488,7 +516,8 @@ function AdventSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: 
   return (
     <form onSubmit={save} className="space-y-4">
       <p className="text-sm text-neutral-400">
-        12월 1일~25일 고객 홈 맨 위에 대림절 달력이 나와요. 고객은 하루에 그날의 문 하나만 열 수 있고, 열면 포인트를 받아요.
+        12월 1일~24일, 메뉴의 ‘대림절 달력’과 홈 맨 위에 나와요. 12월에 결제된 주문이 있는 고객만, 그 달 첫 주문 날부터 매일 그날의 문 하나를
+        열 수 있어요. 문을 열면 잔액 충전(포인트) 또는 1회용 할인 쿠폰을 받아요.
       </p>
       <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-white/10 px-4 py-3">
         <span className="text-sm text-neutral-300">대림절 달력 보이기</span>
@@ -500,17 +529,90 @@ function AdventSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: 
         />
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
-        <PanelField label="하루 보상 (P)">
+        <PanelField label="하루 잔액 충전 (원)">
           <input type="number" min={0} value={cfg.points} onChange={(e) => setCfg({ ...cfg, points: e.target.value })} className="toss-admin-field" />
         </PanelField>
-        <PanelField label="24일 · 25일 보상 (P)">
+        <PanelField label="24일 잔액 충전 (원)">
           <input type="number" min={0} value={cfg.bonusPoints} onChange={(e) => setCfg({ ...cfg, bonusPoints: e.target.value })} className="toss-admin-field" />
+        </PanelField>
+        <PanelField label="쿠폰 주는 날 (쉼표로, 예: 6, 13, 20)">
+          <input value={cfg.couponDays} onChange={(e) => setCfg({ ...cfg, couponDays: e.target.value })} className="toss-admin-field" />
+        </PanelField>
+        <PanelField label="쿠폰 할인율 (%)">
+          <input type="number" min={1} max={50} value={cfg.couponPercent} onChange={(e) => setCfg({ ...cfg, couponPercent: e.target.value })} className="toss-admin-field" />
+        </PanelField>
+        <PanelField label="쿠폰 유효 기간 (일)">
+          <input type="number" min={1} max={60} value={cfg.couponValidDays} onChange={(e) => setCfg({ ...cfg, couponValidDays: e.target.value })} className="toss-admin-field" />
         </PanelField>
       </div>
       <PanelPrimaryBtn type="submit" disabled={busy} className="w-full sm:w-auto sm:min-w-[200px]">
         저장
       </PanelPrimaryBtn>
     </form>
+  );
+}
+
+function TutorialSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      const res = await fetch("/api/faq?admin=1", { credentials: "include", headers: shopHeaders(shopSlug, false), cache: "no-store" });
+      if (!res.ok) return;
+      const d = (await res.json()) as { text?: string };
+      setText(d.text ?? "");
+    })();
+  }, [shopSlug]);
+
+  async function save(next: string | null) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/faq", {
+        method: "PUT",
+        credentials: "include",
+        headers: shopHeaders(shopSlug),
+        body: JSON.stringify({ text: next }),
+      });
+      const d = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+      if (res.ok && d.text !== undefined) {
+        setText(d.text);
+        onMessage(next === null ? "기본 문서로 되돌렸어요" : "튜토리얼을 저장했어요");
+      } else onMessage(d.error ?? "저장 실패");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (text === null) return <p className="py-6 text-center text-sm text-neutral-500">불러오는 중…</p>;
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-neutral-400">
+        고객 메뉴의 ‘튜토리얼’에 나오는 자주 묻는 질문이에요. <code># 주제</code> 줄 아래에 <code>Q: 질문</code>, <code>A: 답변</code>을 적어 주세요.
+      </p>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={22}
+        spellCheck={false}
+        className="toss-admin-field min-h-[420px] font-mono text-[13px] leading-relaxed"
+      />
+      <div className="flex flex-wrap gap-2">
+        <PanelPrimaryBtn type="button" disabled={busy} onClick={() => void save(text)} className="sm:min-w-[200px]">
+          저장
+        </PanelPrimaryBtn>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            if (confirm("기본 문서로 되돌릴까요?")) void save(null);
+          }}
+          className="rounded-xl border border-white/10 px-4 text-sm text-neutral-400 hover:text-white"
+        >
+          기본 문서로 되돌리기
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -568,6 +670,7 @@ export function AdminEventsPanel({
         { id: "deal", label: "오늘의 딜" },
         { id: "advent", label: "대림절 달력" },
         { id: "quiz", label: "퀴즈" },
+        { id: "tutorial", label: "튜토리얼" },
         { id: "trader", label: "떠돌이 상인" },
       ]}
       activeTab={tab}
@@ -680,6 +783,12 @@ export function AdminEventsPanel({
       {tab === "quiz" && (
         <PanelTabBody tabKey="quiz">
           <QuizSettings shopSlug={shopSlug} onMessage={onMessage} />
+        </PanelTabBody>
+      )}
+
+      {tab === "tutorial" && (
+        <PanelTabBody tabKey="tutorial">
+          <TutorialSettings shopSlug={shopSlug} onMessage={onMessage} />
         </PanelTabBody>
       )}
 

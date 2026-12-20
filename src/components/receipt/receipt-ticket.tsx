@@ -27,7 +27,7 @@ export function ReceiptTicket({
       initial={{ opacity: 0, y: 24 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 120, damping: 20 }}
-      className="glass-thick mx-auto max-w-lg overflow-hidden rounded-3xl"
+      className="glass-thick pl-receipt mx-auto max-w-lg overflow-hidden rounded-3xl"
     >
       <div className="border-b border-glass-border bg-green/10 px-6 py-5">
         <div className="flex items-center gap-3">
@@ -62,8 +62,8 @@ export function ReceiptTicket({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-tint/30 bg-tint-soft/30 p-4">
-          <p className="mb-2 text-[12px] font-medium text-label">Your code</p>
+        <div className="pl-code-box rounded-2xl p-4">
+          <p className="mb-2 text-[12px] font-medium text-label">받은 코드</p>
           <div className="flex items-center gap-3">
             <code className="flex-1 break-all font-mono text-[15px] font-semibold text-tint">
               {order.dispensedCode ?? "••••••••"}
@@ -71,10 +71,10 @@ export function ReceiptTicket({
             <button
               type="button"
               onClick={copyCode}
-              className="flex items-center gap-1.5 rounded-xl bg-tint px-3 py-2 text-[12px] font-medium text-white"
+              className="flex items-center gap-1.5 rounded-xl bg-tint px-3 py-2 text-[12px] font-semibold text-black transition active:scale-95"
             >
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-              {copied ? "Copied" : "Copy"}
+              {copied ? "복사됨" : "복사"}
             </button>
           </div>
         </div>

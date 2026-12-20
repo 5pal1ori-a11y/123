@@ -16,7 +16,7 @@
 body {
   font-family: "Pretendard", var(--font-sans);
   letter-spacing: -0.011em;
-  font-feature-settings: "tnum" 1, "ss05" 1;
+  font-feature-settings: "tnum" 1;
   text-rendering: optimizeLegibility;
 }
 h1, h2, h3 {
@@ -79,7 +79,6 @@ body::before {
 /* 알약 라벨 */
 .ios-pill {
   border-color: var(--pl-hair);
-  background: rgba(255, 255, 255, 0.05);
   letter-spacing: -0.01em;
   box-shadow: var(--pl-top-light);
 }

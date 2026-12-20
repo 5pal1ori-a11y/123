@@ -550,7 +550,7 @@ NEXT_PUBLIC_APP_URL, NEXT_PUBLIC_ROOT_DOMAIN, SEASON_TEST_DATE(달력 테스트�
 
 ## 13. 수락 기준 (전부 통과해야 완료)
 
-1. 슬래시 명령 57개, 커뮤니티 명령, `!` 명령이 모두 등록되고, 각각 성공과 권한 없음 경우를 확인했다.
+1. 웹 API 198개(부록 A)와 슬래시 명령 57개, 커뮤니티 명령, `!` 명령이 모두 등록되고, 각각 성공과 권한 없음 경우를 확인했다.
 2. 버튼, 셀렉트, 모달을 연속으로 눌러도 "The application didn't respond in time"이 나오지 않는다.
 3. 같은 입금 알림을 두 번 보내도 충전은 한 번만 된다. 같은 구매 버튼을 동시에 두 번 눌러도 재고와 포인트는 한 번만 빠진다.
 4. 수동지급, MFA, KINGKONG, 일반 재고 상품을 각각 1건씩 구매해서 지급, 영수증, DM, 로그 카드가 모두 나온다.
@@ -561,3 +561,186 @@ NEXT_PUBLIC_APP_URL, NEXT_PUBLIC_ROOT_DOMAIN, SEASON_TEST_DATE(달력 테스트�
 9. 다이아 캐기 기대값이 어떤 배수 조합에서도 100%를 넘지 않는다.
 10. 모바일 화면(360px)에서 모든 페이지가 깨지지 않는다.
 11. 로그, 화면, 커밋 어디에도 키, 토큰, 개인정보 원문이 없다.
+
+---
+
+## 14. 웹 상세 (웹까지 전부 만들 것)
+
+### 14-1. 로그인과 세션
+1. **손님:**
+   - 디스코드 OAuth 로그인(`start` → `callback` → `claim`).
+   - Microsoft 개인 계정 로그인도 받는다.
+   - 로그인 수단은 계정 하나에 여러 개 연결할 수 있다.
+   - 로그인 전에도 둘러보기(게스트 모드)는 된다. 구매와 충전은 로그인해야 한다.
+2. **상점 관리자:**
+   - 아이디와 비밀번호, 또는 디스코드로 로그인한다.
+   - 디스코드로 처음 들어오면 상점을 고르거나 새로 등록한다.
+   - 스태프는 권한표(상품, 주문, 충전, 회원, 설정 등)로 나눈다.
+3. **플랫폼 관리자:** 별도 로그인. 30분 동안 아무것도 안 하면 로그아웃한다.
+4. **쿠키:** 상점마다 host-only 쿠키를 쓴다. 상점 A의 쿠키가 상점 B로 가면 안 된다.
+5. **보안:**
+   - 상태를 바꾸는 요청은 모두 CSRF를 검사한다.
+   - 캡차는 Cloudflare Turnstile로 한다.
+6. **추천 코드:** `?ref=` 추천 코드는 localStorage에 들고 있다가 가입할 때 넘긴다.
+7. **디스코드 계정 연결:**
+   - 디스코드 계정과 웹 계정은 `/연동` 코드나 OAuth bind로 연결한다.
+   - 연결하면 링크드 롤 메타데이터를 갱신한다.
+
+### 14-2. 손님 화면 상세
+- **상단과 하단 메뉴:**
+  - 홈, 상품, 이벤트, 내 섬(월드), 멤버십, 내 정보.
+  - 잔액은 항상 보인다.
+  - 숨긴 기능 다섯 가지는 메뉴와 링크에서 뺀다.
+- **상품 목록:** 카테고리, 판매자, 태그로 거르고 검색한다. 재고 상태(재고 있음, 적음, 품절)와 할인가를 보여 준다.
+- **상품 상세:**
+  - 설명, 가격, 등급 할인가, 수량, 1인 한도, buyerInput 입력칸을 보여 준다.
+  - 마크 계정 상품은 다음도 보여 준다:
+    - 3D 스킨 뷰어, 착용 망토, 닉네임 변경 가능 여부
+    - 하이픽셀과 도넛SMP 스탯(불러오지 못하면 숨김)
+    - 여권 번호와 체크락 상태
+- **장바구니와 위시리스트:**
+  - 담아 둔 상품은 서버에 저장한다.
+  - 오래 안 사면 winback DM을 보낸다.
+- **결제:**
+  - 포인트 결제, 계좌이체(입금자명), 코인 결제, 쿠폰 확인과 적용.
+  - 결제 페이지는 주문 상태를 폴링해서 완료되면 영수증으로 넘어간다.
+- **영수증:** 받은 코드를 보여 주고 복사 버튼을 둔다. accessToken으로만 열 수 있다.
+- **주문 조회:** 로그인한 내 주문 목록. 비회원은 주문번호와 이메일로 찾는다(`orders/lookup`).
+- **선물하기:** 다른 회원에게 상품이나 포인트를 보낸다. 하루 한 번 랜덤박스도 있다.
+- **충전:**
+  - 계좌 안내, 금액, 입금자명을 받는다.
+  - 대기 중인 충전은 실시간으로 완료 처리한다(PresenceRoom 알림).
+- **멤버십(dashboard 탭):**
+  - 등급, 쿠폰, 퀴즈, 출석, 시즌 달력, 시즌패스, 프리미엄 플랜, VIP
+  - 케어, 매입, 추천인, 후기 쓰기, 마인크래프트 닉네임 연결, 문의(AI 채팅)
+- **공지와 이벤트:** 목록, 상세, 이벤트 참여.
+- **다운로드:** 자동충전 APK 같은 파일을 받는다.
+- **설정:** 테마(라이트, 다크, 시스템), 알림, 연결된 로그인 수단, 회원 탈퇴.
+- **웹 문의 AI:**
+  - 손님의 주문, 충전, 진행 중 거래를 서버가 요약해서 넘긴다.
+  - 모델은 그 결과로만 답한다. 모르면 사람 상담으로 넘긴다.
+
+### 14-3. 웹 마인크래프트 월드 (`/s/[shop]/wild`, `/api/world/*`)
+- **기본:**
+  - 복셀 월드를 브라우저에서 돌린다.
+  - WorldRoom으로 다른 회원이 보이고 채팅이 된다.
+  - 스킨은 연결한 마크 닉네임을 따른다.
+- **내 섬:**
+  - 회원마다 섬이 있고, 블록을 놓고 부숴서 꾸민다.
+  - 섬 사진을 만들 수 있다(`/island` 명령과 공유).
+- **미션:**
+  - 출석(다이아 캐기), 하늘섬 파쿠르 완주, 섬 꾸미기, 후기 남기기, 상품 구매하기, 엔드 탐험.
+  - 미션을 마치면 보상을 준다.
+- **놀이:**
+  - 미로, 보물찾기, 채굴, 제작대 교환(레시피), 발전과제(advancement)
+  - 야생 입장권, 떠돌이 상인(기간 한정 딜), 엔드 계정 전시
+- **관리자 설정:** 레시피, 보상, 월드 채팅 관리.
+
+### 14-4. 관리자 메뉴 (지금 있는 탭 그대로)
+| 묶음 | 탭 |
+|---|---|
+| 개요 | 개요, 통계, 활동 로그, 실시간 접속 |
+| 상품 | 상품, 묶음, 재고 코드, 카테고리, 마크 계정 카테고리, 오늘의 딜, 떠돌이 상인 |
+| 주문 | 전체, 대기, 지급대기, 지급완료, 실패 |
+| 결제와 충전 | 대기충전, 충전로그, 자동충전(기기 연결), 입금계좌, 다른결제, 코인 |
+| 부스트와 장식 | 니트로, 프로필 장식, 랜덤 장식, 서버 부스트, 기존 상품 연결 |
+| MFA 연동 | 카탈로그 동기화, 재고 보기와 수정, 예전 재고 이전, 디스코드 패널 |
+| 고객 | 회원 목록, 포인트 조정, 고객 등급, 누적 역할, VIP, 블랙리스트, 본인인증 |
+| 혜택 | 쿠폰, 프리미엄 플랜, 시즌패스, 시즌 달력, 퀴즈, 랜덤뽑기, 다시 오세요 |
+| 소통 | 공지, 이벤트, 문의, 후기, 버그제보, 튜토리얼(FAQ), 배너 광고 |
+| 거래 | 대리판매, 매입, 케어, 안전거래, 구해드림, 렌탈, 체크락 |
+| 디스코드 | 디스코드 연동, 채널, 로그 문구, 알림, 자동화 |
+| 설정 | 메뉴 UI, 프레임, 네임플레이트, 프로필 효과, 스태프, 보안, 외부 API 키, AI 지시문, 백업, 라이선스, 요금 설정 |
+| 월드 | 파쿠르와 미션, 제작대 교환, 엔드 계정 전시, 월드 채팅 |
+
+### 14-5. 플랫폼과 개인봇 웹
+- **플랫폼 관리자:**
+  - 상점 목록, 정지와 해제, 검열 대기 상점 승인.
+  - 라이선스 발급, 플랫폼 공지, 고객지원 문의.
+- **봇별 웹 설정:**
+  - 대상: `/manage/[guildId]`(개인봇), `/verify/[guildId]`(인증 봇), `/security/[guildId]`(보안 봇), `/ticket/[guildId]`(티켓 봇)
+  - 흐름: OAuth 로그인 → 서버 고르기 → 봇 초대 → 설정 저장.
+- **라이선스 활성화(`/activate`):** 키를 넣으면 플랜(free, lite, pro, pro_max)이 열린다.
+
+### 14-6. 웹 품질 기준
+1. 모든 페이지가 360px 모바일에서 깨지지 않는다. 하단 탭 메뉴를 쓴다.
+2. 첫 화면에는 스플래시를 띄우고, 데이터를 불러오는 동안 빈 화면이나 레이아웃 흔들림이 없다.
+3. 버튼을 누르면 바로 눌린 상태를 보여 준다. 실패하면 이유를 한국어로 알려 준다.
+4. 손님 화면에 개발용 문구, 영어 오류 원문, 가짜 숫자가 보이지 않는다.
+5. PWA로 설치할 수 있다.
+
+---
+
+## 부록 A. API 전체 목록 (198개, 지금 코드 기준)
+
+이름과 경로는 바꿔도 되지만, 아래 기능은 모두 있어야 한다.
+
+- **activity**: `GET /api/activity`
+- **admin**: `GET,PUT /api/admin/api-keys`, `GET,POST /api/admin/backup`, `GET,PATCH,POST /api/admin/checklock`, `GET,PUT /api/admin/gacha`, `GET /api/admin/identity-verify/image/[id]`, `GET,POST /api/admin/identity-verify`, `GET,POST /api/admin/kingkong`, `GET,POST /api/admin/mfa-discord`, `DELETE,GET,POST,PUT /api/admin/mfa-inventory/[...path]`, `GET,POST /api/admin/mfa`, `GET /api/admin/presence`, `GET,POST /api/admin`, `DELETE,GET,PUT /api/admin/trader`, `GET /api/admin/world-chat`, `GET,PUT /api/admin/world`
+- **advent**: `GET,POST,PUT /api/advent`
+- **ai-prompt**: `GET,PUT /api/ai-prompt`
+- **auth**: `GET /api/auth/admin/discord/callback`, `GET /api/auth/admin/discord/claim`, `POST /api/auth/admin/discord/register`, `GET,POST /api/auth/admin/discord/shops`, `GET /api/auth/admin/discord/start`, `POST /api/auth/admin/login`, `POST /api/auth/admin/logout`, `GET /api/auth/admin/me`, `GET /api/auth/discord/status`, `GET /api/auth/microsoft/status`, `POST /api/auth/platform/login`, `POST /api/auth/platform/logout`, `GET /api/auth/platform/me`, `GET /api/auth/user/discord/callback`, `GET /api/auth/user/discord/claim`, `GET /api/auth/user/discord/start`, `DELETE,GET /api/auth/user/me`, `GET /api/auth/user/methods`, `GET /api/auth/user/microsoft/callback`, `GET /api/auth/user/microsoft/start`, `POST /api/auth/user`
+- **banners**: `GET,POST /api/banners`
+- **board**: `GET /api/board`
+- **buyback**: `POST /api/buyback/[id]`, `POST /api/buyback/appraise`, `GET,POST /api/buyback`
+- **capes**: `GET /api/capes/skin`, `GET /api/capes/texture/[hash]`
+- **captcha**: `GET,POST /api/captcha`
+- **care**: `GET,POST /api/care`
+- **cart**: `PUT /api/cart`
+- **charges**: `GET /api/charges/auto/bridges`, `GET,POST /api/charges/auto`, `POST /api/charges/crypto`, `POST /api/charges/culture-gift`, `DELETE,GET,PATCH,POST /api/charges`
+- **coin-rate**: `GET /api/coin-rate`
+- **coin-trade**: `POST /api/coin-trade/confirm`, `GET /api/coin-trade/mine`, `POST /api/coin-trade/quote`
+- **coupon**: `POST /api/coupon/check`, `POST /api/coupon/redeem`
+- **cron**: `GET,POST /api/cron/discord-presence`
+- **discord-activity**: `POST /api/discord-activity/buy`, `GET /api/discord-activity/home`, `GET /api/discord-activity/img/[id]`, `POST /api/discord-activity/token`
+- **discord**: `GET /api/discord/banner/[file]`, `GET /api/discord/botimg/[file]`, `GET /api/discord/card/[file]`, `GET /api/discord/channels`, `GET /api/discord/component-embed`, `GET /api/discord/gif/[file]`, `POST /api/discord/giveaway/end`, `POST /api/discord/interactions`, `POST /api/discord/internal`, `GET,POST /api/discord/link`, `GET /api/discord/linked-role/callback`, `POST /api/discord/oauth/bind`, `GET /api/discord/oauth/callback`, `GET /api/discord/oauth/config`, `GET /api/discord/oauth/start`, `GET /api/discord/rank-image/[file]`, `GET /api/discord/rbox/[file]`, `GET,POST /api/discord/register`, `POST /api/discord/server-status`, `GET /api/discord/skin/[file]`, `GET /api/discord/status`, `POST /api/discord/sync-commands`, `POST /api/discord/ticket-ai`
+- **dosmarket**: `GET,POST /api/dosmarket`
+- **faq**: `GET,PUT /api/faq`
+- **gift**: `GET,POST /api/gift/random-box`
+- **gugo**: `POST /api/gugo/[id]`, `GET,POST /api/gugo`
+- **identity-verify**: `GET /api/identity-verify/status`, `POST /api/identity-verify/upload`
+- **inquiries**: `GET,POST /api/inquiries/chat`
+- **inventory**: `DELETE,GET,PATCH,POST /api/inventory`
+- **island**: `GET /api/island/image`, `GET,PUT /api/island`
+- **kingkong**: `POST /api/kingkong/poll`
+- **leaderboard**: `GET /api/leaderboard`
+- **licenses**: `POST /api/licenses/confirm`, `GET,POST /api/licenses`
+- **logs**: `GET /api/logs`
+- **manage-bot**: `POST /api/manage-bot/interactions`, `POST /api/manage-bot/sync-commands`
+- **manage**: `DELETE,GET,PATCH,POST /api/manage/[guildId]`, `GET /api/manage/oauth/callback`, `GET /api/manage/oauth/guilds`, `GET /api/manage/oauth/invite`, `POST /api/manage/oauth/select`, `GET /api/manage/oauth/setup`, `GET /api/manage/oauth/start`
+- **market**: `GET /api/market`
+- **mc-account**: `GET /api/mc-account/[productId]`
+- **mc-categories**: `GET,PUT /api/mc-categories`
+- **namemc**: `GET /api/namemc`
+- **orders**: `POST /api/orders/[id]/fulfill`, `POST /api/orders/[id]/pay`, `POST /api/orders/[id]/transfer`, `GET /api/orders/lookup`, `GET,POST /api/orders`
+- **passport**: `GET /api/passport/[no]`
+- **platform**: `POST /api/platform/admin/licenses`, `GET /api/platform/admin`, `DELETE,PATCH /api/platform/admin/shops`, `DELETE,GET,PATCH,POST /api/platform/notices`, `GET,PATCH,POST /api/platform/support`
+- **premium**: `GET,POST /api/premium/admin`, `GET,POST /api/premium`
+- **presence**: `GET /api/presence/token`
+- **products**: `GET,PATCH /api/products/[id]`, `GET,POST /api/products`, `GET /api/products/stock`
+- **purchase**: `POST /api/purchase/points`
+- **quiz**: `DELETE,GET,POST,PUT /api/quiz`
+- **referral**: `GET,POST /api/referral`
+- **rental**: `GET,POST /api/rental`
+- **resale**: `PATCH /api/resale/[id]`, `GET,POST /api/resale`
+- **reviews**: `GET /api/reviews/feed`
+- **safe-trade**: `GET,POST /api/safe-trade/[id]`, `GET,POST /api/safe-trade`
+- **season-pass**: `GET,POST /api/season-pass`
+- **season**: `GET,POST,PUT /api/season`
+- **security-bot**: `POST /api/security-bot/gateway`, `POST /api/security-bot/interactions`
+- **security**: `GET,POST /api/security/[guildId]`, `GET /api/security/oauth/callback`, `GET /api/security/oauth/guilds`, `GET /api/security/oauth/invite`, `POST /api/security/oauth/select`, `GET /api/security/oauth/setup`, `GET /api/security/oauth/start`
+- **shop**: `GET,PATCH,POST,PUT /api/shop`
+- **shops**: `GET,POST /api/shops`
+- **stats**: `GET /api/stats`
+- **stock**: `GET,POST /api/stock`
+- **ticket-bot**: `POST /api/ticket-bot/interactions`
+- **ticket**: `GET,POST /api/ticket/[guildId]`, `GET /api/ticket/oauth/callback`, `GET /api/ticket/oauth/guilds`, `GET /api/ticket/oauth/invite`, `POST /api/ticket/oauth/select`, `GET /api/ticket/oauth/setup`, `GET /api/ticket/oauth/start`
+- **trader**: `GET,POST /api/trader`
+- **user**: `POST /api/user/minecraft`, `POST /api/user/review`, `GET,POST /api/user`
+- **verify-bot**: `POST /api/verify-bot/interactions`, `GET /api/verify-bot/oauth/callback`, `GET /api/verify-bot/oauth/start`
+- **verify**: `DELETE,GET,PATCH,POST /api/verify/[guildId]`, `POST /api/verify/mfa-login`, `GET /api/verify/oauth/callback`, `GET /api/verify/oauth/guilds`, `GET /api/verify/oauth/invite`, `POST /api/verify/oauth/select`, `GET /api/verify/oauth/setup`, `GET /api/verify/oauth/start`
+- **vip**: `GET,POST /api/vip`
+- **webhooks**: `POST /api/webhooks/coin-relay`, `POST /api/webhooks/nowpayments`
+- **winback**: `GET,POST,PUT /api/winback`
+- **wishlist**: `GET,POST /api/wishlist`
+- **world**: `GET /api/world/accounts`, `POST /api/world/advancement`, `POST /api/world/craft`, `GET,POST /api/world/maze`, `GET /api/world/me`, `GET,POST /api/world/mine`, `POST /api/world/mission`, `POST /api/world/parkour`, `GET /api/world/skin`, `POST /api/world/ticket`, `GET,POST /api/world/treasure`, `POST /api/world/wild-ticket`

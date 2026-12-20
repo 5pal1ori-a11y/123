@@ -168,3 +168,118 @@ body::before {
   .skeleton { transition: none; animation: none; }
   .group:hover .pl-card-media img { transform: none; }
 }
+
+/* ───────── 관리자 화면 ───────── */
+.admin-shell {
+  --ad-border: rgba(255, 255, 255, 0.09);
+  --ad-card: #13131a;
+  font-feature-settings: "tnum" 1;
+}
+
+/* 데이터 카드는 움직이지 않고, 테두리만 살짝 밝아진다 */
+.admin-bento,
+.admin-card {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 42%);
+  border-color: var(--ad-border);
+  box-shadow: var(--pl-top-light), 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.admin-bento:hover,
+.admin-card:hover {
+  transform: none;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* 사이드바 메뉴 */
+.admin-nav-item {
+  border-radius: 10px;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.admin-nav-item:hover { background: rgba(255, 255, 255, 0.05); }
+.admin-nav-active {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), var(--pl-top-light);
+  position: relative;
+}
+.admin-nav-active::before {
+  content: "" !important;
+  display: block !important;
+  position: absolute;
+  left: -6px;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+}
+
+/* 상단 바 */
+.admin-topbar {
+  background: rgba(10, 10, 15, 0.72);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+}
+
+/* 탭 칩과 세그먼트 */
+.admin-chip {
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.2s var(--pl-ease);
+}
+.admin-chip:hover { background: rgba(255, 255, 255, 0.08); color: #e4e4e7; }
+.admin-chip:active { transform: scale(0.97); }
+.admin-seg { background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35); }
+
+/* 관리자 버튼은 글로우를 줄이고 단단하게 */
+.admin-btn {
+  border-radius: 10px;
+  padding: 0.6rem 1.1rem;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 4px 14px -4px rgba(0, 0, 0, 0.6);
+}
+.admin-btn:hover:not(:disabled) {
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 8px 20px -6px rgba(255, 255, 255, 0.2);
+}
+.admin-btn-outline { border-radius: 10px; padding: 0.6rem 1.1rem; }
+.admin-icon-btn { border-radius: 10px; }
+.admin-icon-btn:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* 입력과 검색 */
+.admin-search { border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.admin-input { border-radius: 10px; padding-top: 0.65rem; padding-bottom: 0.65rem; }
+
+/* 표 */
+.admin-shell table { border-collapse: separate; border-spacing: 0; width: 100%; }
+.admin-shell thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.6rem 0.9rem;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ad-subtle);
+  background: rgba(14, 14, 20, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--ad-border);
+}
+.admin-shell tbody td {
+  padding: 0.7rem 0.9rem;
+  font-size: 13px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.admin-shell tbody tr { transition: background 0.15s ease; }
+.admin-shell tbody tr:hover { background: rgba(255, 255, 255, 0.035); }
+.admin-shell tbody tr:last-child td { border-bottom: 0; }
+
+/* 상품 행과 사용자 카드 */
+.admin-product-row,
+.admin-product-card,
+.admin-user-card {
+  border-color: var(--ad-border);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.admin-product-row:hover,
+.admin-product-card:hover,
+.admin-user-card:hover { border-color: rgba(255, 255, 255, 0.18); background-color: rgba(255, 255, 255, 0.035); }
+
+/* 통계 숫자 */
+.admin-bento .text-2xl, .admin-bento .sm\:text-2xl { letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }

@@ -1,0 +1,242 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  username     String    @unique
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+  saves        Save[]
+}
+
+model Session {
+  token     String   @id
+  userId    String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// 하나의 야구 인생(세이브). 게임 시계·진행 상태를 가진다.
+model Save {
+  id           String   @id @default(cuid())
+  userId       String
+  currentDate  DateTime
+  season       Int
+  // AMATEUR(고교/대학) | PRO
+  stage        String   @default("AMATEUR")
+  userPlayerId String?
+  rngState     Int
+  status       String   @default("ACTIVE") // ACTIVE | RETIRED
+  // 진행 중인 경기(직접 플레이) 스냅샷
+  liveMatch    Json?
+  // 오늘 이미 수행한 행동 등 일일 상태
+  meta         Json     @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teams        Team[]
+  players      Player[]
+  games        Game[]
+  news         NewsItem[]
+  events       CareerEvent[]
+  careerLogs   CareerLog[]
+
+  @@index([userId])
+}
+
+model Team {
+  id       String @id @default(cuid())
+  saveId   String
+  // KBO | HS | UNI
+  league   String
+  name     String
+  city     String
+  short    String
+  color    String
+  // 시즌 누적 성적(현재 시즌). 시즌 종료 시 CareerLog/Standing으로 정리
+  wins     Int    @default(0)
+  losses   Int    @default(0)
+  draws    Int    @default(0)
+  runsFor  Int    @default(0)
+  runsAg   Int    @default(0)
+  save     Save   @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  players  Player[]
+
+  @@index([saveId, league])
+}
+
+model Player {
+  id         String   @id @default(cuid())
+  saveId     String
+  teamId     String?
+  name       String
+  birthDate  DateTime
+  heightCm   Int
+  weightKg   Int
+  bats       String // R L S
+  throwsHand String // R L
+  position   String // SP RP CP C 1B 2B 3B SS LF CF RF
+  personality String
+  growthType String // EARLY NORMAL LATE
+  // 능력치 JSON (0~100). 엔진 Ratings 타입 참조
+  ratings    Json
+  condition  Int      @default(80)
+  fatigue    Int      @default(10)
+  morale     Int      @default(60)
+  // ONE | TWO | AMATEUR | DRAFT | FA | RETIRED
+  level      String
+  isUser     Boolean  @default(false)
+  // 감독/코치 신뢰도 (0~100)
+  trust      Int      @default(50)
+  // 프로 입단 연도, 학년 등
+  draftYear  Int?
+  schoolYear Int?
+  jersey     Int?
+  retired    Boolean  @default(false)
+  // 유연한 보조 상태: fatigue 기준일, 부상, 복귀 페널티, 인지도 등
+  meta       Json     @default("{}")
+  createdAt  DateTime @default(now())
+  save       Save     @relation(fields: [saveId], references: [id], onDelete: Cascade)
+  team       Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  stats      SeasonStat[]
+  contracts  Contract[]
+  injuries   Injury[]
+  trainings  TrainingLog[]
+
+  @@index([saveId, teamId])
+  @@index([saveId, level])
+}
+
+model SeasonStat {
+  id       String @id @default(cuid())
+  playerId String
+  saveId   String
+  season   Int
+  teamName String
+  // KBO | KBO2 | HS | UNI | POST
+  scope    String
+  bat      Json
+  pit      Json
+  player   Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, season, scope])
+  @@index([saveId, season, scope])
+}
+
+model Game {
+  id         String   @id @default(cuid())
+  saveId     String
+  date       DateTime
+  season     Int
+  // KBO | WC | SPO | PO | KS | HS | HSTOUR | UNI | UNITOUR
+  kind       String
+  seriesKey  String?
+  homeTeamId String
+  awayTeamId String
+  homeScore  Int      @default(0)
+  awayScore  Int      @default(0)
+  innings    Int      @default(9)
+  played     Boolean  @default(false)
+  // 유저 선수가 참여한 경기만 중계 로그와 박스스코어를 보관
+  log        Json?
+  box        Json?
+  userPlayed Boolean  @default(false)
+  save       Save     @relation(fields: [saveId], references: [id], onDelete: Cascade)
+
+  @@index([saveId, date])
+  @@index([saveId, season, kind])
+}
+
+model Contract {
+  id           String  @id @default(cuid())
+  playerId     String
+  teamName     String
+  startYear    Int
+  years        Int
+  salary       Int // 만원 단위 연봉
+  signingBonus Int     @default(0)
+  type         String // ROOKIE | RENEW | FA | TRADE | TRAINEE
+  active       Boolean @default(true)
+  player       Player  @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId, active])
+}
+
+model Injury {
+  id          String    @id @default(cuid())
+  playerId    String
+  part        String
+  severity    Int // 1 경미 2 중등 3 중증 4 수술
+  startDate   DateTime
+  expectedEnd DateTime
+  endedAt     DateTime?
+  description String
+  player      Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId, endedAt])
+}
+
+model TrainingLog {
+  id       String   @id @default(cuid())
+  playerId String
+  date     DateTime
+  action   String
+  intensity Int
+  delta    Json
+  note     String   @default("")
+  player   Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId, date])
+}
+
+model NewsItem {
+  id       String   @id @default(cuid())
+  saveId   String
+  date     DateTime
+  category String // LEAGUE | PLAYER | MEDIA | TRANSACTION | DRAFT
+  headline String
+  body     String   @default("")
+  important Boolean @default(false)
+  save     Save     @relation(fields: [saveId], references: [id], onDelete: Cascade)
+
+  @@index([saveId, date])
+}
+
+model CareerEvent {
+  id        String    @id @default(cuid())
+  saveId    String
+  date      DateTime
+  kind      String
+  title     String
+  body      String
+  choices   Json // [{id,label,hint}]
+  payload   Json      @default("{}")
+  resolved  Boolean   @default(false)
+  choiceId  String?
+  result    String?
+  expiresAt DateTime?
+  save      Save      @relation(fields: [saveId], references: [id], onDelete: Cascade)
+
+  @@index([saveId, resolved])
+}
+
+model CareerLog {
+  id       String   @id @default(cuid())
+  saveId   String
+  season   Int
+  age      Int
+  teamName String
+  level    String
+  summary  String
+  data     Json     @default("{}")
+  save     Save     @relation(fields: [saveId], references: [id], onDelete: Cascade)
+
+  @@index([saveId, season])
+}

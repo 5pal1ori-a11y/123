@@ -6,6 +6,7 @@ import { COMPONENT_EMBED_URL } from "@/lib/discord/component-embed";
 import "./globals.css";
 import "./does-features.css";
 import "./does-world.css";
+import "./polish.css";
 
 const inter = Inter({
   variable: "--font-inter",

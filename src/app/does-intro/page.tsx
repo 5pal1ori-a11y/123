@@ -7,7 +7,7 @@ import { getShopBySlug, initStore, MFA_SHOP_SLUG } from "@/lib/store";
 export const dynamic = "force-dynamic";
 export const metadata = {
   title: { absolute: "DOES · 마인크래프트 계정의 모든 것" },
-  description: "마인크래프트 정품 계정 상점 · 안전거래 · 렌탈 · 시세 · 웹마크까지. 도스.com",
+  description: "마인크래프트 정품 계정 상점 DOES. 구매하면 바로 지급되고 웹마크도 즐길 수 있어요.",
 };
 
 const SHOP = MFA_SITE_ORIGIN;

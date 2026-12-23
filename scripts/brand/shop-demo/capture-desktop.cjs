@@ -6,6 +6,8 @@
  * 구매 장면은 실제 결제 없이 보여 주려고, 이 녹화 브라우저 안에서만
  * 로그인 확인(/api/auth/user/me)과 포인트 결제(/api/purchase/points) 응답을 데모 값으로 바꾼다.
  * 서버에는 결제 요청이 가지 않는다.
+ * 계절 테마(크리스마스 · 새해)가 영상에 박히지 않게 브라우저 시계만 SHIFT_DAYS 만큼 옮긴다.
+ * 코드 확인 페이지는 다른 서버라 WITH_CHECK=1 일 때만 녹화한다 (없으면 render-desktop 의 TAIL 로 이어 붙인다).
  * 코드 확인(/check)도 같은 방식으로 데모 계정 정보(assets/demo-skin.png 스킨)를 돌려준다.
  */
 const { chromium } = require("playwright");
@@ -47,13 +49,22 @@ const CURSOR = () => {
   const b = await chromium.launch({ args: ["--force-device-scale-factor=1.25"] });
   const ctx = await b.newContext({ viewport: { width: 1536, height: 864 }, deviceScaleFactor: 1.25 });
   await ctx.addInitScript(CURSOR);
+  await ctx.addInitScript((off) => {
+    try { sessionStorage.setItem("does-welcome-seen", "1"); } catch {}
+    const D = Date;
+    window.Date = class extends D {
+      constructor(...a) { if (a.length) super(...a); else super(D.now() + off); }
+      static now() { return D.now() + off; }
+    };
+  }, Number(process.env.SHIFT_DAYS || 0) * 864e5);
   const DEMO_USER = {
     id: "usr_demo", email: "demo@doesmc.xyz", name: "DOES 데모", bankDepositorName: null, avatar: null,
-    points: 50000, totalCharged: 50000, discordId: "100000000000000001", discordUsername: "does_demo", theme: "dark", tierId: null,
+    points: 200000, totalCharged: 200000, discordId: "100000000000000001", discordUsername: "does_demo", theme: "dark", tierId: null,
     isSubAdmin: false, staffPermissions: [], banned: false, banReason: null, acceptedTermsVersion: "1.0",
     acceptedPrivacyVersion: "1.0", minecraftUuid: null, minecraftName: null, minecraftManual: false, premium: null,
   };
   let demoPoints = DEMO_USER.points;
+  let price = 0;
   await ctx.route("**/api/auth/user/me", (route) =>
     route.request().method() === "GET"
       ? route.fulfill({ json: { user: { ...DEMO_USER, points: demoPoints } } })
@@ -93,9 +104,11 @@ const CURSOR = () => {
   await ctx.route("https://mc-heads.net/**", (route) =>
     route.fulfill({ body: fs.readFileSync(path.join(__dirname, "assets/demo-avatar.png")), contentType: "image/png", headers: { "access-control-allow-origin": "*" } }),
   );
+  // 계절 달력 배너는 영상에 넣지 않는다
+  await ctx.route("**/api/advent", (route) => route.fulfill({ json: { enabled: false } }));
   await ctx.route("**/api/purchase/points", async (route) => {
     const body = route.request().postDataJSON() || {};
-    demoPoints -= 12900;
+    demoPoints -= price;
     await new Promise((r) => setTimeout(r, 700));
     return route.fulfill({
       json: { order: { id: "ord_demo", orderUuid: "DEMO-ORDER", productId: body.productId, dispensedCode: "D3ES-7K2Q-X9M4-TB8R" } },
@@ -165,11 +178,11 @@ const CURSOR = () => {
   };
 
   // 캐시 데우기
-  for (const u of ["https://doesmc.xyz/main", "https://doesmc.xyz/dashboard?tab=products", "https://doesmc.xyz/product/mc-mwkj0pkd5qzy", "https://doesmc.xyz/"]) {
+  for (const u of ["https://doesmc.xyz/main", "https://doesmc.xyz/dashboard?tab=products", "https://doesmc.xyz/dashboard"]) {
     await p.goto(u, { waitUntil: u.endsWith("/main") ? "load" : "networkidle", timeout: 60000 }).catch(() => {});
     await wait(u.endsWith("/main") ? 5000 : 800);
   }
-  await p.goto("https://doesmc.xyz/", { waitUntil: "networkidle", timeout: 60000 }).catch(() => {});
+  await p.goto("https://doesmc.xyz/dashboard", { waitUntil: "networkidle", timeout: 60000 }).catch(() => {});
   await wait(1200);
   await p.mouse.move(mx, my);
 
@@ -184,14 +197,21 @@ const CURSOR = () => {
   await wait(500);
   await glide(1000, 760, 900);
   await wait(400);
-  await glide(768, 575, 700);
-  await wait(600);
+  await wheel(420, 1100);
+  await wait(500);
+  await wheel(-420, 900);
+  await wait(400);
 
   // 2. 웹마크
   mark("world");
   await load(() => p.goto("https://doesmc.xyz/main", { waitUntil: "load", timeout: 60000 }).catch(() => {}));
   await p.mouse.move(mx, my);
+  const plaza = p.getByRole("button", { name: /광장으로/ }).first();
+  await load(() => plaza.waitFor({ state: "visible", timeout: 20000 }).catch(() => {}));
+  await wait(900);
+  await clickEl(plaza);
   await wait(3500);
+  mark("walk");
   await p.locator("canvas").first().focus().catch(() => {});
   await p.keyboard.down("w");
   await wait(1600);
@@ -207,12 +227,13 @@ const CURSOR = () => {
   await wait(600);
 
   // 3. 상점 — 탭 넘기기
-  mark("shop");
+  mark("leave");
   await load(() => p.goto("https://doesmc.xyz/dashboard?tab=products", { waitUntil: "networkidle", timeout: 60000 }).catch(() => {}));
   await p.mouse.move(mx, my);
-  await wait(1200);
+  mark("shop");
+  await wait(1000);
   for (const name of ["마인크래프트 망토", "기타상품", "마인크래프트 계정"]) {
-    const tab = p.getByRole("button", { name: new RegExp(name) }).first();
+    const tab = p.locator("button", { hasText: name }).first();
     if (await tab.count()) { await clickEl(tab); await wait(1100); }
   }
 
@@ -234,16 +255,14 @@ const CURSOR = () => {
 
   // 5. 상품 열기
   mark("product");
-  const target = p.locator('a[href="/product/mc-mwkj0pkd5qzy"]').first();
-  if (!(await clickEl(target))) await clickEl(cards.nth(1));
+  await clickEl(cards.nth(Number(process.env.CARD || 1)));
   await load(() => p.waitForURL(/\/product\//, { timeout: 15000 }).then(() => p.waitForLoadState("networkidle")).catch(() => {}));
   await p.mouse.move(mx, my);
+  price = Number((await p.getByRole("button", { name: /바로구매/ }).first().innerText().catch(() => "")).replace(/[^0-9]/g, ""));
   await wait(1300);
   await glide(768, 560, 600);
   await wheel(420, 1100);
-  await wait(900);
-  await wheel(-420, 900);
-  await wait(500);
+  await wait(1100);
 
   // 6. 바로구매 → 결제 화면
   mark("buy");
@@ -257,19 +276,19 @@ const CURSOR = () => {
 
   // 7. 약관 동의 · 포인트 결제
   mark("pay");
-  const agree = p.locator('input[type="checkbox"]').first();
-  const agreeBox = await agree.boundingBox().catch(() => null);
-  if (agreeBox) await clickAt(agreeBox.x + agreeBox.width / 2, agreeBox.y + agreeBox.height / 2);
-  else await agree.check({ force: true }).catch(() => {});
+  // 체크박스는 화면에서 숨겨 둔 요소라, 글 줄의 왼쪽을 누른다
+  const agreeBox = await p.locator("label", { hasText: "확인했으며" }).first().boundingBox().catch(() => null);
+  if (agreeBox) await clickAt(agreeBox.x + 24, agreeBox.y + agreeBox.height / 2);
   await wait(700);
   const pay = p.getByRole("button", { name: /포인트로/ }).first();
   await clickEl(pay);
-  await load(() => p.getByText("구매 완료").first().waitFor({ timeout: 15000 }).catch(() => {}));
+  await load(() => p.getByText("구매가 완료됐어요").first().waitFor({ timeout: 15000 }).catch(() => {}));
   await wait(600);
   mark("done");
-  await glide(768, 380, 700);
-  await wait(2200);
+  await glide(640, 240, 700);
+  await wait(3900);
 
+  if (process.env.WITH_CHECK) {
   // 8. 코드 확인 페이지에서 16자리 코드 입력
   mark("check");
   await load(() => p.goto("https://doesmc.xyz/check", { waitUntil: "networkidle", timeout: 60000 }).catch(() => {}));
@@ -297,6 +316,7 @@ const CURSOR = () => {
     await wait(500);
   }
   await wait(1800);
+  }
   mark("end");
   await cdp.send("Page.stopScreencast");
   await wait(300);

@@ -3,6 +3,7 @@
  * DOES 상점 시연 영상 (PC) — capture-desktop.cjs 로 녹화한 실제 화면을 브라우저 창에 넣고 설명을 붙여 MP4 로 만든다.
  *   node scripts/brand/shop-demo/capture-desktop.cjs <녹화폴더>
  *   node scripts/brand/shop-demo/render-desktop.mjs <녹화폴더> [출력.mp4]
+ * PART=1/3 처럼 주면 그 구간만 만든다. 세 개를 동시에 돌리고 이어 붙이면 빠르다.
  */
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
@@ -23,16 +24,15 @@ const M = Object.fromEntries(marks.map((m) => [m.name, m.t / 1000]));
 // 원본 구간 → 출력 (speed: 배속)
 const SEGS = [
   { cap: 0, from: 0.3, to: M.world - 0.05, speed: 1 },
-  { cap: 1, from: M.world, to: M.world + 4.4, speed: 4 }, // 월드 불러오는 화면은 빠르게
-  { cap: 1, from: M.world + 4.4, to: M.shop - 0.1, speed: 1 },
-  { cap: 2, from: M.shop + 0.2, to: M.swipe, speed: 1 },
+  { cap: 1, from: M.world, to: M.walk ?? M.world + 4.4, speed: 2.5 }, // 월드 불러오는 화면은 빠르게
+  { cap: 1, from: M.walk ?? M.world + 4.4, to: (M.leave ?? M.shop) - 0.1, speed: 1 },
+  { cap: 2, from: M.shop, to: M.swipe, speed: 1 },
   { cap: 3, from: M.swipe, to: M.product, speed: 1 },
   { cap: 4, from: M.product, to: M.buy, speed: 1 },
   { cap: 5, from: M.buy, to: M.pay, speed: 1 },
   { cap: 6, from: M.pay, to: M.done, speed: 1 },
-  { cap: 7, from: M.done, to: M.check, speed: 1 },
-  { cap: 8, from: M.check, to: M.account, speed: 1 },
-  { cap: 9, from: M.account, to: M.end, speed: 1 },
+  { cap: 7, from: M.done, to: M.check ?? M.end, speed: 1 },
+  ...(M.check ? [{ cap: 8, from: M.check, to: M.account, speed: 1 }, { cap: 9, from: M.account, to: M.end, speed: 1 }] : []),
 ];
 let acc = 0;
 for (const s of SEGS) {
@@ -41,7 +41,8 @@ for (const s of SEGS) {
   s.end = acc;
 }
 const finishAt = acc;
-const total = acc + FINISH;
+// 코드 확인 장면을 따로 이어 붙일 때는 끝을 어둡게 하지 않는다 (아래 total 로 페이드가 걸린다)
+const total = acc + (M.check ? FINISH : 0);
 const caps = [];
 for (let i = 0; i <= 9; i++) {
   const ss = SEGS.filter((s) => s.cap === i);
@@ -95,10 +96,9 @@ const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, de
 await page.goto(pathToFileURL(path.join(here, "stage-desktop.html")).href);
 await page.evaluate(() => window.ready);
 // 결제 화면(바로구매 누른 뒤 1초)부터 확대 · 구매 완료 1.2초 뒤 DM 알림
-const info = { caps, taps, finishAt, total, zooms: [
-  { start: outAt(M.buy + 1.2) ?? 0, end: outAt(M.check) ?? 0, scale: 1.9, x: 768, y: 8 },
-  { start: outAt(M.check + 0.4) ?? 0, end: outAt(M.account) ?? 0, scale: 1.45, x: 768, y: 300 },
-  { start: outAt(M.account + 0.1) ?? 0, end: total + 1, scale: 1.14, x: 768, y: 470 },
+const info = { caps, taps, finishAt, total: M.check ? total : total + 5, zooms: [
+  { start: outAt(M.buy + 1.2) ?? 0, end: outAt(M.check ?? M.end) ?? 0, scale: 1.35, x: 768, y: 40 },
+  ...(M.check && !process.env.NO_CHECK_ZOOM ? [{ start: outAt(M.check + 0.4) ?? 0, end: outAt(M.account) ?? 0, scale: 1.45, x: 768, y: 300 }, { start: outAt(M.account + 0.1) ?? 0, end: total + 1, scale: 1.14, x: 768, y: 470 }] : []),
 ], dmAt: (outAt(M.done) ?? finishAt) + 1.2 };
 const n = Math.round(total * FPS);
 console.log(`total ${total.toFixed(1)}s · ${n} frames`);
@@ -115,14 +115,16 @@ if (process.env.PREVIEW) {
 
 const ff = spawn(
   "ffmpeg",
-  ["-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "png", "-i", "-",
+  ["-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(FPS), "-c:v", "mjpeg", "-i", "-",
     "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", out],
   { stdio: ["pipe", "inherit", "inherit"] },
 );
-for (let f = 0; f < n; f++) {
+// PART="1/3" 이면 그 구간만 소리 없이 만든다 (여러 개를 동시에 돌린 뒤 ffmpeg concat 으로 잇고 음악을 넣는다)
+const [part, parts] = (process.env.PART || "1/1").split("/").map(Number);
+for (let f = Math.round((n * (part - 1)) / parts); f < Math.round((n * part) / parts); f++) {
   const t = f / FPS;
   await page.evaluate(([t, src, info]) => window.renderAt(t, src, info), [t, srcFrame(Math.min(t, finishAt - 0.001)), { ...info, fade: fadeAt(t) }]);
-  const png = await page.screenshot({ type: "png" });
+  const png = await page.screenshot({ type: "jpeg", quality: 96 });
   if (!ff.stdin.write(png)) await new Promise((r) => ff.stdin.once("drain", r));
   if (f % 150 === 0) process.stdout.write(`frame ${f}/${n}\n`);
 }
@@ -131,7 +133,7 @@ await new Promise((r, j) => ff.on("close", (c) => (c === 0 ? r() : j(new Error(`
 await browser.close();
 
 // 배경음악 — 영상 길이에 맞춰 합성해서 AAC 로 넣는다 (--no-music 이면 건너뜀)
-if (!process.argv.includes("--no-music")) {
+if (parts === 1 && !process.argv.includes("--no-music")) {
   const { execFileSync } = await import("node:child_process");
   const { mkdtempSync, copyFileSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");

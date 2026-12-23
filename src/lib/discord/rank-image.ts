@@ -607,7 +607,7 @@ async function receiptData(shopId: string, orderUuid: string) {
     quantity: d.quantity,
     amount: d.amount,
     time: d.time,
-    note: "상품 정보(16자리 코드)는 아래 메시지에서 확인하세요 · doesmc.xyz/check",
+    note: "상품 정보(16자리 코드)는 아래 메시지와 doesmc.xyz 내역에서 볼 수 있어요",
   };
 }
 

@@ -141,6 +141,12 @@ export const MFA_SITE_ORIGIN = LEGACY_SITE_ORIGIN;
 export function currentSiteUrl(url: string) {
   return url.replace(/^https?:\/\/(?:shop\.|www\.)?(?:xn--hq1b35z|도스)\.com(?=[/?#]|$)/i, MFA_SITE_ORIGIN);
 }
+/** 계정 확인 서비스(MFA MARKET) 주소 */
+export const MFA_ACCOUNT_HOST = "acc.doesmc.xyz";
+/** 예전에 저장된 account.도스.com 링크를 지금 주소로 바꾼다 (문장 안에 있어도 된다) */
+export function currentAccountUrl(text: string) {
+  return text.replace(/https?:\/\/account\.(?:xn--hq1b35z|도스)\.com(?=[/?#\s]|$)/gi, `https://${MFA_ACCOUNT_HOST}`);
+}
 /** 인증봇 패널은 OAuth 콜백(예전 주소)과 같은 도메인에 둔다 — 쿠키가 같은 곳에 붙어야 로그인이 유지된다 */
 export const MFA_VERIFY_PANEL_ORIGIN = `${LEGACY_SITE_ORIGIN}/verify`;
 

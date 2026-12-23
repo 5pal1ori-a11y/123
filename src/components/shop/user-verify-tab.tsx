@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, Check, Copy, KeyRound, Search, ShieldCheck, X } from "lucide-react";
+import { currentAccountUrl, MFA_ACCOUNT_HOST } from "@/lib/domain";
 import { parseDelivered } from "./delivered-code";
 import type { UserOrder } from "./user-dashboard-types";
 import { EmptyVoxels } from "./brand";
@@ -10,11 +11,11 @@ import { EmptyVoxels } from "./brand";
 type Entry = { code: string; url: string; orderId: string; productName: string; createdAt: string };
 
 /** 확인 페이지로 열 수 있는 주소 — 계정 확인 서비스(MFA)만 */
-const VERIFY_HOSTS = new Set(["account.xn--hq1b35z.com", "account.도스.com"]);
+const VERIFY_HOSTS = new Set([MFA_ACCOUNT_HOST]);
 
 function safeVerifyUrl(raw: string): string | null {
   try {
-    const u = new URL(raw.trim());
+    const u = new URL(currentAccountUrl(raw.trim()));
     if (u.protocol !== "https:") return null;
     if (!VERIFY_HOSTS.has(u.hostname)) return null;
     return u.toString();
@@ -71,7 +72,7 @@ export function UserVerifyTab({ orders, loggedIn }: { orders: UserOrder[]; logge
     }
     const hit = entries.find((x) => norm(x.code) === norm(q));
     if (hit) setActive(hit);
-    else setErr("내 구매 내역에서 이 코드를 찾지 못했어요. 확인 링크(https://account.도스.com/…)를 붙여 넣어도 돼요.");
+    else setErr("내 구매 내역에서 이 코드를 찾지 못했어요. 확인 링크(https://acc.doesmc.xyz/…)를 붙여 넣어도 돼요.");
   }
 
   async function copy(code: string) {

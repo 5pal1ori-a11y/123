@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Copy } from "lucide-react";
+import { currentAccountUrl } from "@/lib/domain";
 import { shopPath, useShopBase } from "@/lib/shop-nav";
 
 export type ParsedCode = { code: string; url: string | null };
@@ -15,7 +16,7 @@ const URL_RE = /https?:\/\/[^\s]+/i;
  * - 일반 재고: 지급 내용 그대로
  */
 export function parseDelivered(raw: string): ParsedCode[] {
-  const text = raw.replace(/\r/g, "").trim();
+  const text = currentAccountUrl(raw).replace(/\r/g, "").trim();
   if (!text) return [];
   if (/^\s*코드\s*:/m.test(text)) {
     const out: ParsedCode[] = [];

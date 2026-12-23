@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import { currentAccountUrl } from "@/lib/domain";
 import type { License, Order, Shop, ShopSettings } from "@/lib/types";
 
 export function isProduction() {
@@ -60,7 +61,7 @@ export function sanitizeOrder(order: Order, opts?: { includeCode?: boolean; incl
   const { accessToken, dispensedCode, ...rest } = order;
   return {
     ...rest,
-    dispensedCode: opts?.includeCode ? dispensedCode : null,
+    dispensedCode: opts?.includeCode && dispensedCode ? currentAccountUrl(dispensedCode) : null,
     ...(opts?.includeToken && accessToken ? { accessToken } : {}),
   };
 }

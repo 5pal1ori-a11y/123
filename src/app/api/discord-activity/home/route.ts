@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { activityUser } from "@/lib/discord-activity";
+import { currentAccountUrl } from "@/lib/domain";
 import { listProducts, userPremiumPlan } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
     .orders.filter((o) => o.shopId === shop.id && o.userId === user.id)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .slice(0, 15)
-    .map((o) => ({ id: o.orderUuid, product: names.get(o.productId) ?? "상품", amount: o.amount, status: o.status, code: o.status === "dispensed" ? o.dispensedCode : null, at: o.paidAt ?? o.createdAt }));
+    .map((o) => ({ id: o.orderUuid, product: names.get(o.productId) ?? "상품", amount: o.amount, status: o.status, code: o.status === "dispensed" && o.dispensedCode ? currentAccountUrl(o.dispensedCode) : null, at: o.paidAt ?? o.createdAt }));
   return NextResponse.json({
     me: { name: user.name || user.discordUsername || "회원", points: user.points, plan: userPremiumPlan(user), season: season ? { level: season.level, pass: season.pass, claimable: season.claimable } : null, vip: vip?.tier?.name ?? null },
     products,

@@ -2,6 +2,8 @@
  * 문의 AI 가 "그 사람 상황"을 알고 답하도록 — 로그인한 손님의 주문 · 충전 · 진행 중인 거래를 요약하고,
  * 지급 정보 재전송 같은 간단한 처리는 서버가 직접 한다 (모델은 결과만 말한다).
  */
+import { currentAccountUrl } from "@/lib/domain";
+
 const ORDER_KO: Record<string, string> = {
   pending: "결제 대기",
   locked: "결제 확인 중",
@@ -94,7 +96,7 @@ export async function maybeHandleAction(shopId: string, userId: string, query: s
   }
   if (!user.discordId) return { note: `[처리 결과] 디스코드가 연결되지 않아 DM 재전송 불가. 사이트 '내역' 탭에서 지급 정보를 다시 볼 수 있다고 안내할 것. (지급 완료 ${done.length}건)`, say: "디스코드가 연결돼 있지 않아 DM으로는 못 보내요. 사이트 '내역' 탭에서 지급 정보를 다시 볼 수 있어요." };
   const { sendDiscordDm } = await import("@/lib/discord/dm");
-  const body = [`**[DOES] 요청하신 지급 정보를 다시 보내 드려요**`, ...done.map((o) => `\n**${products.get(o.productId) ?? "상품"}** · 주문 ${o.orderUuid.slice(0, 8)}\n\`\`\`\n${(o.dispensedCode ?? "").slice(0, 800)}\n\`\`\``), "\n받은 계정은 비밀번호 · 복구 이메일을 꼭 바꿔 주세요."].join("\n");
+  const body = [`**[DOES] 요청하신 지급 정보를 다시 보내 드려요**`, ...done.map((o) => `\n**${products.get(o.productId) ?? "상품"}** · 주문 ${o.orderUuid.slice(0, 8)}\n\`\`\`\n${currentAccountUrl(o.dispensedCode ?? "").slice(0, 800)}\n\`\`\``), "\n받은 계정은 비밀번호 · 복구 이메일을 꼭 바꿔 주세요."].join("\n");
   const r = await sendDiscordDm(user.discordId, { content: body.slice(0, 1990) }, shopId).catch(() => null);
   const ok = Boolean(r?.ok);
   return ok

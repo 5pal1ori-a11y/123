@@ -143,9 +143,17 @@ export function currentSiteUrl(url: string) {
 }
 /** 계정 확인 서비스(MFA MARKET) 주소 */
 export const MFA_ACCOUNT_HOST = "acc.doesmc.xyz";
-/** 예전에 저장된 account.도스.com 링크를 지금 주소로 바꾼다 (문장 안에 있어도 된다) */
+/** 예전에 저장된 계정 확인 링크(account.도스.com, …/check, workers.dev)를 지금 주소로 바꾼다 (문장 안에 있어도 된다) */
 export function currentAccountUrl(text: string) {
-  return text.replace(/https?:\/\/account\.(?:xn--hq1b35z|도스)\.com(?=[/?#\s]|$)/gi, `https://${MFA_ACCOUNT_HOST}`);
+  return text.replace(
+    /https?:\/\/(?:account\.(?:xn--hq1b35z|도스)\.com|mc-account-delivery\.[a-z0-9-]+\.workers\.dev|(?:(?:www|shop)\.)?(?:xn--hq1b35z\.com|도스\.com|doesmc\.xyz)\/check)(?=[/?#\s]|$)/gi,
+    `https://${MFA_ACCOUNT_HOST}`,
+  );
+}
+/** 연동 API 주소 — 상점 주소만 적혀 있어도 계정 확인 서비스로 보낸다 (상점에는 이 API 가 없다) */
+export function mfaApiOrigin(url: string) {
+  const next = currentAccountUrl(url.trim().replace(/\/+$/, ""));
+  return /^https?:\/\/(?:(?:www|shop)\.)?(?:xn--hq1b35z\.com|도스\.com|doesmc\.xyz)$/i.test(next) ? `https://${MFA_ACCOUNT_HOST}` : next;
 }
 /** 인증봇 패널은 OAuth 콜백(예전 주소)과 같은 도메인에 둔다 — 쿠키가 같은 곳에 붙어야 로그인이 유지된다 */
 export const MFA_VERIFY_PANEL_ORIGIN = `${LEGACY_SITE_ORIGIN}/verify`;

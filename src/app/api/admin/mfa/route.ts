@@ -12,7 +12,7 @@ import {
   unauthorized,
 } from "@/lib/api";
 import { getMfaConfig, mfaFetchStock, refreshMfaStock } from "@/lib/mfa";
-import { currentAccountUrl } from "@/lib/domain";
+import { mfaApiOrigin } from "@/lib/domain";
 import { getMfaStockCache } from "@/lib/mfa-cache";
 import { secretLast4 } from "@/lib/security";
 import { getShopSettings, initStore, listMfaProducts, persistAsync, saveMfaSettings } from "@/lib/store";
@@ -20,7 +20,7 @@ import { getShopSettings, initStore, listMfaProducts, persistAsync, saveMfaSetti
 function snapshot(shopId: string) {
   const s = getShopSettings(shopId);
   return {
-    url: s.mfaApiUrl ? currentAccountUrl(s.mfaApiUrl) : null,
+    url: s.mfaApiUrl ? mfaApiOrigin(s.mfaApiUrl) : null,
     keyHint: secretLast4(s.mfaApiKey),
     configured: Boolean(getMfaConfig(shopId)),
     products: listMfaProducts(shopId).map((p) => ({

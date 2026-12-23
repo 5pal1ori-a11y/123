@@ -17,7 +17,7 @@ import {
   updateProduct,
   usesLocalFulfillment,
 } from "@/lib/store";
-import { currentAccountUrl } from "@/lib/domain";
+import { mfaApiOrigin } from "@/lib/domain";
 import { getMfaStockCache } from "@/lib/mfa-cache";
 import { kvGetJson, kvPutJson, withLock } from "@/lib/world/kv";
 import type { ExternalDelivery, Order } from "@/lib/types";
@@ -46,7 +46,7 @@ export function getMfaConfig(shopId: string): MfaConfig | null {
   const url = s.mfaApiUrl?.trim();
   const key = s.mfaApiKey?.trim();
   if (!url || !key) return null;
-  return { url: currentAccountUrl(url.replace(/\/+$/, "")), key };
+  return { url: mfaApiOrigin(url), key };
 }
 
 /** 서버 자체에 닿지 못했을 때 (도메인 연결이 끊기면 Cloudflare 가 530 을 준다) */

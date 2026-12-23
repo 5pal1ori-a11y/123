@@ -115,7 +115,8 @@ async function askClaude(system: string, user: string): Promise<string | null> {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model, max_tokens: 600, temperature: 0.4, system, messages: [{ role: "user", content: user }] }),
+      // 지금 모델은 temperature 를 받지 않고(400), 생각하는 토큰도 max_tokens 에 들어간다
+      body: JSON.stringify({ model, max_tokens: 4000, output_config: { effort: "low" }, system, messages: [{ role: "user", content: user }] }),
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) {
@@ -249,7 +250,7 @@ function howto(shopId: string, topic: string, settings: ShopSettings) {
     return `쇼핑 탭에서 카테고리 골라 포인트로 구매. 자판기/개별, 자동/수동은 상품마다 다름.\n${catalogSnapshot(shopId)}`;
   }
   if (/랜덤박스|상자|잭팟|gift/.test(t)) {
-    return `랜덤박스는 리더보드 아래 또는 shop.도스.com/gift 에서 하루 한 번. 0~3,000원, 1,200원 이상은 잭팟.`;
+    return `랜덤박스는 리더보드 아래 또는 doesmc.xyz/gift 에서 하루 한 번. 0~3,000원, 1,200원 이상은 잭팟.`;
   }
   return "";
 }
@@ -463,6 +464,13 @@ ${notes}
 
 export { SHOP_FACTS };
 
+/** 채팅 봇용 — 지금 팔고 있는 상품 · 재고 · 공지에서 질문과 맞는 것을 골라 준다 (손님 개인정보는 들어가지 않는다) */
+export function shopKnowledgeFor(shopId: string, query: string) {
+  const hits = mergeHits(shopId, collectSearchQueries(query, []));
+  const guide = howto(shopId, query, getShopSettings(shopId));
+  return [`질문과 맞는 자료:\n${formatHits(hits)}`, guide ? `이용 안내:\n${guide}` : "", `지금 파는 상품:\n${catalogSnapshot(shopId) || "(없음)"}`].filter(Boolean).join("\n\n");
+}
+
 /** 짧은 대화용 — Claude 키가 있으면 Claude, 없으면 Workers AI. 실패하면 null */
 export async function chatCompletion(system: string, user: string, opts: { maxTokens?: number; temperature?: number } = {}): Promise<string | null> {
   const { key, model } = await getAnthropicKey();
@@ -471,7 +479,7 @@ export async function chatCompletion(system: string, user: string, opts: { maxTo
       const res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
-        body: JSON.stringify({ model, max_tokens: opts.maxTokens ?? 300, temperature: opts.temperature ?? 0.9, system, messages: [{ role: "user", content: user }] }),
+        body: JSON.stringify({ model, max_tokens: 4000, output_config: { effort: "low" }, system, messages: [{ role: "user", content: user }] }),
         signal: AbortSignal.timeout(15_000),
       });
       if (res.ok) {

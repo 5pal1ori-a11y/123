@@ -311,6 +311,11 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
       const { handleVipSettingsCommand } = await import("@/lib/discord/vip");
       return handleVipSettingsCommand(shop.slug, actor.roles, perms, opt("카테고리"), opt("매니저역할"));
     }
+    if (name === "질문") {
+      const v = interaction.data?.options?.find((o) => o.name === "내용")?.value;
+      const { handleAskCommand } = await import("@/lib/discord/dosya");
+      return handleAskCommand(shop.id, actor.id, typeof v === "string" ? v : "");
+    }
     if (name === "도스야설정") {
       const { isDiscordAdmin } = await import("@/lib/discord/handlers");
       if (!isDiscordAdmin(getShopSettings(shop.id), actor.roles, perms)) return plainEphemeral("관리자만 바꿀 수 있어요.");

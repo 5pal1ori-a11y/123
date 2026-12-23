@@ -201,9 +201,16 @@ export function AdminMcProductsPanel({
           cache: "no-store",
         });
         const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
           accounts?: { id: number; product: string | null; status: string; email: string; password: string; recovery_email: string | null; recovery_code: string | null; memo: string | null }[];
         };
-        const a = (data.accounts ?? []).find((x) => (x.product ?? "") === base.mfaProduct) ?? null;
+        if (!res.ok || !Array.isArray(data.accounts)) {
+          // 서버에 못 닿은 것과 계정이 없는 것은 다르다
+          const why = data.error || `MFA MARKET 정보를 불러오지 못했어요 (HTTP ${res.status}).`;
+          setEditing((e) => (e && e.id === base.id ? { ...e, invId: null, invNote: why, acct: undefined } : e));
+          return;
+        }
+        const a = data.accounts.find((x) => (x.product ?? "") === base.mfaProduct) ?? null;
         if (!a) {
           setEditing((e) => (e && e.id === base.id ? { ...e, invId: null, invNote: "MFA MARKET 에서 이 계정을 찾지 못했어요.", acct: undefined } : e));
           return;

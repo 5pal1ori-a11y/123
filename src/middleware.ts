@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { customShopDomain, DOES_ADMIN_HOST, DOES_MC_HOST, DOES_ROOT, DOES_SHOP_HOST, getRootDomain, isDoesDomainHost, isManageHost, isMfaSiteHost, isSecurityHost, isTicketHost, isVerifyHost, MFA_VERIFY_HOST, slugFromHost } from "@/lib/domain";
+import { customShopDomain, DOES_ADMIN_HOST, DOES_MC_HOST, DOES_ROOT, DOES_SHOP_HOST, getRootDomain, isDoesDomainHost, isManageHost, isMfaSiteHost, isSecurityHost, isTicketHost, isVerifyHost, MFA_SITE_HOST, MFA_VERIFY_HOST, slugFromHost } from "@/lib/domain";
 import { findShopBySlugEdge } from "@/lib/store-edge";
 import { initStoreKvOnly } from "@/lib/store-init";
 import { refreshSessionCookies } from "@/lib/session-cookie";
@@ -189,12 +189,12 @@ export async function middleware(request: Request) {
   if (hn === DOES_ROOT || hn === `www.${DOES_ROOT}`) {
     if (pathname === "/") return securityHeaders(NextResponse.rewrite(new URL(`/does-intro${url.search}`, request.url)));
     if (pathname === "/does-intro" || !isPage) return securityHeaders(NextResponse.next());
-    return toHost(DOES_SHOP_HOST);
+    return toHost(MFA_SITE_HOST);
   }
   // admin.도스.com → 어드민만 (다른 페이지는 상점으로)
   if (hn === DOES_ADMIN_HOST && isPage) {
     if (pathname === "/") return toHost(DOES_ADMIN_HOST, "/admin");
-    if (!(pathname === "/admin" || pathname.startsWith("/admin/"))) return toHost(DOES_SHOP_HOST);
+    if (!(pathname === "/admin" || pathname.startsWith("/admin/"))) return toHost(MFA_SITE_HOST);
   }
   // shop.도스.com/admin → admin.도스.com
   if (hn === DOES_SHOP_HOST && isPage && (pathname === "/admin" || pathname.startsWith("/admin/"))) return toHost(DOES_ADMIN_HOST);

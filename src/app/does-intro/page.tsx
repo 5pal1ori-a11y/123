@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { isHiddenHref } from "@/lib/hidden-features";
 import { ArrowRight, BadgeCheck, BarChart3, Box, Crown, Gamepad2, KeyRound, Link2, Medal, Search, ShieldCheck, Store } from "lucide-react";
-import { DOES_MC_ORIGIN, MFA_SITE_ORIGIN } from "@/lib/domain";
+import { MFA_SITE_ORIGIN } from "@/lib/domain";
 import { getShopBySlug, initStore, MFA_SHOP_SLUG } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +50,7 @@ export default async function DoesIntroPage() {
           <span className="text-lg font-black tracking-tight">DOES</span>
         </div>
         <nav className="flex items-center gap-2 text-sm">
-          <a href={DOES_MC_ORIGIN} className="hidden rounded-xl px-3 py-2 font-semibold text-slate-300 hover:text-white sm:block">웹마크</a>
+          <a href={`${SHOP}/main`} className="hidden rounded-xl px-3 py-2 font-semibold text-slate-300 hover:text-white sm:block">웹마크</a>
           <a href={DISCORD} className="hidden rounded-xl px-3 py-2 font-semibold text-slate-300 hover:text-white sm:block">디스코드</a>
           <a href={SHOP} className="rounded-xl bg-emerald-500 px-4 py-2 font-bold text-white">상점 가기</a>
         </nav>
@@ -71,7 +71,7 @@ export default async function DoesIntroPage() {
             <a href={SHOP} className="flex items-center gap-1.5 rounded-2xl bg-emerald-500 px-6 py-3.5 text-base font-bold text-white shadow-[0_0_40px_rgba(16,185,129,0.35)]">
               상점 둘러보기 <ArrowRight className="size-4" />
             </a>
-            <a href={DOES_MC_ORIGIN} className="flex items-center gap-1.5 rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 text-base font-bold">
+            <a href={`${SHOP}/main`} className="flex items-center gap-1.5 rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 text-base font-bold">
               <Gamepad2 className="size-4" /> 웹마크 하러 가기
             </a>
           </div>
@@ -118,9 +118,9 @@ export default async function DoesIntroPage() {
               <li>· 계정 여권 QR로 이력과 진품 여부를 누구나 확인</li>
             </ul>
           </div>
-          <a href={DOES_MC_ORIGIN} className="block rounded-3xl border border-white/10 bg-gradient-to-br from-indigo-500/15 to-transparent p-7 transition hover:border-indigo-400/50">
+          <a href={`${SHOP}/main`} className="block rounded-3xl border border-white/10 bg-gradient-to-br from-indigo-500/15 to-transparent p-7 transition hover:border-indigo-400/50">
             <Box className="size-8 text-indigo-300" />
-            <h3 className="mt-3 text-xl font-black">웹마크 · mc.도스.com</h3>
+            <h3 className="mt-3 text-xl font-black">웹마크</h3>
             <p className="mt-3 text-sm text-slate-300">브라우저에서 바로 하는 마인크래프트. 메인 광장에서 친구를 만나고, 야생 서버에서 살아남고, 나만의 섬을 꾸며요. 사고 싶은 계정의 스킨 · 망토를 미리 입어 볼 수도 있어요.</p>
             <p className="mt-4 flex items-center gap-1 text-sm font-bold text-indigo-300">지금 들어가기 <ArrowRight className="size-4" /></p>
           </a>
@@ -129,14 +129,14 @@ export default async function DoesIntroPage() {
         <section className="py-14 text-center">
           <h2 className="text-2xl font-black sm:text-3xl">지금 DOES에 들어와요</h2>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <a href={SHOP} className="rounded-2xl bg-emerald-500 px-6 py-3.5 font-bold text-white">상점 · shop.도스.com</a>
+            <a href={SHOP} className="rounded-2xl bg-emerald-500 px-6 py-3.5 font-bold text-white">상점 바로가기</a>
             <a href={DISCORD} className="rounded-2xl bg-[#5865F2] px-6 py-3.5 font-bold text-white">디스코드 참여</a>
           </div>
         </section>
       </main>
 
       <footer className="relative border-t border-white/5 py-8 text-center text-xs text-slate-500">
-        <p>DOES · 도스.com</p>
+        <p>DOES doesmc.xyz</p>
         <p className="mt-1">
           <a href={`${SHOP}/does-terms`} className="hover:text-slate-300">이용약관</a> · <a href={`${SHOP}/privacy`} className="hover:text-slate-300">개인정보처리방침</a>
         </p>

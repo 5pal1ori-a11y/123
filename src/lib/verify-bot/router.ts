@@ -303,7 +303,36 @@ export async function handleVerifyBotInteraction(interaction: DiscordInteraction
 }
 
 /** 인증 패널의 버튼 — 누른 사람에게 인증 역할을 주고 로그 채널에 남긴다 (본인에게만 답) */
+/** 채널에 남아 있는 인증 패널의 그림이 예전 것(깨진 GIF)이면 누군가 버튼을 누를 때 새 그림으로 바꿔 둔다 */
+async function refreshPanelBanner(interaction: DiscordInteraction) {
+  const msg = interaction.message as { id?: string; channel_id?: string; components?: unknown[] } | undefined;
+  const channelId = msg?.channel_id ?? interaction.channel_id;
+  if (!msg?.id || !channelId || !Array.isArray(msg.components)) return;
+  let changed = false;
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (!node || typeof node !== "object") return node;
+    const n = node as Record<string, unknown>;
+    if (n.type === 12 && Array.isArray(n.items)) {
+      const url = (n.items[0] as { media?: { url?: string } } | undefined)?.media?.url;
+      if (url === VERIFY_PANEL_BANNER) return n;
+      changed = true;
+      return { type: 12, items: [{ media: { url: VERIFY_PANEL_BANNER } }] };
+    }
+    return Array.isArray(n.components) ? { ...n, components: n.components.map(walk) } : n;
+  };
+  const components = walk(msg.components);
+  if (!changed) return;
+  const { doesDiscordEnvAsync } = await import("@/lib/discord/does-env");
+  const { ticketBotRest, withTicketBotToken } = await import("@/lib/ticket-bot/rest");
+  const token = (await doesDiscordEnvAsync()).botToken;
+  if (!token) return;
+  const res = await withTicketBotToken(token, () => ticketBotRest("PATCH", `/channels/${channelId}/messages/${msg.id}`, { components }));
+  if (!res.ok) console.error("[verify] banner refresh failed", res.status);
+}
+
 export async function handleVerifyButton(interaction: DiscordInteraction) {
+  scheduleDiscordBackground(refreshPanelBanner(interaction).catch((err) => console.error("[verify] banner refresh", err)));
   await initVerifyStore();
   const guildId = interaction.guild_id;
   const actor = actorFromInteraction(interaction);

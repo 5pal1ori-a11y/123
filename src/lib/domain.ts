@@ -5,10 +5,10 @@ export function getRootDomain() {
 /**
  * DOES 도메인 — 도스.com (퓨니코드 xn--hq1b35z.com)
  *   도스.com        소개 페이지
- *   shop.도스.com   상점 (기본 주소)
+ *   shop.도스.com   상점
  *   mc.도스.com     웹마크 (/main)
  *   admin.도스.com  어드민 (/admin)
- * 예전 주소 doesmc.xyz 도 그대로 동작한다 (디스코드에 올라간 링크 · 외부 콜백 · 인증봇 OAuth).
+ * 손님에게 보내는 바로가기 · 링크는 전부 doesmc.xyz 로 만든다 (도스.com 주소도 접속은 그대로 된다).
  */
 export const DOES_ROOT = "xn--hq1b35z.com";
 export const DOES_ROOT_LABEL = "도스.com";
@@ -39,7 +39,7 @@ const CUSTOM_SHOP_HOSTS: Record<string, string> = {
 };
 
 const CUSTOM_SHOP_PRIMARY: Record<string, string> = {
-  mfa: DOES_SHOP_HOST,
+  mfa: LEGACY_SITE_HOST,
 };
 
 export function customShopSlug(host: string): string | null {
@@ -134,9 +134,13 @@ export function getOAuthRedirectOrigin(fallbackOrigin?: string) {
   return fallbackOrigin ?? "http://localhost:3000";
 }
 
-export const MFA_SITE_HOST = DOES_SHOP_HOST;
+export const MFA_SITE_HOST = LEGACY_SITE_HOST;
 export const MFA_VERIFY_HOST = "verify.doesmc.xyz";
-export const MFA_SITE_ORIGIN = `https://${DOES_SHOP_HOST}`;
+export const MFA_SITE_ORIGIN = LEGACY_SITE_ORIGIN;
+/** 저장돼 있던 예전 바로가기(shop.도스.com)를 지금 주소로 바꾼다 */
+export function currentSiteUrl(url: string) {
+  return url.replace(/^https?:\/\/(?:shop\.|www\.)?(?:xn--hq1b35z|도스)\.com(?=[/?#]|$)/i, MFA_SITE_ORIGIN);
+}
 /** 인증봇 패널은 OAuth 콜백(예전 주소)과 같은 도메인에 둔다 — 쿠키가 같은 곳에 붙어야 로그인이 유지된다 */
 export const MFA_VERIFY_PANEL_ORIGIN = `${LEGACY_SITE_ORIGIN}/verify`;
 
@@ -159,7 +163,7 @@ export function isMfaSiteHost(host: string): boolean {
  */
 export function mfaOAuthOrigin(requestOrigin?: string | null) {
   try {
-    if (requestOrigin && isDoesDomainHost(new URL(requestOrigin).hostname)) return MFA_SITE_ORIGIN;
+    if (requestOrigin && isDoesDomainHost(new URL(requestOrigin).hostname)) return `https://${DOES_SHOP_HOST}`;
   } catch {
     /* 아래 */
   }

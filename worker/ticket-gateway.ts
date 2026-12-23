@@ -30,6 +30,7 @@ export class TicketGateway extends DurableObject<Env> {
   private lastAck = 0;
   private connecting = false;
   private refusedUntil = 0;
+  private botId = "";
   /** 같은 채널은 한 번에 하나씩 — 답하는 동안 들어온 메시지는 마지막 것만 이어서 넘긴다 */
   private busy = new Set<string>();
   private queued = new Map<string, MessageEvent>();
@@ -180,6 +181,7 @@ export class TicketGateway extends DurableObject<Env> {
       return;
     }
     if (frame.op === 0 && frame.t === "READY") {
+      this.botId = (frame.d as { user?: { id?: string } } | undefined)?.user?.id ?? "";
       console.log("ticket gateway ready", this.channels.size);
       return;
     }
@@ -191,12 +193,17 @@ export class TicketGateway extends DurableObject<Env> {
       guild_id?: string;
       content?: string;
       author?: { id?: string; bot?: boolean };
+      referenced_message?: { content?: string; author?: { id?: string } } | null;
       webhook_id?: string;
     };
     if (!d?.channel_id || !d.guild_id || !d.id) return;
     if (d.author?.bot || d.webhook_id || !d.author?.id) return;
     if (!this.channels.has(d.channel_id)) {
-      if (this.config?.chat && DOSYA_RE.test(d.content ?? "")) {
+      // "도스야 ~" 로 부르거나, 봇을 멘션하거나, 봇이 채팅으로 한 말에 답장하면 (구매 로그 같은 패널 답장은 제외)
+      const called =
+        DOSYA_RE.test(d.content ?? "") ||
+        (!!this.botId && (new RegExp(`<@!?${this.botId}>`).test(d.content ?? "") || (d.referenced_message?.author?.id === this.botId && !!d.referenced_message.content?.trim())));
+      if (this.config?.chat && called) {
         this.ctx.waitUntil(this.forward({ op: "chat", guildId: d.guild_id, channelId: d.channel_id, messageId: d.id, authorId: d.author.id, content: (d.content ?? "").slice(0, 1000) }));
       }
       return;

@@ -96,9 +96,7 @@ html body *:not(code):not(pre):not(kbd):not(samp) {
   z-index: -1;
   background:
     radial-gradient(circle at 50% 46%, rgba(74, 237, 217, 0.16), transparent 55%),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 22px),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 22px),
-    linear-gradient(180deg, #121b27, #070a10);
+    linear-gradient(180deg, #13202e, #0a1019);
 }
 .dmine-tag {
   display: inline-flex;
@@ -116,15 +114,42 @@ html body *:not(code):not(pre):not(kbd):not(samp) {
   bottom: -46px;
   left: 50%;
   width: 160px;
-  height: 8px;
+  height: 10px;
   transform: translateX(-50%);
-  border: 2px solid #000;
-  background: #2a2a2a;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
 }
 .dmine-bar span {
   display: block;
   height: 100%;
-  background: linear-gradient(180deg, #8ff5e8, #2cb5a5);
+  border-radius: 99px;
+  background: #58d3ec;
+}
+.dmine-gem {
+  position: relative;
+}
+.dmine-gem.is-empty {
+  filter: saturate(0.25) brightness(0.8);
+}
+.dmine-tw {
+  position: absolute;
+  color: #fff;
+  animation: dmine-tw 2.4s ease-in-out infinite;
+}
+@keyframes dmine-tw {
+  0%, 100% { transform: scale(0.35); opacity: 0.25; }
+  50% { transform: scale(1); opacity: 1; }
+}
+.gem2d-shine {
+  animation: gem2d-shine 3.6s ease-in-out infinite;
+}
+@keyframes gem2d-shine {
+  0%, 55% { translate: 0 0; }
+  100% { translate: 210px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dmine-tw, .gem2d-shine { animation: none; }
 }
 .dmine-shadow {
   width: 90px;
@@ -2956,4 +2981,13 @@ html body .mcw .mcw-gui :is(*):not(code):not(pre):not(samp) { font-family: "Pret
 }
 @media (prefers-reduced-motion: reduce) {
   .mcw-choice, .mcw-choice-card { animation: none; }
+}
+
+.dmine .dmine-next,
+.dmine .dmine-next span {
+  color: #dfe8f2 !important;
+}
+.dmine .dmine-next {
+  border-color: #2b3a4d !important;
+  background: #0f1722 !important;
 }

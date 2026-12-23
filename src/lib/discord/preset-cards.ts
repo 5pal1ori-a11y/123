@@ -49,7 +49,7 @@ const FIXED: Record<string, Preset> = {
   giveaway: { pill: "이벤트", tag: "진행 중", title: "경품 이벤트", big: "참여", action: "버튼을 눌러 참여해 주세요", decor: "star" },
   "giveaway-end": { pill: "이벤트", tag: "종료", title: "경품 이벤트가 끝났어요", big: "발표", action: "당첨자를 확인해 주세요", decor: "star" },
   verify: { pill: "인증", tag: "인증하기", title: "버튼 한 번으로 인증하고 채널 열기", big: "인증", action: "인증하면 모든 채널이 열려요", decor: "shield" },
-  banner: { pill: "DOES", tag: "DOES", title: "마인크래프트 상점", big: "DOES", action: "shop.도스.com", decor: "box" },
+  banner: { pill: "DOES", tag: "DOES", title: "마인크래프트 상점", big: "DOES", action: "doesmc.xyz", decor: "box" },
   "admin-online": { pill: "서버 상태", tag: "접속 중", title: "관리자가 접속해 있어요", big: "온라인", action: "문의하면 바로 답해 드려요", decor: "shield" },
   "admin-idle": { pill: "서버 상태", tag: "자리 비움", title: "관리자가 잠시 자리를 비웠어요", big: "자리 비움", action: "돌아오면 답해 드려요", decor: "shield" },
   "admin-offline": { pill: "서버 상태", tag: "오프라인", title: "관리자가 접속해 있지 않아요", big: "오프라인", action: "남겨 주시면 확인 후 답해 드려요", decor: "shield" },
@@ -76,7 +76,10 @@ export function presetCardData(file: string) {
   return { kind: "log_card", user: "DOES", time: "", chip: "", unit: "", ...p };
 }
 
+/** 그림이 바뀌거나 디스코드가 깨진 그림을 기억하고 있을 때 올린다 — 주소가 달라져야 디스코드가 새로 가져간다 */
+export const CARD_VERSION = 2;
+
 /** 고정 카드 주소 */
 export function presetCardUrl(name: string, n?: number) {
-  return `${ASSET_ORIGIN}/api/discord/card/${name}${n != null ? `-${Math.max(0, Math.floor(n))}` : ""}.gif`;
+  return `${ASSET_ORIGIN}/api/discord/card/${name}${n != null ? `-${Math.max(0, Math.floor(n))}` : ""}.gif?v=${CARD_VERSION}`;
 }

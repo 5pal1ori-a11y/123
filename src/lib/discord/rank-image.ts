@@ -954,7 +954,7 @@ export async function welcomeCardUrl(shopId: string, slug: string, guildId: stri
 
 /** 고정 카드 (preset-cards) — 한 번 그리면 KV 에 둔다 */
 export function renderPresetCard(file: string, d: unknown) {
-  return cachedPng(`preset:${file}`, () => postRender(d));
+  return cachedPng(`preset2:${file}`, () => postRender(d));
 }
 
 /** 고정 카드를 못 그렸을 때 이유 (워커 상태와 오류 첫 줄) — 고정 카드는 공개 그림이라 그대로 보여 줘도 된다 */

@@ -48,12 +48,26 @@ export function getMfaConfig(shopId: string): MfaConfig | null {
   return { url: url.replace(/\/+$/, ""), key };
 }
 
+/** 서버 자체에 닿지 못했을 때 (도메인 연결이 끊기면 Cloudflare 가 530 을 준다) */
+function mfaDownMessage(url: string, status?: number) {
+  let host = url;
+  try {
+    host = new URL(url).hostname.replace("xn--hq1b35z.com", "도스.com");
+  } catch {
+    /* 주소 그대로 */
+  }
+  const why = status === 530 ? "도메인 연결(DNS)이 끊겨 있어요" : "서버가 응답하지 않아요";
+  return `MFA MARKET(${host})에 연결할 수 없어요. ${why}${status ? ` (HTTP ${status})` : ""}`;
+}
+
 async function call<T>(
   cfg: MfaConfig,
   path: string,
   init?: { method?: string; body?: unknown },
 ): Promise<{ status: number; data: T & { ok?: boolean; error?: string } }> {
-  const res = await fetch(`${cfg.url}${path}`, {
+  let res: Response;
+  try {
+    res = await fetch(`${cfg.url}${path}`, {
     method: init?.method ?? "GET",
     headers: {
       authorization: `Bearer ${cfg.key}`,
@@ -61,12 +75,16 @@ async function call<T>(
     },
     body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
     signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
+    });
+  } catch (err) {
+    console.error("[mfa] connect failed", path, String(err));
+    return { status: 502, data: { ok: false, error: mfaDownMessage(cfg.url) } as T & { ok?: boolean; error?: string } };
+  }
   let data: T & { ok?: boolean; error?: string };
   try {
     data = (await res.json()) as T & { ok?: boolean; error?: string };
   } catch {
-    data = { ok: false, error: `MFA MARKET 응답 오류 (HTTP ${res.status})` } as T & { ok?: boolean; error?: string };
+    data = { ok: false, error: res.status >= 520 ? mfaDownMessage(cfg.url, res.status) : `MFA MARKET 응답 오류 (HTTP ${res.status})` } as T & { ok?: boolean; error?: string };
   }
   return { status: res.status, data };
 }

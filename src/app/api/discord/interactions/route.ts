@@ -172,6 +172,14 @@ function needsSyncModalResponse(interaction: DiscordInteraction) {
   );
 }
 
+/** DB 를 처음 받느라 늦으면 기다리지 않는다 — 3초 안에 '처리 중' 이라도 보내는 게 먼저 */
+function chargeModalInTime(interaction: DiscordInteraction) {
+  return Promise.race([
+    chargeNeedsDepositorModal(interaction).catch(() => false),
+    new Promise<boolean>((r) => setTimeout(() => r(false), 1200)),
+  ]);
+}
+
 /** /충전 금액 — 입금자명을 아직 안 정한 이용자는 모달을 바로 띄워야 한다 */
 async function chargeNeedsDepositorModal(interaction: DiscordInteraction) {
   if (interaction.type !== InteractionType.APPLICATION_COMMAND || interaction.data?.name !== "충전") return false;
@@ -453,7 +461,7 @@ export async function POST(request: Request) {
   }
 
   // Modal open must be a direct type-9 response (cannot defer)
-  if (needsSyncModalResponse(interaction) || (await chargeNeedsDepositorModal(interaction))) {
+  if (needsSyncModalResponse(interaction) || (await chargeModalInTime(interaction))) {
     try {
       return NextResponse.json(await respondSyncInTime(interaction));
     } catch (err) {

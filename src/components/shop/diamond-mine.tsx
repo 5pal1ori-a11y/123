@@ -1,18 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Loader2, Pickaxe } from "lucide-react";
 import { shopHeaders } from "@/lib/shop-client";
 import { useShopUser } from "@/components/shop/user-context";
 import { cn, formatKRW } from "@/lib/utils";
-import { crackUrl, diamondUrl, pickaxeUrl, textureUrl, totemUrl } from "@/components/world/pixel-art";
+import { totemUrl } from "@/components/world/pixel-art";
+import { Gem2D, OreRock2D, Pickaxe2D, SHARDS, Twinkle } from "./gem-2d";
 import { NextBoxCountdown, type GiftState } from "./random-box-gift";
 
 type Phase = "ready" | "mining" | "broken" | "totem" | "result";
 
 const MINE_MS = 1500;
-const CUBE = 148;
 
 const TOTEM_COLORS = ["#7cfc6a", "#c8f45a", "#f7e14a", "#3fd65a", "#fff59d", "#a3e635"];
 const TOTEM_PARTICLES = Array.from({ length: 56 }, (_, i) => {
@@ -26,14 +26,6 @@ const TOTEM_PARTICLES = Array.from({ length: 56 }, (_, i) => {
     delay: 0.15 + ((i * 13) % 20) * 0.045,
   };
 });
-
-const CHIPS = Array.from({ length: 16 }, (_, i) => ({
-  bx: (i % 4) * 33.3,
-  by: Math.floor(i / 4) * 33.3,
-  x: ((i % 4) - 1.5) * 46 + ((i * 17) % 13) - 6,
-  y: -60 - ((i * 29) % 60),
-  r: ((i * 71) % 360) - 180,
-}));
 
 export function useCountUp(target: number, active: boolean, reduce: boolean | null) {
   const [v, setV] = useState(0);
@@ -96,47 +88,15 @@ export function blip(kind: "dig" | "break" | "totem") {
   }
 }
 
-function OreCube({ progress, shaking, gone }: { progress: number; shaking: boolean; gone: boolean }) {
-  const ore = textureUrl("diamond_ore");
-  const stage = progress > 0 ? Math.min(9, Math.floor(progress * 10)) : -1;
-  const crack = stage >= 0 ? crackUrl(stage) : null;
-  const bg = crack ? `url(${crack}), url(${ore})` : `url(${ore})`;
-  const face = (transform: string, shade: number) => (
-    <div
-      className="absolute inset-0"
-      style={{
-        transform,
-        backgroundImage: bg,
-        backgroundSize: "100% 100%",
-        imageRendering: "pixelated",
-        boxShadow: `inset 0 0 0 ${CUBE}px rgba(0,0,0,${shade})`,
-        backfaceVisibility: "hidden",
-      }}
-    />
-  );
+function Ore({ progress, shaking, gone }: { progress: number; shaking: boolean; gone: boolean }) {
   return (
-    <div style={{ perspective: 900 }} className="relative" aria-hidden>
-      <motion.div
-        animate={gone ? { scale: 0, opacity: 0 } : shaking ? { x: [0, -2, 2, -1, 0], y: [0, 1, -1, 0] } : { y: [0, -6, 0] }}
-        transition={
-          gone
-            ? { duration: 0.12 }
-            : shaking
-              ? { duration: 0.18, repeat: Infinity }
-              : { duration: 3.2, repeat: Infinity, ease: "easeInOut" }
-        }
-        style={{ width: CUBE, height: CUBE, transformStyle: "preserve-3d" }}
-      >
-        <div
-          className="relative size-full"
-          style={{ transformStyle: "preserve-3d", transform: "rotateX(-24deg) rotateY(-38deg)" }}
-        >
-          {face(`translateZ(${CUBE / 2}px)`, 0.18)}
-          {face(`rotateY(90deg) translateZ(${CUBE / 2}px)`, 0.36)}
-          {face(`rotateX(90deg) translateZ(${CUBE / 2}px)`, 0)}
-        </div>
-      </motion.div>
-    </div>
+    <motion.div
+      aria-hidden
+      animate={gone ? { scale: 0.5, opacity: 0 } : shaking ? { x: [0, -3, 3, -2, 0], y: [0, 1, -1, 0] } : { y: [0, -6, 0] }}
+      transition={gone ? { duration: 0.14 } : shaking ? { duration: 0.18, repeat: Infinity } : { duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
+    >
+      <OreRock2D progress={progress} />
+    </motion.div>
   );
 }
 
@@ -304,9 +264,6 @@ export function DiamondMine({
   const amount = status?.amount ?? 0;
   const jackpot = Boolean(status?.jackpot);
   const display = useCountUp(amount, phase === "result", reduce);
-  const pick = useMemo(() => (mounted ? pickaxeUrl() : ""), [mounted]);
-  const diamond = useMemo(() => (mounted ? diamondUrl() : ""), [mounted]);
-  const oreChip = useMemo(() => (mounted ? textureUrl("diamond_ore") : ""), [mounted]);
 
   const startHold = (e: React.PointerEvent) => {
     if (phase !== "mining") return;
@@ -346,57 +303,56 @@ export function DiamondMine({
             animate={{ scale: 1, opacity: 1 }}
             transition={{ type: "spring", stiffness: 260, damping: 18 }}
           >
-            <motion.img
-              src={diamond}
-              alt=""
-              style={{ width: 120, height: 120, imageRendering: "pixelated" }}
-              animate={reduce ? undefined : { y: [0, -10, 0], rotate: [0, 4, -4, 0] }}
-              transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
-            />
+            <motion.div
+              animate={reduce ? undefined : { y: [0, -8, 0] }}
+              transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
+              className={cn("dmine-gem", !(amount > 0) && "is-empty")}
+            >
+              <Gem2D size={156} />
+              <Twinkle size={26} className="dmine-tw" style={{ right: -14, top: -8 }} />
+              <Twinkle size={16} className="dmine-tw" style={{ left: -12, top: 34, animationDelay: "-0.9s" }} />
+              <Twinkle size={13} className="dmine-tw" style={{ right: 8, bottom: 14, animationDelay: "-1.6s" }} />
+            </motion.div>
             <div className="dmine-shadow" />
           </motion.div>
         ) : (
           <div className="relative grid place-items-center">
-            <OreCube progress={progress} shaking={holding} gone={phase !== "ready" && phase !== "mining"} />
+            <Ore progress={progress} shaking={holding} gone={phase !== "ready" && phase !== "mining"} />
             {phase === "broken" || phase === "totem"
-              ? CHIPS.map((c, i) => (
-                  <motion.span
+              ? SHARDS.map((c, i) => (
+                  <motion.svg
                     key={i}
+                    viewBox="0 0 20 20"
+                    width={c.s}
+                    height={c.s}
                     className="absolute block"
-                    style={{
-                      width: 16,
-                      height: 16,
-                      backgroundImage: `url(${oreChip})`,
-                      backgroundSize: "400% 400%",
-                      backgroundPosition: `${c.bx}% ${c.by}%`,
-                      imageRendering: "pixelated",
-                    }}
                     initial={{ x: 0, y: 0, opacity: 1, rotate: 0 }}
-                    animate={{ x: c.x, y: [0, c.y, c.y + 160], opacity: [1, 1, 0], rotate: c.r }}
+                    animate={{ x: c.x, y: [0, c.y, c.y + 130], opacity: [1, 1, 0], rotate: c.r }}
                     transition={{ duration: 0.9, ease: "easeOut" }}
-                  />
+                  >
+                    <polygon points={c.points} fill={c.fill} />
+                  </motion.svg>
                 ))
               : null}
             {phase === "broken" ? (
-              <motion.img
-                src={diamond}
-                alt=""
+              <motion.div
                 className="absolute"
-                style={{ width: 56, height: 56, imageRendering: "pixelated" }}
                 initial={{ y: 0, scale: 0.3, opacity: 0 }}
-                animate={{ y: [0, -50, 10], scale: 1, opacity: 1, rotate: [0, 180, 360] }}
-                transition={{ duration: 0.8, ease: "easeOut" }}
-              />
+                animate={{ y: [0, -46, 0], scale: [0.3, 1.1, 1], opacity: 1 }}
+                transition={{ duration: 0.7, ease: "easeOut" }}
+              >
+                <Gem2D size={110} />
+              </motion.div>
             ) : null}
             {phase === "mining" ? (
-              <motion.img
-                src={pick}
-                alt=""
+              <motion.div
                 className="pointer-events-none absolute"
-                style={{ width: 84, height: 84, right: -64, top: -30, imageRendering: "pixelated", transformOrigin: "20% 85%" }}
-                animate={holding ? { rotate: [0, -55, 0] } : { rotate: [0, -12, 0] }}
+                style={{ right: -62, top: -34, transformOrigin: "15% 88%" }}
+                animate={holding ? { rotate: [0, -48, 0] } : { rotate: [0, -10, 0] }}
                 transition={holding ? { duration: 0.23, repeat: Infinity } : { duration: 1.4, repeat: Infinity }}
-              />
+              >
+                <Pickaxe2D />
+              </motion.div>
             ) : null}
             {phase === "mining" ? (
               <div className="dmine-bar" aria-hidden>
@@ -425,7 +381,7 @@ export function DiamondMine({
                   ? `포인트가 들어왔어요. 잔액 ${formatKRW(status.balance)}`
                   : "이번엔 빈 원석이었어요. 출석은 기록됐어요!"}
             </p>
-            <NextBoxCountdown className="!border-[#2b3a4d] !bg-[#0f1722]" />
+            <NextBoxCountdown className="dmine-next" />
           </motion.div>
         ) : (
           <motion.div key="hint" className="relative flex flex-col items-center gap-2 text-center" exit={{ opacity: 0 }}>

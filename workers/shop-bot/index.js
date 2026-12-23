@@ -396,9 +396,9 @@ async function resultGifUrl(state, payload) {
   try {
     const enc = new TextEncoder();
     const k = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode("gif4:" + payload)));
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode("gif5:" + payload)));
     const sig = [...mac.slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    return `https://vendix.team/api/discord/gif/${payload}-${sig}.gif`;
+    return `https://doesmc.xyz/api/discord/gif/${payload}-${sig}.gif`;
   } catch {
     return null;
   }
@@ -2223,12 +2223,12 @@ async function callVendix(env, interaction) {
   const payload = structuredClone(interaction);
   if (payload.data?.name === "\uC790\uD310\uAE30\uC124\uC815") payload.data.name = "\uC124\uC815";
   if (payload.data?.name === "\uC778\uC99D\uBCF5\uAD6C") payload.data.name = "\uBCF5\uAD6C";
-  const res = await fetch("https://vendix.team/api/discord/internal", {
+  const res = await fetch("https://doesmc.xyz/api/discord/internal", {
     method: "POST",
     headers: {
       "content-type": "application/json",
       "x-does-forward": env.DOES_FORWARD_KEY,
-      origin: "https://vendix.team"
+      origin: "https://doesmc.xyz"
     },
     body: JSON.stringify(payload)
   });
@@ -2253,7 +2253,7 @@ function ownedByBot(interaction) {
 }
 __name(ownedByBot, "ownedByBot");
 async function proxyToVendix(signature, timestamp, body) {
-  const res = await fetch("https://vendix.team/api/discord/interactions", {
+  const res = await fetch("https://doesmc.xyz/api/discord/interactions", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -2262,14 +2262,59 @@ async function proxyToVendix(signature, timestamp, body) {
     },
     body
   });
-  return new Response(await res.text(), {
-    status: res.status,
-    headers: { "content-type": res.headers.get("content-type") || "application/json" }
-  });
+  if (!res.ok) throw new Error(`vendix ${res.status}`);
+  return res.json();
 }
 __name(proxyToVendix, "proxyToVendix");
+// 디스코드는 3초 안에 첫 응답이 없으면 "The application didn't respond in time" 을 띄운다.
+// 사이트나 저장소가 잠에서 깨는 중이라 늦으면 '처리 중' 을 먼저 보내고, 결과가 오면 그 메시지를 고친다.
+var REPLY_BUDGET_MS = 2000;
+var LATE = Symbol("late");
+function lateAfter(started) {
+  return new Promise((r) => setTimeout(() => r(LATE), Math.max(0, REPLY_BUDGET_MS - (Date.now() - started))));
+}
+__name(lateAfter, "lateAfter");
+var PUBLIC_WHEN_LATE = /* @__PURE__ */ new Set(["자판기", "인증", "인증하기", "추천인", "재고요청", "출석상점", "출석", "도박"]);
+function answerLate(ctx, interaction, work, own) {
+  if (interaction.type === 4) {
+    ctx.waitUntil(work.catch(() => null));
+    return Response.json({ type: 8, data: { choices: [] } });
+  }
+  ctx.waitUntil((async () => {
+    try {
+      const json = await work;
+      if (json?.type === 9) {
+        await editOriginal(interaction, { content: "준비가 끝났어요. 한 번만 다시 눌러 주세요." });
+      } else if (json?.type === 5 || json?.type === 6) {
+        // 5 는 그쪽에서 @original 을 이어서 고친다. 봇의 6(버튼 확인만)은 따로 고치지 않으므로 여기서 닫는다
+        if (own && json.type === 6) await editOriginal(interaction, { content: "처리했어요." });
+      } else if (json?.data) {
+        await editOriginal(interaction, json.data);
+      } else {
+        await editOriginal(interaction, { content: "처리하지 못했어요. 잠시 후 다시 시도해 주세요." });
+      }
+    } catch (err) {
+      console.error("[late]", err);
+      await editOriginal(interaction, { content: "처리하지 못했어요. 잠시 후 다시 시도해 주세요." }).catch(() => null);
+    }
+  })());
+  return defer(!(interaction.type === 2 && PUBLIC_WHEN_LATE.has(interaction.data?.name)));
+}
+__name(answerLate, "answerLate");
+async function answerInTime(ctx, interaction, work, started) {
+  const res = await Promise.race([work.then((v) => v, (err) => {
+    console.error("[proxy]", err);
+    return null;
+  }), lateAfter(started)]);
+  if (res === LATE) return answerLate(ctx, interaction, work, false);
+  if (res) return Response.json(res);
+  if (interaction.type === 4) return Response.json({ type: 8, data: { choices: [] } });
+  return Response.json(replyText("지금은 처리하지 못했어요. 잠시 후 다시 시도해 주세요."));
+}
+__name(answerInTime, "answerInTime");
 var index_default = {
   async fetch(request, env, ctx) {
+    const started = Date.now();
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/internal/shop-totals") {
       if (!env.DOES_FORWARD_KEY || request.headers.get("x-does-forward") !== env.DOES_FORWARD_KEY) {
@@ -2313,8 +2358,7 @@ var index_default = {
     if (interaction.type === 1) return Response.json({ type: 1 });
     if (interaction.type === 2 && isVendixCommand(interaction) && env.DOES_FORWARD_KEY) {
       if (needsModal(interaction)) {
-        const json = await callVendix(env, interaction);
-        if (json) return Response.json(json);
+        return answerInTime(ctx, interaction, callVendix(env, interaction), started);
       } else {
         ctx.waitUntil((async () => {
           try {
@@ -2344,16 +2388,18 @@ var index_default = {
     }
     if (!ownedByBot(interaction)) {
       try {
-        return await proxyToVendix(signature, timestamp, body);
+        return await answerInTime(ctx, interaction, proxyToVendix(signature, timestamp, body), started);
       } catch (err) {
         console.error("[does-proxy]", err);
       }
     }
     const state = env.BOT_STATE.getByName("main");
-    const result = await state.handle(interaction);
+    const work = state.handle(interaction);
+    const result = await Promise.race([work, lateAfter(started)]);
+    if (result === LATE) return answerLate(ctx, interaction, work, true);
     // /출석 · /도박: '여는 중…' 을 5초 보여 준 뒤 결과로 바꾼다 (결과 그림이 있는 응답만)
     const cmdName = interaction.type === 2 ? interaction.data?.name : "";
-    const SUSPENSE = { "\uCD9C\uC11D": ["<a:does_gift:1572041087290183740> \uCD9C\uC11D \uC0C1\uC790\uB97C \uC5EC\uB294 \uC911\u2026", "https://doesmc.xyz/brand/suspense-checkin-3d.gif"], "\uB3C4\uBC15": ["<a:does_jackpot:1572041094919884830> \uC2AC\uB86F\uC744 \uB3CC\uB9AC\uB294 \uC911\u2026", "https://doesmc.xyz/brand/suspense-gamble-3d.gif"] };
+    const SUSPENSE = { "\uCD9C\uC11D": ["<a:does_gift:1572041087290183740> \uCD9C\uC11D \uC0C1\uC790\uB97C \uC5EC\uB294 \uC911\u2026", "https://doesmc.xyz/api/discord/card/checkin-wait.gif?v=2"], "\uB3C4\uBC15": ["<a:does_jackpot:1572041094919884830> \uC2AC\uB86F\uC744 \uB3CC\uB9AC\uB294 \uC911\u2026", "https://doesmc.xyz/api/discord/card/gamble-wait.gif?v=2"] };
     const sus = SUSPENSE[cmdName];
     if (sus && result?.type === 4 && result.data && JSON.stringify(result.data.components ?? []).includes('"type":12')) {
       ctx.waitUntil((async () => {

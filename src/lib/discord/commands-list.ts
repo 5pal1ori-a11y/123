@@ -212,7 +212,7 @@ export const VENDIX_DISCORD_COMMANDS = [
       { name: "규칙채널", description: "규칙·이용약관 채널", type: 7, channel_types: [0, 5], required: false },
       { name: "구매채널", description: "자판기·구매 채널", type: 7, channel_types: [0, 5], required: false },
       { name: "문의채널", description: "문의 채널", type: 7, channel_types: [0, 5], required: false },
-      { name: "웹사이트", description: "웹사이트 열기 버튼 주소 (비우면 shop.도스.com)", type: 3, required: false },
+      { name: "웹사이트", description: "웹사이트 열기 버튼 주소 (비우면 doesmc.xyz)", type: 3, required: false },
       { name: "입장로그", description: "입장 로그 카드(프로필 · 가입일 · 입장 시각 · ID)를 올릴 채널", type: 7, channel_types: [0, 5], required: false },
     ],
   },
@@ -346,6 +346,12 @@ export const VENDIX_DISCORD_COMMANDS = [
       { name: "카테고리", description: "VIP 전용 채널을 만들 카테고리", type: 7, channel_types: [4], required: false },
       { name: "매니저역할", description: "VIP 채널에 같이 들어갈 · 호출될 역할", type: 8, required: false },
     ],
+  },
+  {
+    name: "질문",
+    description: "상품, 재고, 충전, 내 주문까지 AI에게 바로 물어봅니다 (나만 보여요)",
+    type: 1,
+    options: [{ name: "내용", description: "궁금한 것을 적어 주세요", type: 3, required: true, max_length: 500 }],
   },
   {
     name: "도스야설정",

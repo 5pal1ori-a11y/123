@@ -3,7 +3,7 @@
  * 여기서 환영 패널(GIF · 몇 번째 멤버 · 처음 오셨나요? · 웹사이트 열기)을 정해 둔 채널에 올린다.
  */
 import { presetCardUrl } from "@/lib/discord/preset-cards";
-import { MFA_SITE_ORIGIN, ASSET_ORIGIN } from "@/lib/domain";
+import { currentSiteUrl, MFA_SITE_ORIGIN, ASSET_ORIGIN } from "@/lib/domain";
 import { appEmoji } from "@/lib/discord/app-emojis";
 import {
   actionRow,
@@ -111,7 +111,7 @@ export function welcomePanel(
   }
   kids.push(
     separator(true, 1),
-    actionRow(button({ label: "웹사이트 열기", url: cfg.siteUrl || DEFAULT_SITE })),
+    actionRow(button({ label: "웹사이트 열기", url: currentSiteUrl(cfg.siteUrl || DEFAULT_SITE) })),
   );
 
   return {

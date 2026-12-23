@@ -4,7 +4,7 @@ import { VoxelCube } from "./brand";
  * 장식은 빈 이미지 자리, 홈 환영 영역, 빈 상태에만 쓴다.
  */
 
-const ACCENT = "#7257E8";
+const ACCENT = "var(--does)";
 
 function hash(seed: string) {
   let h = 2166136261;

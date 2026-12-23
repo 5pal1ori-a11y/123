@@ -56,10 +56,10 @@ export function Geo3D({ className = "" }: { className?: string }) {
 }
 
 const VOXEL_TONES = {
-  violet: ["#b9a9ff", "#7257e8", "#4b33bf"],
+  violet: ["var(--vx-a1)", "var(--vx-a2)", "var(--vx-a3)"],
   ink: ["#5a5a66", "#2a2a33", "#16161c"],
   mint: ["#8fe6c8", "#20b989", "#138763"],
-  lilac: ["#efebfd", "#d6ccfb", "#b6a6f5"],
+  lilac: ["var(--vx-b1)", "var(--vx-b2)", "var(--vx-b3)"],
 } as const;
 export type VoxelTone = keyof typeof VOXEL_TONES;
 

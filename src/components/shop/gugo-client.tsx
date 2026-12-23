@@ -104,10 +104,10 @@ export function GugoClient() {
   return (
     <div className="mx-auto w-full max-w-lg space-y-4 px-1 py-2">
       <div className="glass relative overflow-hidden p-5">
-        <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-[#7257e8]/20 blur-3xl" />
+        <div className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-[color:var(--does)]/20 blur-3xl" />
         <div className="relative flex items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#7257e8]">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[color:var(--does)]">
               <Sparkles className="size-4" /> 구해드림
             </div>
             <h2 className="mt-1 text-xl font-bold" style={text}>원하는 계정, 구해 드려요</h2>
@@ -117,9 +117,9 @@ export function GugoClient() {
             </p>
           </div>
           {points !== null && (
-            <div className="flex flex-col items-end rounded-2xl bg-[#7257e8]/10 px-4 py-2.5 ring-1 ring-[#7257e8]/25">
-              <span className="flex items-center gap-1 text-[11px] text-[#7257e8]/80"><Wallet className="size-3" /> 보유</span>
-              <span className="text-lg font-extrabold text-[#7257e8]">{points.toLocaleString("ko-KR")}P</span>
+            <div className="flex flex-col items-end rounded-2xl bg-[color:var(--does)]/10 px-4 py-2.5 ring-1 ring-[color:var(--does)]/25">
+              <span className="flex items-center gap-1 text-[11px] text-[color:var(--does)]/80"><Wallet className="size-3" /> 보유</span>
+              <span className="text-lg font-extrabold text-[color:var(--does)]">{points.toLocaleString("ko-KR")}P</span>
             </div>
           )}
         </div>
@@ -133,7 +133,7 @@ export function GugoClient() {
             onChange={(e) => setWish(e.target.value.slice(0, 300))}
             rows={3}
             placeholder="예) 15주년 망토, 베드워즈 1000성 이상, MVP+"
-            className="w-full resize-none rounded-2xl border bg-transparent px-4 py-3 text-sm outline-none focus:border-[#7257e8]/50"
+            className="w-full resize-none rounded-2xl border bg-transparent px-4 py-3 text-sm outline-none focus:border-[color:var(--does)]/50"
             style={field}
           />
         </label>
@@ -145,7 +145,7 @@ export function GugoClient() {
               value={b ? b.toLocaleString("ko-KR") : ""}
               onChange={(e) => setBudget(e.target.value.replace(/[^\d]/g, ""))}
               placeholder="150,000"
-              className="w-full rounded-2xl border bg-transparent px-4 py-3 pr-10 text-lg font-bold outline-none focus:border-[#7257e8]/50"
+              className="w-full rounded-2xl border bg-transparent px-4 py-3 pr-10 text-lg font-bold outline-none focus:border-[color:var(--does)]/50"
               style={field}
             />
             <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm" style={muted}>원</span>
@@ -158,7 +158,7 @@ export function GugoClient() {
               <button
                 key={d}
                 onClick={() => setDays(d)}
-                className={`rounded-2xl border py-2.5 text-sm font-semibold transition ${days === d ? "border-[#7257e8]/60 bg-[#7257e8]/10 text-[#7257e8]" : "hover:bg-white/[0.04]"}`}
+                className={`rounded-2xl border py-2.5 text-sm font-semibold transition ${days === d ? "border-[color:var(--does)]/60 bg-[color:var(--does)]/10 text-[color:var(--does)]" : "hover:bg-white/[0.04]"}`}
                 style={days === d ? undefined : field}
               >
                 {d}일
@@ -166,14 +166,14 @@ export function GugoClient() {
             ))}
           </div>
         </div>
-        <div className="flex items-center justify-between rounded-2xl bg-[#7257e8]/[0.07] px-4 py-3 text-sm">
+        <div className="flex items-center justify-between rounded-2xl bg-[color:var(--does)]/[0.07] px-4 py-3 text-sm">
           <span style={muted}>지금 낼 선금</span>
-          <span className="font-extrabold text-[#7257e8]">{won(deposit)}</span>
+          <span className="font-extrabold text-[color:var(--does)]">{won(deposit)}</span>
         </div>
         <button
           onClick={submit}
           disabled={busy === "new" || wish.trim().length < 4 || !b}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#7257e8] hover:bg-[#5b41d0] py-4 font-bold text-white shadow-none transition  disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[color:var(--does)] hover:bg-[color:var(--does-deep)] py-4 font-bold text-white shadow-none transition  disabled:opacity-50"
         >
           {busy === "new" ? <Loader2 className="size-4 animate-spin" /> : null} 선금 내고 신청하기
         </button>

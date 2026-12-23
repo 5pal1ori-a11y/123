@@ -21,6 +21,7 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
+import { isFestive } from "@/lib/festive";
 import { formatKRW, formatTimeAgo } from "@/lib/utils";
 import type { ProductWithStock, ShopEvent, ShopTier } from "@/lib/types";
 import type { UserOrder } from "./user-dashboard-types";
@@ -313,6 +314,10 @@ export function UserHomeTab({
 function Greeting() {
   const [text, setText] = useState("안녕하세요");
   useEffect(() => {
+    if (isFestive()) {
+      setText("메리 크리스마스");
+      return;
+    }
     const h = Number(
       new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Seoul", hour: "numeric", hour12: false }).format(new Date()),
     );

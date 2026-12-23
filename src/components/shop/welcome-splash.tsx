@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+import { isFestive } from "@/lib/festive";
 import { VendixLogo } from "@/components/ui/vendix-logo";
 
 const SEEN_KEY = "does-welcome-seen";
@@ -67,7 +68,8 @@ export function WelcomeSplash({ name, ready }: { name: string | null; ready: boo
     };
   }, [show]);
 
-  const greeting = name ? `${name}님, 어서오세요` : "어서오세요";
+  const hello = greetAt !== null && isFestive() ? "메리 크리스마스" : "어서오세요";
+  const greeting = name ? `${name}님, ${hello}` : hello;
 
   return (
     <>

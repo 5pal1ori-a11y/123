@@ -245,7 +245,7 @@ export function BuybackClient() {
           <button
             onClick={submit}
             disabled={busy === "sub" || !agree || (kind === "tradein" && !target)}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#7257e8] hover:bg-[#5b41d0] py-4 font-bold text-white shadow-lg shadow-violet-500/20 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[color:var(--does)] hover:bg-[color:var(--does-deep)] py-4 font-bold text-white shadow-lg shadow-violet-500/20 disabled:opacity-50"
           >
             {busy === "sub" ? <Loader2 className="size-4 animate-spin" /> : null} {kind === "tradein" ? "보상판매 신청" : "매입 신청"}
           </button>

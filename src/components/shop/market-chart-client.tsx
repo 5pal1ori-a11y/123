@@ -55,8 +55,8 @@ function Chart({ g }: { g: Group }) {
     <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full">
       <defs>
         <linearGradient id="mkFill" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="#7257e8" stopOpacity="0.28" />
-          <stop offset="100%" stopColor="#7257e8" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--does)" stopOpacity="0.28" />
+          <stop offset="100%" stopColor="var(--does)" stopOpacity="0" />
         </linearGradient>
       </defs>
       {ticks.map((t) => (
@@ -68,11 +68,11 @@ function Chart({ g }: { g: Group }) {
         </g>
       ))}
       {area ? <path key={`a${area}`} className="ux-chart-area" d={area} fill="url(#mkFill)" /> : null}
-      <path key={line} className="ux-chart-line" pathLength={1} d={line} fill="none" stroke="#7257e8" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      <path key={line} className="ux-chart-line" pathLength={1} d={line} fill="none" stroke="var(--does)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
       {pts.map((p, i) =>
         p.soldAvg ? <circle key={`s${i}`} cx={x(i)} cy={y(p.soldAvg)} r="3.5" fill="#f59e0b" /> : null,
       )}
-      {pts.length ? <circle className="ux-chart-dot" cx={x(pts.length - 1)} cy={y(pts[pts.length - 1]!.avg!)} r="4.5" fill="#7257e8" /> : null}
+      {pts.length ? <circle className="ux-chart-dot" cx={x(pts.length - 1)} cy={y(pts[pts.length - 1]!.avg!)} r="4.5" fill="var(--does)" /> : null}
       {tomorrow && pts.length ? (
         <>
           <line x1={x(pts.length - 1)} y1={y(pts[pts.length - 1]!.avg!)} x2={x(pts.length)} y2={y(tomorrow)} stroke="#a78bfa" strokeWidth="2" strokeDasharray="5 5" />
@@ -158,7 +158,7 @@ export function MarketChartClient() {
         <div className="glass mk-chart p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#7257e8]">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[color:var(--does)]">
                 <LineChart className="size-4" /> 계정 차트
               </div>
               <h2 className="mt-1 text-xl font-bold" style={text}>{current.label}</h2>
@@ -171,7 +171,7 @@ export function MarketChartClient() {
             <Chart g={current} />
           </div>
           <div className="mt-2 flex flex-wrap gap-4 text-[11px]" style={muted}>
-            <span className="flex items-center gap-1.5"><i className="inline-block h-0.5 w-4 bg-[#7257e8]" /> 평균 판매가</span>
+            <span className="flex items-center gap-1.5"><i className="inline-block h-0.5 w-4 bg-[color:var(--does)]" /> 평균 판매가</span>
             <span className="flex items-center gap-1.5"><i className="inline-block size-2 rounded-full bg-amber-500" /> 실제 팔린 값</span>
             <span className="flex items-center gap-1.5"><i className="inline-block h-0 w-4 border-t-2 border-dashed border-violet-400" /> 내일 예상</span>
           </div>
@@ -188,7 +188,7 @@ export function MarketChartClient() {
           <button
             key={k}
             onClick={() => setFilter(k)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${filter === k ? "bg-[#7257e8] text-white" : "bg-white/5 hover:bg-white/10"}`}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${filter === k ? "bg-[color:var(--does)] text-white" : "bg-white/5 hover:bg-white/10"}`}
             style={filter === k ? undefined : muted}
           >
             {l}
@@ -201,7 +201,7 @@ export function MarketChartClient() {
           <button
             key={g.id}
             onClick={() => setSel(g.id)}
-            className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-white/[0.03] ${sel === g.id ? "bg-[#7257e8]/[0.06]" : ""}`}
+            className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-white/[0.03] ${sel === g.id ? "bg-[color:var(--does)]/[0.06]" : ""}`}
             style={{ borderColor: "var(--ad-border, #222)" }}
           >
             <div className="min-w-0">

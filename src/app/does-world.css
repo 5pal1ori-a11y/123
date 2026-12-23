@@ -2912,7 +2912,7 @@ html body .mcw .mcw-gui :is(*):not(code):not(pre):not(samp) { font-family: "Pret
 .mcw-choice {
   position: fixed; inset: 0; z-index: 80;
   display: flex; align-items: center; justify-content: center; padding: 20px;
-  background: radial-gradient(120% 80% at 50% 0%, rgba(114, 87, 232, .35), transparent 60%), rgba(8, 8, 14, .86);
+  background: radial-gradient(120% 80% at 50% 0%, rgb(var(--does-rgb) / .35), transparent 60%), rgba(8, 8, 14, .86);
   backdrop-filter: blur(6px);
   animation: mcw-choice-in .35s ease both;
 }

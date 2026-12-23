@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { ShoppingBag } from "lucide-react";
 import type * as THREE_NS from "three";
+import { isFestive } from "@/lib/festive";
 
 type Three = typeof THREE_NS;
 type SteveKit = typeof import("../world/steve-model");
@@ -140,6 +141,20 @@ function buildScene(T: Three, kit: SteveKit) {
   const diaMat = new T.MeshLambertMaterial({ color: "#5ef0e6", emissive: "#0f6f6a", emissiveIntensity: 0.7 });
   const octa = new T.OctahedronGeometry(1, 0);
 
+  /** 크리스마스 산타 모자 — 머리 피벗에 얹는다 (w: 머리 폭, y: 정수리 높이) */
+  const festive = isFestive();
+  const santaHat = (head: THREE_NS.Object3D, w: number, y: number, z = 0) => {
+    if (!festive) return;
+    const red = color("#d0303f");
+    const white = color("#ffffff");
+    const hat = pivot(head, [0, y, z]);
+    box(hat, [w * 1.16, w * 0.22, w * 1.16], [0, w * 0.06, 0], white);
+    box(hat, [w * 0.92, w * 0.3, w * 0.92], [0, w * 0.3, 0], red);
+    box(hat, [w * 0.62, w * 0.26, w * 0.62], [w * 0.08, w * 0.56, 0], red);
+    box(hat, [w * 0.34, w * 0.22, w * 0.34], [w * 0.24, w * 0.76, 0], red);
+    box(hat, [w * 0.26, w * 0.26, w * 0.26], [w * 0.46, w * 0.8, 0], white);
+  };
+
   const mobs: { make: () => { g: THREE_NS.Group; tick?: Tick }; pos: [number, number, number]; spin: number; scale: number }[] = [
     {
       // 크리퍼 — 다리를 종종거리다 가끔 '치익' 하고 부푼다
@@ -149,6 +164,7 @@ function buildScene(T: Three, kit: SteveKit) {
         box(inner, [0.5, 0.75, 0.25], [0, 0.675, 0], creeperMat);
         const head = pivot(inner, [0, 1.05, 0]);
         box(head, [0.5, 0.5, 0.5], [0, 0.25, 0], faced(creeperFace, creeperMat));
+        santaHat(head, 0.5, 0.5);
         const legs = ([[-0.13, 0.19], [0.13, 0.19], [-0.13, -0.19], [0.13, -0.19]] as const).map(([x, z]) => {
           const p = pivot(inner, [x, 0.3, z]);
           box(p, [0.25, 0.3, 0.25], [0, -0.15, 0], creeperMat);
@@ -180,6 +196,7 @@ function buildScene(T: Three, kit: SteveKit) {
         const skin = tex(kit.makeSkinTexture({ shirt: 0x2fb3c2, hair: 0x3b2a1a, pants: 0x3b3fa8, accent: 0xb388ff, seed: 77 }));
         const rig = kit.buildSteve(skin, []);
         g.add(rig.root);
+        santaHat(rig.limbs.head, 0.5, 0.53);
         return {
           g,
           tick: (t) => {
@@ -202,6 +219,7 @@ function buildScene(T: Three, kit: SteveKit) {
         const head = pivot(g, [0, 0.78, 0.4]);
         box(head, [0.38, 0.38, 0.38], [0, 0.04, 0.17], faced(sheepFace, skin));
         box(head, [0.42, 0.14, 0.3], [0, 0.22, 0.1], woolMat);
+        santaHat(head, 0.36, 0.29, 0.12);
         const legs = ([[-0.18, 0.3], [0.18, 0.3], [-0.18, -0.3], [0.18, -0.3]] as const).map(([x, z]) => {
           const p = pivot(g, [x, 0.35, z]);
           box(p, [0.16, 0.35, 0.16], [0, -0.175, 0], skin);

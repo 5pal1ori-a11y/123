@@ -1,11 +1,14 @@
 import { MFA_SITE_ORIGIN } from "@/lib/domain";
 import type { Metadata, Viewport } from "next";
 import { Do_Hyeon, Geist, Inter, JetBrains_Mono, Noto_Sans_KR, Space_Grotesk } from "next/font/google";
+import { FestiveDecor } from "@/components/season/festive-decor";
+import { FESTIVE_SCRIPT } from "@/lib/festive";
 import { PwaRegister } from "@/components/pwa-register";
 import { COMPONENT_EMBED_URL } from "@/lib/discord/component-embed";
 import "./globals.css";
 import "./does-features.css";
 import "./does-world.css";
+import "./xmas.css";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -97,7 +100,9 @@ export default function RootLayout({
             __html: `(function(){try{document.documentElement.classList.remove("light");document.documentElement.setAttribute("data-admin-theme","dark")}catch(e){}})();`,
           }}
         />
+        <script dangerouslySetInnerHTML={{ __html: FESTIVE_SCRIPT }} />
         {children}
+        <FestiveDecor />
         <PwaRegister />
       </body>
     </html>

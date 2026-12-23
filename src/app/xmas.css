@@ -1,0 +1,104 @@
+/* ───────── 크리스마스 (html.xmas, 12월 1일~25일) ─────────
+   켜고 끄는 곳: src/lib/festive.ts. 브랜드 보라를 열매 빨강으로, 지갑과 배너를 소나무색으로 바꾼다. */
+
+html.xmas {
+  --does: #c42b3a;
+  --does-rgb: 196 43 58;
+  --does-deep: #9e1f2d;
+  --does-deep-rgb: 158 31 45;
+  --does-tint: #fdeeee;
+  --vx-a1: #f0858e; --vx-a2: #c42b3a; --vx-a3: #8a1a27;
+  --vx-b1: #ffffff; --vx-b2: #dbe8f0; --vx-b3: #b7cedc;
+}
+
+/* 전구 줄 */
+.xm-lights {
+  position: fixed; inset: 0 0 auto 0; z-index: 45; height: 25px;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='32' viewBox='0 0 300 32'%3E%3Cpath d='M0 4Q75 20 150 4' fill='none' stroke='%2324483a' stroke-width='1.6'/%3E%3Cpath d='M150 4Q225 20 300 4' fill='none' stroke='%2324483a' stroke-width='1.6'/%3E%3Crect x='13.2' y='6.5' width='3.6' height='3.6' rx='.8' fill='%2324483a'/%3E%3Cpath d='M15 9.5c3.6 0 4.4 3.4 3.6 6.2c-.7 2.4-2.2 4-3.6 5c-1.4-1-2.9-2.6-3.6-5c-.8-2.8 0-6.2 3.6-6.2z' fill='%23d9364a'/%3E%3Crect x='43.2' y='10.5' width='3.6' height='3.6' rx='.8' fill='%2324483a'/%3E%3Cpath d='M45 13.5c3.6 0 4.4 3.4 3.6 6.2c-.7 2.4-2.2 4-3.6 5c-1.4-1-2.9-2.6-3.6-5c-.8-2.8 0-6.2 3.6-6.2z' fill='%23f2b632'/%3E%3Crect x='73.2' y='12.0' width='3.6' height='3.6' rx='.8' fill='%2324483a'/%3E%3Cpath d='M75 15.0c3.6 0 4.4 3.4 3.6 6.2c-.7 2.4-2.2 4-3.6 5c-1.4-1-2.9-2.6-3.6-5c-.8-2.8 0-6.2 3.6-6.2z' fill='%232f9e6b'/%3E%3Crect x='103.2' y='10.5' width='3.6' height='3.6' rx='.8' fill='%2324483a'/%3E%3Cpath d='M105 13.5c3.6 0 4.4 3.4 3.6 6.2c-.7 2.4-2.2 4-3.6 5c-1.4-1-2.9-2.6-3.6-5c-.8-2.8 0-6.2 3.6-6.2z' fill='%233f8fd6'/%3E%3Crect x='133.2' y='6.5' width='3.6' height='3.6' rx='.8' fill='%2324483a'/%3E%3Cpath d='M135 9.5c3.6 0 4.4 3.4 3.6 6.2c-.7 2.4-2.2 4-3.6 5c-1.4-1-2.9-2.6-3.6-5c-.8-2.8 0-6.2 3.6-6.2z' fill='%23f1e3c4'/%3E%3Crect x='163.2' y='6.5' width='3.6' height='3.6' rx='.8' fill='%2324483a'/%3E%3Cpath d='M165 9.5c3.6 0 4.4 3.4 3.6 6.2c-.7 2.4-2.2 4-3.6 5c-1.4-1-2.9-2.6-3.6-5c-.8-2.8 0-6.2 3.6-6.2z' fill='%23d9364a'/%3E%3Crect x='193.2' y='10.5' width='3.6' height='3.6' rx='.8' fill='%2324483a'/%3E%3Cpath d='M195 13.5c3.6 0 4.4 3.4 3.6 6.2c-.7 2.4-2.2 4-3.6 5c-1.4-1-2.9-2.6-3.6-5c-.8-2.8 0-6.2 3.6-6.2z' fill='%23f2b632'/%3E%3Crect x='223.2' y='12.0' width='3.6' height='3.6' rx='.8' fill='%2324483a'/%3E%3Cpath d='M225 15.0c3.6 0 4.4 3.4 3.6 6.2c-.7 2.4-2.2 4-3.6 5c-1.4-1-2.9-2.6-3.6-5c-.8-2.8 0-6.2 3.6-6.2z' fill='%232f9e6b'/%3E%3Crect x='253.2' y='10.5' width='3.6' height='3.6' rx='.8' fill='%2324483a'/%3E%3Cpath d='M255 13.5c3.6 0 4.4 3.4 3.6 6.2c-.7 2.4-2.2 4-3.6 5c-1.4-1-2.9-2.6-3.6-5c-.8-2.8 0-6.2 3.6-6.2z' fill='%233f8fd6'/%3E%3Crect x='283.2' y='6.5' width='3.6' height='3.6' rx='.8' fill='%2324483a'/%3E%3Cpath d='M285 9.5c3.6 0 4.4 3.4 3.6 6.2c-.7 2.4-2.2 4-3.6 5c-1.4-1-2.9-2.6-3.6-5c-.8-2.8 0-6.2 3.6-6.2z' fill='%23f1e3c4'/%3E%3C/svg%3E") 0 0 / 234px 25px repeat-x;
+}
+.xm-lights::before, .xm-lights::after { content: ""; position: absolute; inset: 0; animation: xm-twinkle 2.4s ease-in-out infinite; }
+.xm-lights::before { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='32' viewBox='0 0 300 32'%3E%3Ccircle cx='15' cy='14.5' r='9' fill='%23d9364a' opacity='.38'/%3E%3Cellipse cx='13.9' cy='13.5' rx='1' ry='2' fill='%23fff' opacity='.9'/%3E%3Ccircle cx='75' cy='20.0' r='9' fill='%232f9e6b' opacity='.38'/%3E%3Cellipse cx='73.9' cy='19.0' rx='1' ry='2' fill='%23fff' opacity='.9'/%3E%3Ccircle cx='135' cy='14.5' r='9' fill='%23f1e3c4' opacity='.38'/%3E%3Cellipse cx='133.9' cy='13.5' rx='1' ry='2' fill='%23fff' opacity='.9'/%3E%3Ccircle cx='195' cy='18.5' r='9' fill='%23f2b632' opacity='.38'/%3E%3Cellipse cx='193.9' cy='17.5' rx='1' ry='2' fill='%23fff' opacity='.9'/%3E%3Ccircle cx='255' cy='18.5' r='9' fill='%233f8fd6' opacity='.38'/%3E%3Cellipse cx='253.9' cy='17.5' rx='1' ry='2' fill='%23fff' opacity='.9'/%3E%3C/svg%3E") 0 0 / 234px 25px repeat-x; }
+.xm-lights::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='32' viewBox='0 0 300 32'%3E%3Ccircle cx='45' cy='18.5' r='9' fill='%23f2b632' opacity='.38'/%3E%3Cellipse cx='43.9' cy='17.5' rx='1' ry='2' fill='%23fff' opacity='.9'/%3E%3Ccircle cx='105' cy='18.5' r='9' fill='%233f8fd6' opacity='.38'/%3E%3Cellipse cx='103.9' cy='17.5' rx='1' ry='2' fill='%23fff' opacity='.9'/%3E%3Ccircle cx='165' cy='14.5' r='9' fill='%23d9364a' opacity='.38'/%3E%3Cellipse cx='163.9' cy='13.5' rx='1' ry='2' fill='%23fff' opacity='.9'/%3E%3Ccircle cx='225' cy='20.0' r='9' fill='%232f9e6b' opacity='.38'/%3E%3Cellipse cx='223.9' cy='19.0' rx='1' ry='2' fill='%23fff' opacity='.9'/%3E%3Ccircle cx='285' cy='14.5' r='9' fill='%23f1e3c4' opacity='.38'/%3E%3Cellipse cx='283.9' cy='13.5' rx='1' ry='2' fill='%23fff' opacity='.9'/%3E%3C/svg%3E") 0 0 / 234px 25px repeat-x; animation-delay: -1.2s; }
+@keyframes xm-twinkle { 0%, 100% { opacity: 0.1; } 50% { opacity: 1; } }
+
+/* 눈 */
+.xm-snow { position: fixed; inset: 0; z-index: 44; overflow: hidden; pointer-events: none; }
+.xm-snow i {
+  position: absolute; top: -16px;
+  background: #a9c6de;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 6l-3-2.5M12 6l3-2.5M12 18l-3 2.5M12 18l3 2.5' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 6l-3-2.5M12 6l3-2.5M12 18l-3 2.5M12 18l3 2.5' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0.75;
+  animation: xm-fall linear infinite;
+}
+.xm-snow i:nth-child(3n) { width: 5px !important; height: 5px !important; border-radius: 50%; -webkit-mask: none; mask: none; }
+@keyframes xm-fall {
+  0% { transform: translate3d(0, -20px, 0) rotate(0); }
+  50% { transform: translate3d(26px, 52vh, 0) rotate(120deg); }
+  100% { transform: translate3d(-8px, 105vh, 0) rotate(260deg); }
+}
+@media (max-width: 640px) { .xm-snow i:nth-child(n + 15) { display: none; } }
+/* 월드 게임 화면에서는 시야를 가리지 않게 뺀다 */
+html:has(.avx-snow) .xm-snow, html:has(.mcw, .vx-root) :is(.xm-lights, .xm-snow) { display: none; }
+
+/* 로고 산타 모자 */
+html.xmas :is(.udx-side-logo, .udx-bar .mf-logo-mark) { position: relative; overflow: visible !important; }
+html.xmas :is(.udx-side-logo, .udx-bar .mf-logo-mark)::after {
+  content: ""; position: absolute; z-index: 1; left: -9px; top: -12px; width: 27px; height: 22px;
+  rotate: -16deg; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 32'%3E%3Cpath d='M5 24C7 11 15 3 24 4c7 1 11 7 12 14l-5-3 2 9z' fill='%23cf2f40'/%3E%3Cpath d='M24 4c7 1 11 7 12 14l-5-3c-1-5-4-8-7-11z' fill='%23a82233'/%3E%3Crect x='2' y='22' width='32' height='8' rx='4' fill='%23fff' stroke='%23dfe5ea' stroke-width='.8'/%3E%3Ccircle cx='36' cy='19' r='4' fill='%23fff' stroke='%23dfe5ea' stroke-width='.8'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* 사이드 지갑: 소나무색에 눈 덮개 */
+html.xmas .udash.udx .udx-side-wallet {
+  background:
+    linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, 0.18) 50%, transparent 62%),
+    linear-gradient(140deg, #2b8059 0%, #1f6b4a 45%, #134a33 100%);
+  background-size: 260% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  padding-top: 20px;
+  box-shadow: 0 14px 28px -16px rgba(19, 74, 51, 0.8);
+}
+html.xmas .udash.udx .udx-side-wallet::after {
+  inset: 0 0 auto 0; width: auto; height: 13px; border: 0; border-radius: 0; box-shadow: none; opacity: 1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='16' viewBox='0 0 120 16'%3E%3Cpath d='M0 0h120v7c-6 0-7 5-13 5s-8-6-15-6-8 9-16 9-9-8-17-8-8 4-15 4-8-5-15-5-8 7-15 7S6 7 0 7z' fill='%23fff'/%3E%3C/svg%3E") 0 0 / 97.5px 13px repeat-x;
+}
+html.xmas .udash.udx .udx-side-wallet::before {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 6l-3-2.5M12 6l3-2.5M12 18l-3 2.5M12 18l3 2.5' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat; opacity: 0.28; bottom: -6px;
+}
+
+/* 배너: 눈 내린 소나무 숲의 밤 */
+html.xmas .mch {
+  border-color: #17503a;
+  background:
+    radial-gradient(70% 70% at 50% 0%, #1f5f63 0%, transparent 70%),
+    linear-gradient(180deg, #0c2b34 0%, #103c36 70%, #17503a 100%);
+}
+html.xmas .mch-glow { background: radial-gradient(45% 55% at 50% 45%, rgba(6, 26, 30, 0.7) 0%, transparent 75%); }
+html.xmas .mch::before { background: conic-gradient(from 0deg, transparent 0 20%, rgba(242, 196, 105, 0.13) 25%, transparent 32% 70%, rgba(160, 225, 210, 0.12) 76%, transparent 84%); }
+html.xmas .mch::after { inset: auto 0 0 0; height: 104px; border-radius: 0; animation: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='110' viewBox='0 0 900 110' preserveAspectRatio='none'%3E%3Cpath d='M40 30L51 57H29z' fill='%231d5a43'/%3E%3Cpath d='M40 45L56 72H24z' fill='%231d5a43'/%3E%3Cpath d='M40 61L61 87H19z' fill='%231d5a43'/%3E%3Cpath d='M84 48L92 68H76z' fill='%2317503a'/%3E%3Cpath d='M84 59L96 79H72z' fill='%2317503a'/%3E%3Cpath d='M84 71L100 91H68z' fill='%2317503a'/%3E%3Cpath d='M210 54L217 71H203z' fill='%231d5a43'/%3E%3Cpath d='M210 64L221 82H199z' fill='%231d5a43'/%3E%3Cpath d='M210 74L224 92H196z' fill='%231d5a43'/%3E%3Cpath d='M690 50L698 69H682z' fill='%2317503a'/%3E%3Cpath d='M690 61L702 80H678z' fill='%2317503a'/%3E%3Cpath d='M690 72L705 91H675z' fill='%2317503a'/%3E%3Cpath d='M812 26L824 54H800z' fill='%231d5a43'/%3E%3Cpath d='M812 42L829 70H795z' fill='%231d5a43'/%3E%3Cpath d='M812 59L834 87H790z' fill='%231d5a43'/%3E%3Cpath d='M862 46L871 67H853z' fill='%2317503a'/%3E%3Cpath d='M862 58L874 78H850z' fill='%2317503a'/%3E%3Cpath d='M862 70L878 90H846z' fill='%2317503a'/%3E%3Cpath d='M0 84Q120 62 260 82T540 84T780 78T900 84V110H0z' fill='%23d5e6ef'/%3E%3Cpath d='M0 98Q150 78 320 96T640 95T900 92V110H0z' fill='%23fff'/%3E%3C/svg%3E") center bottom / 100% 100% no-repeat; }
+html.xmas .mch-canvas { z-index: 1; }
+html.xmas .mch-body { padding-bottom: 74px; }
+html.xmas .mch-live { background: rgba(6, 26, 30, 0.6); color: #eaf5ee; }
+html.xmas .mch-title { text-shadow: 4px 4px 0 #0a2a24, 0 0 36px rgba(255, 226, 160, 0.35); }
+html.xmas .mch-title span { background-image: linear-gradient(90deg, #ff7a80, #ffd98a, #ff7a80); filter: drop-shadow(4px 4px 0 #0a2a24); }
+html.xmas .mch-sub { color: #cfe6dc; }
+
+/* 홈 큐브: 리본 묶은 선물 상자 */
+html.xmas .g3d-cube i {
+  background-image: linear-gradient(90deg, transparent 40%, #f0c566 40% 60%, transparent 60%), linear-gradient(transparent 40%, #e3b24c 40% 60%, transparent 60%) !important;
+  background-size: 100% 100% !important;
+}
+html.xmas .g3d-cube .f1 { background-color: #d23c4b; }
+html.xmas .g3d-cube .f2 { background-color: #8f1c29; }
+html.xmas .g3d-cube .f3 { background-color: #b62a38; }
+html.xmas .g3d-cube .f4 { background-color: #c83645; }
+html.xmas .g3d-cube .f5 { background-color: #e4616d; }
+html.xmas .g3d-cube .f6 { background-color: #7c1722; }
+
+@media (prefers-reduced-motion: reduce) {
+  .xm-snow { display: none; }
+  .xm-lights::before, .xm-lights::after { animation: none; opacity: 0.7; }
+}
+html.xmas :is(.hx-welcome, .sp-hero)::before { background: radial-gradient(420px 220px at 88% 18%, rgba(196, 43, 58, 0.09), transparent 70%); }

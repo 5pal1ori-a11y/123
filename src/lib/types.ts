@@ -268,10 +268,8 @@ export type ShopSettings = {
   mfaApiKey?: string | null;
   /** KINGKONG 연동 (디스코드 부스트 · 장식 · 니트로 자동지급) API 키 — 서버에만 저장 */
   kingkongApiKey?: string | null;
-  /** 랜덤 장식 · 서버부스트 상품을 자동지급으로 한 번 연결했는지 (관리자가 푼 뒤 다시 연결하지 않게) */
-  kingkongLinkedAt?: string | null;
-  /** 서버부스트 판매가를 6,400원으로 한 번 올렸는지 (이후 관리자가 바꾼 가격은 그대로 둔다) */
-  boostPriceRaisedAt?: string | null;
+  /** 수동지급 랜덤 장식 · 서버부스트를 내리고 자동지급 상품으로 새로 올렸는지 (한 번만) */
+  kingkongProductsAt?: string | null;
   /** 후기내역 탭에 불러올 Discord 후기 채널 (비우면 이름에 '후기'가 들어간 채널을 찾음) */
   reviewFeedChannelId?: string | null;
   /** 떠돌이 상인 오늘의 Deal */

@@ -939,37 +939,58 @@ function ensureMfaShop() {
     changed = true;
   }
 
-  // 공급가가 올라(14개 4,900원) 서버부스트 판매가를 4,500원 → 6,400원으로 한 번만 바꾼다
-  if (settings && !settings.boostPriceRaisedAt) {
-    const boost = store.products.find((p) => p.id === "prod_2c7a1566" && p.shopId === shop.id);
-    if (boost) {
-      if (boost.price === 4500) boost.price = 6400;
-      settings.boostPriceRaisedAt = new Date().toISOString();
-      changed = true;
-    }
-  }
-
-  if (settings?.kingkongApiKey && !settings.kingkongLinkedAt) {
-    linkKingkongProductsOnce(store, shop.id);
-    settings.kingkongLinkedAt = new Date().toISOString();
+  if (settings && !settings.kingkongProductsAt && store.products.some((p) => p.shopId === shop!.id)) {
+    replaceKingkongProductsOnce(store, shop.id);
+    settings.kingkongProductsAt = new Date().toISOString();
     changed = true;
   }
 
   if (changed) persist(store);
 }
 
-/** 이미 팔고 있는 랜덤 장식 · 서버부스트 상품을 KINGKONG 자동지급에 연결한다 (한 번만, 가격과 설명은 그대로) */
-function linkKingkongProductsOnce(store: DbStore, shopId: string) {
-  const links: Record<string, KingkongLink> = {
-    prod_36c8c204: { kind: "rdeco", maxCost: 1900 },
-    prod_2c7a1566: { kind: "boost", months: 1, count: 14 },
-  };
-  for (const p of store.products) {
-    const link = links[p.id];
-    if (!link || p.shopId !== shopId || p.kingkong) continue;
-    p.kingkong = link;
-    p.fulfillment = "auto";
-    if (link.kind === "boost") p.buyerInput = { kind: "url", label: "부스트 받을 서버 초대 링크" };
+/**
+ * 수동지급이던 랜덤 장식 · 서버부스트 상품을 내리고 KINGKONG 자동지급 상품을 새로 올린다 (한 번만).
+ * 예전 상품은 지난 주문 내역이 가리키므로 지우지 않고 판매만 끈다.
+ */
+function replaceKingkongProductsOnce(store: DbStore, shopId: string) {
+  const OLD_DECO = "prod_36c8c204";
+  const OLD_BOOST = "prod_2c7a1566";
+  const old = (id: string) => store.products.find((p) => p.id === id && p.shopId === shopId);
+  const plan: (Pick<Product, "id" | "slug" | "name" | "description" | "price" | "kingkong" | "buyerInput"> & { from: string })[] = [
+    {
+      id: "prod_kkrdeco1",
+      slug: "random-deco",
+      from: OLD_DECO,
+      name: "랜덤 장식",
+      description: "디스코드 프로필 장식 중 하나가 무작위로 지급됩니다.\n결제하면 자동으로 지급되며, 지급이 끝나면 도스봇 디엠으로 알려 드립니다.\n공급 상황에 따라 관리자가 직접 지급할 수 있습니다.",
+      price: 2300,
+      kingkong: { kind: "rdeco", maxCost: 1900 },
+      buyerInput: null,
+    },
+    {
+      id: "prod_kkboost1",
+      slug: "server-boost-1m-14",
+      from: OLD_BOOST,
+      name: "서버부스트 14개 1개월 미보증",
+      description: "서버에 부스트 14개를 1개월 동안 넣어 드리는 미보증 제품입니다.\n구매할 때 부스트 받을 서버의 초대 링크를 적어 주세요.\n결제하면 자동으로 진행되며, 공급 상황에 따라 관리자가 직접 지급할 수 있습니다.",
+      price: 6400,
+      kingkong: { kind: "boost", months: 1, count: 14 },
+      buyerInput: { kind: "url", label: "부스트 받을 서버 초대 링크" },
+    },
+  ];
+  for (const { from, ...item } of plan) {
+    const prev = old(from);
+    if (!prev || store.products.some((p) => p.id === item.id)) continue;
+    prev.active = false;
+    store.products.unshift({
+      ...prev,
+      ...item,
+      active: true,
+      fulfillment: "auto",
+      kingkongStock: null,
+      manualNotice: "관리자가 확인 후 직접 지급합니다. 티켓을 열 필요 없이 지급되면 도스봇 디엠으로 발송됩니다.",
+      createdAt: new Date().toISOString(),
+    });
   }
 }
 

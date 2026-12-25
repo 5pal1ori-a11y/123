@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, Pencil, Plus, Trash2, User, X } from "lucide-react";
 import { shopHeaders } from "@/lib/shop-client";
+import { accountOtpSecret, OTP_SECRET_ERROR } from "@/lib/totp";
 import { MC_NICKNAME_RE, MC_RESALE_CATEGORY, maskMcNickname, mcAccountCategory } from "@/lib/mc-account";
 import { useMcCategories } from "@/lib/use-mc-categories";
 import { productDiscountPercent } from "@/lib/pricing";
@@ -22,6 +23,8 @@ type Form = {
   password: string;
   recoveryEmail: string;
   recoveryCode: string;
+  /** 2FA 시크릿 키 — MFA MARKET 에 암호화해 저장하고 구매자에게는 6자리 코드만 보여 준다 */
+  totpSecret: string;
   memo: string;
   /** "" 표시 안 함 · "no" 밴 없음 · "yes" 밴 */
   hyBan: string;
@@ -48,6 +51,7 @@ const EMPTY: Form = {
   password: "",
   recoveryEmail: "",
   recoveryCode: "",
+  totpSecret: "",
   memo: "",
   hyBan: "",
   hyReason: "",
@@ -171,6 +175,10 @@ export function AdminMcProductsPanel({
     acct?: Pick<Form, "email" | "password" | "recoveryEmail" | "recoveryCode" | "memo">;
     acctOrig?: string;
     acctNick?: string;
+    /** 2FA 시크릿 키: 저장돼 있는지 · 새로 넣은 값 · 삭제 */
+    hasTotp?: boolean;
+    totpSecret?: string;
+    totpRemove?: boolean;
     /** 직접 지정한 망토 (null 이면 닉네임으로 자동 감지) */
     capes?: string[] | null;
   } | null>(null);
@@ -202,7 +210,7 @@ export function AdminMcProductsPanel({
         });
         const data = (await res.json().catch(() => ({}))) as {
           error?: string;
-          accounts?: { id: number; product: string | null; status: string; email: string; password: string; recovery_email: string | null; recovery_code: string | null; memo: string | null }[];
+          accounts?: { id: number; product: string | null; status: string; email: string; password: string; recovery_email: string | null; recovery_code: string | null; memo: string | null; has_totp?: boolean }[];
         };
         if (!res.ok || !Array.isArray(data.accounts)) {
           // 서버에 못 닿은 것과 계정이 없는 것은 다르다
@@ -228,6 +236,7 @@ export function AdminMcProductsPanel({
                 acct,
                 acctOrig: JSON.stringify(acct),
                 acctNick: base.nickname,
+                hasTotp: Boolean(a.has_totp),
                 invNote: sold
                   ? "MFA MARKET 에서 판매된 계정이에요. 정보를 고치고 「다시 판매중으로 올리기」 를 켜면 다시 판매돼요."
                   : "MFA MARKET 연동 계정 · 구매자에게 16자리 코드로 지급돼요.",
@@ -298,6 +307,9 @@ export function AdminMcProductsPanel({
     if (!Number.isInteger(price) || price < 0) return onMessage("가격을 확인해 주세요.");
     if (!Number.isInteger(discount) || discount < 0 || discount > 90) return onMessage("할인율은 0~90 사이예요.");
     if (!form.email.trim() || !form.password.trim()) return onMessage("이메일과 비밀번호는 꼭 넣어 주세요.");
+    const totpSecret = accountOtpSecret(form.totpSecret);
+    if (totpSecret === null) return onMessage(OTP_SECRET_ERROR);
+    if (totpSecret && !useMfa) return onMessage("2FA 시크릿 키는 MFA MARKET 으로 지급할 때만 쓸 수 있어요.");
     setBusy(true);
     try {
       const masked = maskMcNickname(nickname);
@@ -333,6 +345,7 @@ export function AdminMcProductsPanel({
             recoveryEmail: form.recoveryEmail.trim() || null,
             recoveryCode: form.recoveryCode.trim() || null,
             memo: form.memo.trim() || null,
+            ...(totpSecret ? { totpSecret } : {}),
             product: mfaName,
           });
           note = " · MFA MARKET 연동 (16자리 코드로 지급)";
@@ -340,7 +353,7 @@ export function AdminMcProductsPanel({
           // 연동이 안 되면 예전처럼 직접 지급 재고로 둔다
           await api(`/api/products/${productId}`, "PATCH", { mfaProduct: null }).catch(() => null);
           await api("/api/inventory", "POST", { productId, codes: [deliveryText(form)] });
-          note = ` · MFA 연동 실패라 직접 지급으로 등록 (${err instanceof Error ? err.message : "오류"})`;
+          note = ` · MFA 연동 실패라 직접 지급으로 등록 (${err instanceof Error ? err.message : "오류"})${totpSecret ? " · 2FA 시크릿 키는 저장되지 않았어요" : ""}`;
         }
       } else if (productId) {
         await api("/api/inventory", "POST", { productId, codes: [deliveryText(form)] });
@@ -365,6 +378,9 @@ export function AdminMcProductsPanel({
     if (!MC_NICKNAME_RE.test(nickname)) return onMessage("닉네임은 영문·숫자·_ 3~16자예요.");
     if (!Number.isInteger(price) || price < 0) return onMessage("가격을 확인해 주세요.");
     if (!Number.isInteger(discount) || discount < 0 || discount > 90) return onMessage("할인율은 0~90 사이예요.");
+    const totpSecret = accountOtpSecret(editing.totpSecret ?? "");
+    if (totpSecret === null) return onMessage(OTP_SECRET_ERROR);
+    const totpPatch = totpSecret ? { totpSecret } : editing.totpRemove ? { totpSecret: null } : null;
     setBusy(true);
     try {
       await api(`/api/products/${editing.id}`, "PATCH", {
@@ -384,7 +400,7 @@ export function AdminMcProductsPanel({
       const blankNew = editing.invId === null && acct && !acct.email.trim() && !acct.password.trim();
       if (editing.mfaAccountId && acct) {
         const changed = JSON.stringify(acct) !== editing.acctOrig || editing.nickname !== editing.acctNick;
-        if (changed || editing.relist) {
+        if (changed || editing.relist || totpPatch) {
           if (!acct.email.trim() || !acct.password.trim()) throw new Error("이메일과 비밀번호는 꼭 넣어 주세요.");
           await api(`/api/admin/mfa-inventory/accounts/${editing.mfaAccountId}`, "PUT", {
             nickname,
@@ -393,6 +409,7 @@ export function AdminMcProductsPanel({
             recoveryEmail: acct.recoveryEmail.trim() || null,
             recoveryCode: acct.recoveryCode.trim() || null,
             memo: acct.memo.trim() || null,
+            ...(totpPatch ?? {}),
             product: editing.mfaProduct,
           });
         }
@@ -521,6 +538,24 @@ export function AdminMcProductsPanel({
           <label className="space-y-1">
             <span className="text-xs text-neutral-400">복구 코드 (선택)</span>
             <input className={field} value={form.recoveryCode} onChange={set("recoveryCode")} />
+          </label>
+          <label className="space-y-1 sm:col-span-2">
+            <span className="text-xs text-neutral-400">2FA 시크릿 키 16자리 (선택)</span>
+            <input
+              className={`${field} font-mono`}
+              value={form.totpSecret}
+              onChange={set("totpSecret")}
+              placeholder="abcd efgh ijkl mnop"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={300}
+              disabled={!useMfa}
+            />
+            <span className="block text-xs text-neutral-500">
+              {useMfa
+                ? "넣어 두면 구매자가 MFA MARKET 에서 30초마다 바뀌는 6자리 코드를 볼 수 있어요. 키는 구매자에게 보이지 않아요."
+                : "MFA MARKET 으로 지급할 때만 쓸 수 있어요."}
+            </span>
           </label>
           <label className="space-y-1">
             <span className="text-xs text-neutral-400">카테고리</span>
@@ -855,6 +890,33 @@ export function AdminMcProductsPanel({
                           />
                         </label>
                       ))}
+                      {editing.mfaAccountId ? (
+                        <div className="space-y-1">
+                          <label className="block space-y-1">
+                            <span className="text-xs text-neutral-400">2FA 시크릿 키 {editing.hasTotp ? "(저장됨, 바꿀 때만 입력)" : "(선택)"}</span>
+                            <input
+                              className={`${field} font-mono`}
+                              value={editing.totpSecret ?? ""}
+                              onChange={(e) => setEditing({ ...editing, totpSecret: e.target.value })}
+                              placeholder="abcd efgh ijkl mnop"
+                              autoComplete="off"
+                              spellCheck={false}
+                              maxLength={300}
+                              disabled={Boolean(editing.totpRemove)}
+                            />
+                          </label>
+                          {editing.hasTotp ? (
+                            <label className="flex items-center gap-2 text-xs text-neutral-400">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(editing.totpRemove)}
+                                onChange={(e) => setEditing({ ...editing, totpRemove: e.target.checked, totpSecret: "" })}
+                              />
+                              저장된 키 지우기
+                            </label>
+                          ) : null}
+                        </div>
+                      ) : null}
                       {editing.sold ? (
                         <label className="mt-1 flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-sm">
                           <input type="checkbox" checked={Boolean(editing.relist)} onChange={(e) => setEditing({ ...editing, relist: e.target.checked })} />

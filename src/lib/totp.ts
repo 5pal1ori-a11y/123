@@ -69,3 +69,13 @@ export async function totpCode(entry: Pick<OtpEntry, "secret" | "digits" | "peri
   const num = mac.getUint32(offset) & 0x7fffffff;
   return String(num % 10 ** entry.digits).padStart(entry.digits, "0");
 }
+
+/** 관리자가 계정에 넣는 2FA 시크릿 키 확인 — 마이크로소프트 키는 16자. 비우면 "", 쓸 수 없는 값이면 null */
+export function accountOtpSecret(raw: string): string | null {
+  if (!raw.trim()) return "";
+  const p = parseOtpInput(raw);
+  if (!p || p.secret.length < 16 || p.digits !== 6 || p.period !== 30 || p.algorithm !== "SHA-1") return null;
+  return p.secret;
+}
+
+export const OTP_SECRET_ERROR = "2FA 시크릿 키가 올바르지 않아요. 6자리 코드나 복구 코드가 아니라 인증 앱을 등록할 때 나오는 16자리 키를 넣어 주세요.";

@@ -1,5 +1,6 @@
 "use client";
 
+import { accountOtpSecret, OTP_SECRET_ERROR } from "@/lib/totp";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Loader2, Pencil, RefreshCw, RotateCcw, Search, Send, Trash2, X } from "lucide-react";
@@ -24,6 +25,7 @@ type Account = {
   sold_at: number | null;
   discord_user_id: string | null;
   view_count: number | null;
+  has_totp?: boolean;
 };
 
 type AccountForm = {
@@ -34,6 +36,8 @@ type AccountForm = {
   recoveryEmail: string;
   recoveryCode: string;
   memo: string;
+  /** 2FA 시크릿 키 (비워 두면 저장된 키를 그대로 둔다) */
+  totpSecret: string;
 };
 
 const PRODUCT_PRESETS = ["Normal MFA", "Full Access", "NFA", "SFA"];
@@ -46,6 +50,7 @@ const EMPTY_FORM: AccountForm = {
   recoveryEmail: "",
   recoveryCode: "",
   memo: "",
+  totpSecret: "",
 };
 
 const field =
@@ -65,7 +70,15 @@ function toForm(a: Account): AccountForm {
     recoveryEmail: a.recovery_email ?? "",
     recoveryCode: a.recovery_code ?? "",
     memo: a.memo ?? "",
+    totpSecret: "",
   };
+}
+
+/** 보낼 내용 — 2FA 시크릿 키는 새로 넣었을 때만 보낸다 (비우면 저장된 키 유지) */
+function accountBody({ totpSecret, ...rest }: AccountForm) {
+  const secret = accountOtpSecret(totpSecret);
+  if (secret === null) throw new Error(OTP_SECRET_ERROR);
+  return secret ? { ...rest, totpSecret: secret } : rest;
 }
 
 export function MfaInventoryPanel({
@@ -180,7 +193,7 @@ export function MfaInventoryPanel({
   function submitSingle(e: React.FormEvent) {
     e.preventDefault();
     void run("add", async () => {
-      const data = await api<{ nickname: string; warning?: string | null }>("accounts", "POST", form);
+      const data = await api<{ nickname: string; warning?: string | null }>("accounts", "POST", accountBody(form));
       onMessage(data.warning ? `${data.nickname} 등록 · ${data.warning}` : `${data.nickname} 재고에 등록했어요`);
       setForm({ ...EMPTY_FORM, product: form.product });
       await Promise.all([loadMeta(), loadAccounts()]);
@@ -204,7 +217,7 @@ export function MfaInventoryPanel({
     e.preventDefault();
     if (!editing) return;
     void run("edit", async () => {
-      const data = await api<{ warning?: string | null }>(`accounts/${editing.id}`, "PUT", editing.form);
+      const data = await api<{ warning?: string | null }>(`accounts/${editing.id}`, "PUT", accountBody(editing.form));
       onMessage(data.warning ? `저장 · ${data.warning}` : "저장했어요");
       setEditing(null);
       await Promise.all([loadMeta(), loadAccounts()]);
@@ -574,7 +587,7 @@ export function MfaInventoryPanel({
                 <X className="size-4" />
               </button>
             </div>
-            <AccountFields form={editing.form} onChange={(f) => setEditing({ ...editing, form: f })} />
+            <AccountFields form={editing.form} hasTotp={accounts.some((a) => a.id === editing.id && a.has_totp)} onChange={(f) => setEditing({ ...editing, form: f })} />
             <div className="flex justify-end gap-2 sm:col-span-2">
               <button type="button" className="rounded-xl border border-white/10 px-4 py-2.5 text-sm" onClick={() => setEditing(null)}>
                 취소
@@ -597,7 +610,7 @@ export function MfaInventoryPanel({
   );
 }
 
-function AccountFields({ form, onChange }: { form: AccountForm; onChange: (f: AccountForm) => void }) {
+function AccountFields({ form, hasTotp, onChange }: { form: AccountForm; hasTotp?: boolean; onChange: (f: AccountForm) => void }) {
   const set = (k: keyof AccountForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     onChange({ ...form, [k]: e.target.value });
   return (
@@ -620,6 +633,11 @@ function AccountFields({ form, onChange }: { form: AccountForm; onChange: (f: Ac
       <Labeled label="복구 코드 (선택)">
         <input className={`${field} font-mono`} value={form.recoveryCode} onChange={set("recoveryCode")} />
       </Labeled>
+      <div className="sm:col-span-2">
+        <Labeled label={hasTotp ? "2FA 시크릿 키 (저장됨, 바꿀 때만 입력)" : "2FA 시크릿 키 16자리 (선택, 구매자에게는 6자리 코드만 표시)"}>
+          <input className={`${field} font-mono`} placeholder="abcd efgh ijkl mnop" autoComplete="off" spellCheck={false} maxLength={300} value={form.totpSecret} onChange={set("totpSecret")} />
+        </Labeled>
+      </div>
       <div className="sm:col-span-2">
         <Labeled label="판매자 메모 (선택 · 구매자에게 표시)">
           <textarea

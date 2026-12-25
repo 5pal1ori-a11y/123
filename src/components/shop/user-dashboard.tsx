@@ -36,6 +36,7 @@ import {
   Receipt,
   Settings,
   ShieldCheck,
+  Timer,
   Star,
   Sun,
   TreePine,
@@ -77,6 +78,7 @@ import { UserAttendanceTab } from "./user-attendance-tab";
 import { UserQuizTab } from "./user-quiz-tab";
 import { UserVerifyTab } from "./user-verify-tab";
 import { UserAdventTab } from "./user-advent-tab";
+import { UserOtpTab } from "./user-otp-tab";
 import { SeasonCheckinCalendar } from "./season-checkin-calendar";
 import { activeSeason, type SeasonKind } from "@/lib/season-calendar";
 import { UserTutorialTab } from "./user-tutorial-tab";
@@ -143,6 +145,7 @@ const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }
   { id: "advent", label: "대림절 달력", icon: Gift, group: "스토어" },
   { id: "holiday", label: "새해 달력", icon: PartyPopper, group: "스토어" },
   { id: "verify", label: "계정확인", icon: ShieldCheck, group: "스토어" },
+  { id: "otp", label: "2단계 인증", icon: Timer, group: "스토어" },
   { id: "charge", label: "충전", icon: Coins, group: "지갑" },
   { id: "coin", label: "코인대행", icon: Bitcoin, group: "지갑" },
   { id: "history", label: "내역", icon: Receipt, group: "지갑" },
@@ -195,6 +198,7 @@ const META: Record<UserTab, { title: string; sub: string }> = {
   dosmarket: { title: "도스마켓", sub: "계정 판매와 매입, 보상판매, DOES 케어" },
   attendance: { title: "출석체크", sub: "매일 한 번, 랜덤 포인트 상자를 열어보세요" },
   verify: { title: "계정확인", sub: "구매한 계정 코드를 새 창 없이 여기서 바로 확인하고 적용하세요" },
+  otp: { title: "2단계 인증 코드", sub: "비밀 키를 넣으면 로그인에 쓰는 6자리 코드가 30초마다 새로 나와요" },
   holiday: { title: "출석 달력", sub: "기간 동안 매일 한 칸씩 출석하고 잔액 충전을 받아요" },
   advent: { title: "대림절 달력", sub: "12월에 주문하면 그날부터 매일 문을 열고 보상을 받아요" },
   tutorial: { title: "튜토리얼", sub: "자주 묻는 질문을 주제별로 모았어요" },
@@ -1323,6 +1327,7 @@ export function UserDashboard({
               )}
 
               {tab === "verify" && <UserVerifyTab orders={orders} loggedIn={Boolean(user)} />}
+              {tab === "otp" && <UserOtpTab />}
 
               {tab === "advent" && (
                 <UserAdventTab

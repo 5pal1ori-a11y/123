@@ -939,7 +939,28 @@ function ensureMfaShop() {
     changed = true;
   }
 
+  if (settings?.kingkongApiKey && !settings.kingkongLinkedAt) {
+    linkKingkongProductsOnce(store, shop.id);
+    settings.kingkongLinkedAt = new Date().toISOString();
+    changed = true;
+  }
+
   if (changed) persist(store);
+}
+
+/** 이미 팔고 있는 랜덤 장식 · 서버부스트 상품을 KINGKONG 자동지급에 연결한다 (한 번만, 가격과 설명은 그대로) */
+function linkKingkongProductsOnce(store: DbStore, shopId: string) {
+  const links: Record<string, KingkongLink> = {
+    prod_36c8c204: { kind: "rdeco", maxCost: 1900 },
+    prod_2c7a1566: { kind: "boost", months: 1, count: 14 },
+  };
+  for (const p of store.products) {
+    const link = links[p.id];
+    if (!link || p.shopId !== shopId || p.kingkong) continue;
+    p.kingkong = link;
+    p.fulfillment = "auto";
+    if (link.kind === "boost") p.buyerInput = { kind: "url", label: "부스트 받을 서버 초대 링크" };
+  }
 }
 
 export function migrateLegacyIfNeeded() {
@@ -4909,6 +4930,8 @@ export function purchaseWithPoints(
     external?: ExternalDelivery;
     /** 떠돌이 상인 Deal 등 특가 단가 (등급·이벤트 할인 대신 적용) */
     unitPriceOverride?: number;
+    /** 자동지급 상품이지만 이번 주문은 관리자가 직접 지급한다 (공급처 잔액 부족 등) */
+    manual?: boolean;
   },
 ): { ok: true; order: Order; orders: Order[] } | { ok: false; error: string } {
   const quantity = Math.max(1, Math.floor(opts?.quantity ?? 1));
@@ -4949,7 +4972,7 @@ export function purchaseWithPoints(
     return { ok: false, error: "발급된 코드 수가 수량과 맞지 않아요." };
   }
 
-  const isManual = product.fulfillment === "manual" && !external;
+  const isManual = (product.fulfillment === "manual" || Boolean(opts?.manual)) && !external;
 
   let available: InventoryItem[] = [];
   if (!external && !isManual) {

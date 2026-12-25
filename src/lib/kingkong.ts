@@ -211,9 +211,27 @@ export async function purchaseKingkong(
   },
 ): Promise<PurchaseResult> {
   const link = product.kingkong!;
-  const key = getKingkongKey(shopId);
-  if (!key) return { ok: false, error: "자동지급 연동 설정이 필요해요. 관리자에게 문의해 주세요." };
   const quantity = Math.max(1, Math.floor(opts.quantity));
+  /** 자동지급을 할 수 없을 때: 주문은 받고 관리자가 직접 지급한다 (공급처에는 주문하지 않음) */
+  const acceptManually = async (reason: string[]) => {
+    const r = purchaseWithPoints(shopId, userId, product.id, {
+      quantity,
+      suppressDiscordNotify: opts.suppressDiscordNotify,
+      unitPriceOverride: opts.unitPriceOverride,
+      manual: true,
+    });
+    if (r.ok) {
+      await notifyAdmin(shopId, "자동지급 대신 수동지급으로 접수", [
+        `상품: ${product.name} × ${quantity}`,
+        `주문번호: ${r.order.orderUuid}`,
+        ...reason,
+        "손님 주문은 지급 대기로 들어왔어요. 직접 지급해 주세요.",
+      ]);
+    }
+    return r;
+  };
+  const key = getKingkongKey(shopId);
+  if (!key) return acceptManually(["사유: KINGKONG API 키가 없어요."]);
   if (quantity > 20) return { ok: false, error: "한 번에 20개까지 구매할 수 있어요." };
 
   const precheck = purchasePrecheck(shopId, userId, product.id, quantity, opts.unitPriceOverride);
@@ -285,16 +303,22 @@ export async function purchaseKingkong(
     return { ok: false, error: "자동지급 연결에 실패했어요. 잠시 후 다시 시도해 주세요." };
   }
 
+  // 공급가가 판매가보다 비싸면 자동으로 주문하지 않는다
+  if (expectedTotal > product.price * quantity) {
+    return acceptManually([
+      `사유: 공급가가 판매가보다 비싸요 (공급가 ${expectedTotal.toLocaleString()}원, 판매가 ${(product.price * quantity).toLocaleString()}원)`,
+      "판매가를 올리면 다음 주문부터 자동으로 지급돼요.",
+    ]);
+  }
+
   // 2) 공급처 잔액 확인
   try {
     const me = await kkCall<{ balance: number }>(key, "/balance");
     if (me.balance < expectedTotal) {
-      await notifyAdmin(shopId, "KINGKONG 잔액 부족", [
-        `상품: ${product.name} × ${quantity}`,
-        `필요 ${expectedTotal.toLocaleString()}원 · 잔액 ${me.balance.toLocaleString()}원`,
-        "KINGKONG 잔액을 충전해 주세요. 손님 포인트는 차감되지 않았어요.",
+      return acceptManually([
+        `사유: KINGKONG 잔액 부족 (필요 ${expectedTotal.toLocaleString()}원, 잔액 ${me.balance.toLocaleString()}원)`,
+        "잔액을 충전하면 다음 주문부터 자동으로 지급돼요.",
       ]);
-      return { ok: false, error: "지금은 자동지급이 잠시 멈춰 있어요. 잠시 후 다시 시도하거나 문의해 주세요." };
     }
   } catch (err) {
     console.error("[kingkong] balance check failed", err);

@@ -939,6 +939,16 @@ function ensureMfaShop() {
     changed = true;
   }
 
+  // 공급가가 올라(14개 4,900원) 서버부스트 판매가를 4,500원 → 6,400원으로 한 번만 바꾼다
+  if (settings && !settings.boostPriceRaisedAt) {
+    const boost = store.products.find((p) => p.id === "prod_2c7a1566" && p.shopId === shop.id);
+    if (boost) {
+      if (boost.price === 4500) boost.price = 6400;
+      settings.boostPriceRaisedAt = new Date().toISOString();
+      changed = true;
+    }
+  }
+
   if (settings?.kingkongApiKey && !settings.kingkongLinkedAt) {
     linkKingkongProductsOnce(store, shop.id);
     settings.kingkongLinkedAt = new Date().toISOString();

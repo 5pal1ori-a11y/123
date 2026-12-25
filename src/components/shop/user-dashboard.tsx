@@ -37,6 +37,7 @@ import {
   Settings,
   ShieldCheck,
   Timer,
+  Wand2,
   Star,
   Sun,
   TreePine,
@@ -78,6 +79,7 @@ import { UserAttendanceTab } from "./user-attendance-tab";
 import { UserQuizTab } from "./user-quiz-tab";
 import { UserVerifyTab } from "./user-verify-tab";
 import { UserAdventTab } from "./user-advent-tab";
+import { UserDecoTab } from "./user-deco-tab";
 import { UserOtpTab } from "./user-otp-tab";
 import { SeasonCheckinCalendar } from "./season-checkin-calendar";
 import { activeSeason, type SeasonKind } from "@/lib/season-calendar";
@@ -142,6 +144,7 @@ const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }
   { id: "rental", label: "렌탈", icon: KeyRound, group: "스토어" },
   { id: "gugo", label: "구해드림", icon: Sparkles, group: "스토어" },
   { id: "market", label: "시세", icon: LineChart, group: "스토어" },
+  { id: "deco", label: "선택 장식", icon: Wand2, group: "스토어" },
   { id: "advent", label: "대림절 달력", icon: Gift, group: "스토어" },
   { id: "holiday", label: "새해 달력", icon: PartyPopper, group: "스토어" },
   { id: "verify", label: "계정확인", icon: ShieldCheck, group: "스토어" },
@@ -198,6 +201,7 @@ const META: Record<UserTab, { title: string; sub: string }> = {
   dosmarket: { title: "도스마켓", sub: "계정 판매와 매입, 보상판매, DOES 케어" },
   attendance: { title: "출석체크", sub: "매일 한 번, 랜덤 포인트 상자를 열어보세요" },
   verify: { title: "계정확인", sub: "구매한 계정 코드를 새 창 없이 여기서 바로 확인하고 적용하세요" },
+  deco: { title: "선택 장식", sub: "디스코드 프로필 장식을 검색하고 마음에 드는 걸 골라 구매하세요" },
   otp: { title: "2단계 인증 코드", sub: "비밀 키를 넣으면 로그인에 쓰는 6자리 코드가 30초마다 새로 나와요" },
   holiday: { title: "출석 달력", sub: "기간 동안 매일 한 칸씩 출석하고 잔액 충전을 받아요" },
   advent: { title: "대림절 달력", sub: "12월에 주문하면 그날부터 매일 문을 열고 보상을 받아요" },
@@ -366,6 +370,7 @@ export function UserDashboard({
     if (sectionCounts.mc_cape > 0) list.push({ key: "cape", label: "망토", icon: Gem, on: onShop("mc_cape", "all"), go: goShop("mc_cape", "all") });
     if (sectionCounts.general > 0) list.push({ key: "general", label: "일반 상품", icon: Package, on: onShop("general", "all"), go: goShop("general", "all") });
     list.push(
+      { key: "deco", label: "선택 장식", icon: Wand2, on: tab === "deco", go: () => switchTab("deco") },
       ...(season === "christmas"
         ? [{ key: "advent", label: "대림절 달력", icon: Gift, on: tab === "advent", go: () => switchTab("advent") }]
         : season
@@ -1328,6 +1333,19 @@ export function UserDashboard({
 
               {tab === "verify" && <UserVerifyTab orders={orders} loggedIn={Boolean(user)} />}
               {tab === "otp" && <UserOtpTab />}
+              {tab === "deco" && (
+                <UserDecoTab
+                  shopSlug={shopSlug}
+                  points={viewer.points}
+                  loggedIn={!isGuest}
+                  onLogin={requireLogin}
+                  onCharge={() => switchTab("charge")}
+                  onBought={() => {
+                    void refresh();
+                    void loadProfile();
+                  }}
+                />
+              )}
 
               {tab === "advent" && (
                 <UserAdventTab

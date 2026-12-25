@@ -270,6 +270,8 @@ export type ShopSettings = {
   kingkongApiKey?: string | null;
   /** 수동지급 랜덤 장식 · 서버부스트를 내리고 자동지급 상품으로 새로 올렸는지 (한 번만) */
   kingkongProductsAt?: string | null;
+  /** 선택 장식 상품을 만들었는지 (한 번만) */
+  decoPickAt?: string | null;
   /** 후기내역 탭에 불러올 Discord 후기 채널 (비우면 이름에 '후기'가 들어간 채널을 찾음) */
   reviewFeedChannelId?: string | null;
   /** 떠돌이 상인 오늘의 Deal */
@@ -638,6 +640,8 @@ export type Product = {
   /** MFA MARKET 재고 캐시 */
   mfaStock?: number | null;
   mfaStockAt?: string | null;
+  /** 상품 목록에 보이지 않고 전용 화면에서만 파는 상품 (선택 장식) */
+  hidden?: boolean;
   /** 상품 자체 할인율 % (0~90, 없으면 0) — 목록에 원가 취소선 + 할인가로 표시 */
   discountPercent?: number | null;
   /** 상품 종류 (기본: 기타상품) */

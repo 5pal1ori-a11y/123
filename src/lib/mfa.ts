@@ -326,6 +326,7 @@ export async function purchaseWithPointsSmart(
 ): Promise<PurchaseResult> {
   const product = getProductById(productId);
   const quantity = Math.max(1, Math.floor(opts?.quantity ?? 1));
+  if (product?.hidden) return { ok: false, error: "이 상품은 전용 화면에서 구매할 수 있어요." };
   if (product?.kingkong && product.shopId === shopId && product.fulfillment !== "manual") {
     const { purchaseKingkong } = await import("@/lib/kingkong");
     return purchaseKingkong(shopId, userId, product, { ...opts, quantity });

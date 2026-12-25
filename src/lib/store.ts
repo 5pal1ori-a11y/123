@@ -945,8 +945,40 @@ function ensureMfaShop() {
     changed = true;
   }
 
+  // 선택 장식: 손님이 장식을 골라 사는 전용 화면의 주문이 묶이는 상품 (관리자가 끄면 화면도 판매를 멈춘다)
+  if (settings && !settings.decoPickAt && store.products.some((p) => p.shopId === shop!.id)) {
+    if (!store.products.some((p) => p.id === DECO_PICK_PRODUCT_ID)) {
+      store.products.push({
+        id: DECO_PICK_PRODUCT_ID,
+        shopId: shop.id,
+        slug: "deco-pick",
+        name: "선택 장식",
+        description: "디스코드 프로필 꾸미기를 직접 골라 구매하는 상품입니다. 가격은 고른 장식마다 다릅니다.",
+        price: 2400,
+        category: "Discord",
+        thumbnail: null,
+        active: true,
+        hidden: true,
+        purchaseLimitPerUser: null,
+        tags: [],
+        discordRoleId: null,
+        listingKind: "vending",
+        fulfillment: "auto",
+        manualNotice: "관리자가 확인 후 직접 지급합니다. 티켓을 열 필요 없이 지급되면 도스봇 디엠으로 발송됩니다.",
+        stockBoardHidden: true,
+        productKind: "general",
+        createdAt: new Date().toISOString(),
+      });
+    }
+    settings.decoPickAt = new Date().toISOString();
+    changed = true;
+  }
+
   if (changed) persist(store);
 }
+
+/** 선택 장식 주문이 묶이는 상품 */
+export const DECO_PICK_PRODUCT_ID = "prod_kkpick01";
 
 /**
  * 수동지급이던 랜덤 장식 · 서버부스트 상품을 내리고 KINGKONG 자동지급 상품을 새로 올린다 (한 번만).
@@ -1085,7 +1117,7 @@ function releaseExpiredLocks(store: DbStore) {
 /** 수동지급이 가장 우선이고, MFA 연동 상품은 직접 넣은 재고 + MFA MARKET 재고를 합쳐 센다 */
 function availableCount(store: DbStore, productId: string) {
   const product = store.products.find((p) => p.id === productId);
-  if (product?.fulfillment === "manual") {
+  if (product?.fulfillment === "manual" || product?.hidden) {
     return product.active ? 99 : 0;
   }
   if (product?.kingkong) {
@@ -1679,7 +1711,7 @@ export function listProducts(shopId: string): ProductWithStock[] {
   const store = getStore();
   releaseExpiredLocks(store);
   return store.products
-    .filter((p) => p.shopId === shopId && p.active)
+    .filter((p) => p.shopId === shopId && p.active && !p.hidden)
     .map(withPublicStock);
 }
 
@@ -1696,7 +1728,7 @@ export function getProductBySlug(
   const store = getStore();
   const key = slug.trim().toLowerCase();
   const product = store.products.find(
-    (p) => p.shopId === shopId && p.active && p.slug.toLowerCase() === key,
+    (p) => p.shopId === shopId && p.active && !p.hidden && p.slug.toLowerCase() === key,
   );
   return product ? withPublicStock(product) : null;
 }

@@ -88,6 +88,7 @@ export type KkCatalogItem = {
   image?: string;
   purchasable?: boolean;
   limited_until?: string;
+  preview?: { frame?: { layers?: { anchor?: string; url?: string; back?: boolean; type?: string }[] } };
 };
 
 export function kkCatalog(key: string, q: { q?: string; category?: string; offset?: number; limit?: number }) {
@@ -208,6 +209,8 @@ export async function purchaseKingkong(
     suppressDiscordNotify?: boolean;
     unitPriceOverride?: number;
     buyerInput?: string | null;
+    /** 손님이 고른 장식 이름 (선택 장식) */
+    itemName?: string;
   },
 ): Promise<PurchaseResult> {
   const link = product.kingkong!;
@@ -224,6 +227,7 @@ export async function purchaseKingkong(
       await notifyAdmin(shopId, "자동지급 대신 수동지급으로 접수", [
         `상품: ${product.name} × ${quantity}`,
         `주문번호: ${r.order.orderUuid}`,
+        ...(opts.itemName ? [`고른 장식: ${opts.itemName}${link.kind === "deco" ? ` (${link.sku})` : ""}`] : []),
         ...reason,
         "손님 주문은 지급 대기로 들어왔어요. 직접 지급해 주세요.",
       ]);
@@ -272,6 +276,7 @@ export async function purchaseKingkong(
         return { ok: false, error: "지금은 구매할 수 없는 상품이에요. 잠시 후 다시 시도해 주세요." };
       }
       expectedTotal = q.total;
+      if (opts.itemName) picked = Array.from({ length: quantity }, () => opts.itemName!);
     } else if (link.kind === "nitro") {
       const cat = await kkNitroCatalog(key);
       const row = cat.items.find((i) => i.kind === link.nitro);

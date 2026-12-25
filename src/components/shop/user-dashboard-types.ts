@@ -45,6 +45,7 @@ export type UserTab =
   | "quiz"
   | "verify"
   | "otp"
+  | "deco"
   | "advent"
   | "holiday"
   | "tutorial"

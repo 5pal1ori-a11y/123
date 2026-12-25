@@ -869,7 +869,8 @@ async function purchaseCard(shopId: string, orderUuid: string): Promise<LogCard 
   if (!d) return null;
   const { getStoreForRead, getProductById } = await import("@/lib/store");
   const first = getStoreForRead().orders.find((o) => o.shopId === shopId && o.orderUuid === orderUuid);
-  const kk = first ? getProductById(first.productId)?.kingkong : null;
+  const bought = first ? getProductById(first.productId) : null;
+  const kk = bought?.hidden ? ({ kind: "deco" } as const) : bought?.kingkong;
   const boost = kk?.kind === "boost";
   return {
     kind: "log_card",

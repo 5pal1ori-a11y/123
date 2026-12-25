@@ -824,6 +824,94 @@ function TutorialSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage
   );
 }
 
+type Learned = { items: { id: string; q: string; a: string; seen: number }[]; done: number; total: number; lastRunAt: string | null };
+
+/** 문의 AI가 지난 티켓에서 배운 답 */
+function LearnedAnswers({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
+  const [data, setData] = useState<Learned | null>(null);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    void (async () => {
+      const res = await fetch("/api/ai-learn", { credentials: "include", headers: shopHeaders(shopSlug, false), cache: "no-store" }).catch(() => null);
+      if (res?.ok) setData((await res.json()) as Learned);
+      else setFailed(true);
+    })();
+  }, [shopSlug]);
+
+  async function send(body: { op: "learn" | "forget"; id?: string }, ok: (d: Learned & { left?: number }) => string) {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/ai-learn", { method: "POST", credentials: "include", headers: shopHeaders(shopSlug), body: JSON.stringify(body) });
+      const d = (await res.json().catch(() => ({}))) as Learned & { error?: string; left?: number };
+      if (!res.ok) throw new Error(d.error);
+      setData(d);
+      onMessage(ok(d));
+    } catch (e) {
+      onMessage((e instanceof Error && e.message) || "처리하지 못했어요. 잠시 후 다시 시도해 주세요");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const word = q.trim();
+  const list = data?.items.filter((i) => !word || i.q.includes(word) || i.a.includes(word)) ?? [];
+  return (
+    <div className="space-y-3">
+      <div>
+        <p className="font-semibold text-white">티켓에서 배운 답</p>
+        <p className="text-sm text-neutral-400">
+          닫힌 티켓에서 직원이 한 답을 5분마다 스스로 배워요. 개인 정보와 가격은 저장하지 않아요. 틀린 답은 지우면 더는 쓰지 않아요.
+        </p>
+      </div>
+      {failed ? (
+        <p className="text-sm text-neutral-500">목록을 불러오지 못했어요.</p>
+      ) : !data ? (
+        <p className="text-sm text-neutral-500">불러오는 중…</p>
+      ) : (
+        <>
+          <p className="text-sm text-neutral-400">
+            상담 {data.total}개 가운데 {data.done}개를 읽고 답 {data.items.length}개를 배웠어요.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <PanelPrimaryBtn
+              type="button"
+              disabled={busy}
+              onClick={() => void send({ op: "learn" }, (d) => (d.left ? `배웠어요. 상담 ${d.left}개가 남았어요` : "모든 상담을 배웠어요"))}
+              className="sm:min-w-[160px]"
+            >
+              {busy ? "처리하는 중…" : "지금 학습"}
+            </PanelPrimaryBtn>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="배운 답 검색" aria-label="배운 답 검색" className="toss-admin-field min-w-0 flex-1 text-[13px]" />
+          </div>
+          <ul className="max-h-[420px] space-y-2 overflow-y-auto">
+            {list.map((i) => (
+              <li key={i.id} className="flex items-start gap-3 rounded-xl border border-white/10 p-3 text-[13px]">
+                <div className="min-w-0 flex-1 leading-relaxed">
+                  <p className="font-semibold text-white">{i.q}</p>
+                  <p className="text-neutral-400">{i.a}</p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`지우기: ${i.q}`}
+                  onClick={() => void send({ op: "forget", id: i.id }, () => "지웠어요")}
+                  className="grid size-10 shrink-0 place-items-center rounded-lg text-neutral-400 hover:text-white"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!list.length ? <p className="text-sm text-neutral-500">{data.items.length ? "맞는 답이 없어요." : "아직 배운 답이 없어요."}</p> : null}
+        </>
+      )}
+    </div>
+  );
+}
+
 function AiPromptSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
   const [data, setData] = useState<{ inquiry: string; dosya: string; defaults: { inquiry: string; dosya: string }; mild: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -903,6 +991,7 @@ function AiPromptSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage
   return (
     <div className="space-y-8">
       {block("inquiry", "사이트 문의 자동 안내", "사이트 문의 창에서 자동으로 답할 때 쓰는 지시문이에요. {상점이름} 은 상점 이름으로 바뀌고, 상점 소개 정보는 뒤에 자동으로 붙어요.")}
+      <LearnedAnswers shopSlug={shopSlug} onMessage={onMessage} />
       {block("dosya", "디스코드 도스 챗봇", "디스코드에서 \"도스야\" 라고 부르면 답하는 말투와 규칙이에요. 상점 소개 정보는 뒤에 자동으로 붙어요.")}
     </div>
   );

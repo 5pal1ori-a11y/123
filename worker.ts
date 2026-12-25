@@ -196,6 +196,18 @@ async function runWinback(env: Env, ctx: ExecutionContext) {
   console.log("winback", res.status, (await res.text()).slice(0, 200));
 }
 
+/** 새로 끝난 티켓에서 문의 AI가 쓸 답을 배운다 (새 티켓이 없으면 바로 끝난다) */
+async function learnFromTickets(env: Env, ctx: ExecutionContext) {
+  const secret = (env.AOS_BRIDGE_SECRET || env.AUTH_SECRET || "").trim();
+  if (secret.length < 8) return;
+  const res: Response = await handler.fetch(
+    new Request("https://vendix.team/api/ai-learn", { method: "POST", headers: { "x-vendix-bridge-secret": secret } }),
+    env,
+    ctx,
+  );
+  console.log("ai learn", res.status, (await res.text()).slice(0, 200));
+}
+
 async function pollServerStatus(env: Env, ctx: ExecutionContext) {
   const secret = (env.AOS_BRIDGE_SECRET || env.AUTH_SECRET || "").trim();
   if (secret.length < 8) return;
@@ -248,5 +260,6 @@ export default {
     ctx.waitUntil(syncTicketGateway(env, ctx));
     ctx.waitUntil(syncStatusWatch(env, ctx));
     ctx.waitUntil(runWinback(env, ctx));
+    ctx.waitUntil(learnFromTickets(env, ctx));
   },
 } satisfies ExportedHandler<Env>;

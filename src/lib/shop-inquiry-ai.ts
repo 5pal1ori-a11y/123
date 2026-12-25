@@ -15,8 +15,6 @@ import { searchLearned } from "@/lib/ticket-learn";
 import { getAiBinding, runWorkersAi, type AiBinding } from "@/lib/workers-ai";
 import type { ProductWithStock, ShopInquiryMessage, ShopSettings } from "@/lib/types";
 
-const CHAT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-const FAST_MODEL = "@cf/meta/llama-3.1-8b-instruct-fast";
 
 const SYNONYMS: Record<string, string[]> = {
   충전: ["포인트", "입금", "계좌", "상품권", "코인", "입금자"],
@@ -37,10 +35,6 @@ const SYNONYMS: Record<string, string[]> = {
   컴프야: ["컴투스프로야구", "컴프야2025", "프로야구", "리세마라"],
   리세: ["리세마라", "계정초기화", "다시키우기"],
 };
-
-function asRecord(v: unknown): Record<string, unknown> | null {
-  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
-}
 
 function stripThink(text: string) {
   return text
@@ -66,23 +60,6 @@ function sanitizeAnswer(text: string) {
   t = t.replace(/(?:web_search|search_shop|list_products|get_product|shop_howto)\s*\([^)]*\)/gi, "");
   t = t.replace(/```[\s\S]*?```/g, "").trim();
   return t.replace(/\n{3,}/g, "\n\n").trim();
-}
-
-function extractText(result: unknown): string {
-  if (!result) return "";
-  if (typeof result === "string") return stripThink(result);
-  const obj = asRecord(result);
-  if (!obj) return "";
-  if (typeof obj.response === "string") return stripThink(obj.response);
-  const choices = obj.choices;
-  if (Array.isArray(choices) && choices[0]) {
-    const c0 = asRecord(choices[0]);
-    const msg = c0 ? asRecord(c0.message) : null;
-    const content = msg && typeof msg.content === "string" ? msg.content : "";
-    const text = c0 && typeof c0.text === "string" ? c0.text : "";
-    return stripThink(content || text);
-  }
-  return "";
 }
 
 /** Claude API 키 (Cloudflare Secret ANTHROPIC_API_KEY). 없으면 Workers AI 로 답한다 */
@@ -493,15 +470,5 @@ export async function chatCompletion(system: string, user: string, opts: { maxTo
       /* Workers AI 로 */
     }
   }
-  const ai = await getAiBinding();
-  if (!ai) return null;
-  for (const m of [CHAT_MODEL, FAST_MODEL]) {
-    try {
-      const t = stripThink(extractText(await ai.run(m, { messages: [{ role: "system", content: system }, { role: "user", content: user }], max_tokens: opts.maxTokens ?? 300, temperature: opts.temperature ?? 0.9 })));
-      if (t) return t;
-    } catch {
-      /* next */
-    }
-  }
-  return null;
+  return runWorkersAi(system, user, { maxTokens: Math.max(1200, opts.maxTokens ?? 0), temperature: opts.temperature ?? 0.9 });
 }

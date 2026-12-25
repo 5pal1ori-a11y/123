@@ -258,7 +258,12 @@ export async function middleware(request: Request) {
 
     if (pathname.startsWith("/api/") && request.method !== "GET" && request.method !== "HEAD") {
       // Webhooks / auto-charge use token auth, not cookies — skip Origin check
+      // 워커 cron 이 앱 안으로 보내는 요청. 시크릿이 맞는지는 각 라우트가 확인한다 (브라우저는 다른 사이트에서 이 헤더를 붙일 수 없다)
+      const fromWorker =
+        request.headers.has("x-vendix-bridge-secret") &&
+        (pathname === "/api/kingkong/poll" || pathname === "/api/ai-learn");
       const skipCsrf =
+        fromWorker ||
         pathname.startsWith("/api/webhooks/") ||
         pathname === "/api/charges/auto" ||
         pathname.startsWith("/api/charges/auto/") ||

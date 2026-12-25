@@ -3,7 +3,7 @@ import { z } from "zod";
 import { assertSameOrigin, badRequest, isShop, isShopAdmin, requireShop, serverError, unauthorized } from "@/lib/api";
 import { hasInternalSecret } from "@/lib/internal-secret";
 import { getShopBySlug, initStore, MFA_SHOP_SLUG } from "@/lib/store";
-import { forgetLearned, learnStatus, learnStep } from "@/lib/ticket-learn";
+import { forgetLearned, learnAll, learnStatus, learnStep } from "@/lib/ticket-learn";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     if (await hasInternalSecret(request)) {
       await initStore();
       const shop = getShopBySlug(MFA_SHOP_SLUG);
-      return NextResponse.json(shop ? await learnStep(shop.id) : { skipped: true });
+      return NextResponse.json(shop ? await learnAll(shop.id) : { skipped: true });
     }
     const csrf = assertSameOrigin(request);
     if (csrf) return csrf;

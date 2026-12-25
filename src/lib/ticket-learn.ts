@@ -14,7 +14,7 @@ type Talk = { id: string; at: string; topic: string; lines: { staff: boolean; te
 
 const EMBED_MODEL = "@cf/baai/bge-m3";
 const MAX_ITEMS = 400;
-const PER_RUN = 40;
+const PER_RUN = 20;
 const PARALLEL = 5;
 /** 이보다 가까우면 같은 질문으로 보고 최근 답으로 합친다 */
 const SAME = 0.86;
@@ -257,6 +257,17 @@ export async function learnStep(shopId: string) {
     cache.delete(shopId);
     return { learned: batch.length - failed, left: todo.length - batch.length + failed, items: keep.length, failed };
   });
+}
+
+/** 남은 상담을 시간 안에서 이어서 배운다 (한 묶음마다 저장하므로 중간에 끊겨도 다음에 이어진다) */
+export async function learnAll(shopId: string, budgetMs = 200_000) {
+  const until = Date.now() + budgetMs;
+  let learned = 0;
+  for (;;) {
+    const r = await learnStep(shopId);
+    learned += r.learned;
+    if (!r.left || !r.learned || Date.now() > until) return { ...r, learned };
+  }
 }
 
 export async function learnStatus(shopId: string) {

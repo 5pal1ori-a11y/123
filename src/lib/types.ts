@@ -270,6 +270,8 @@ export type ShopSettings = {
   kingkongApiKey?: string | null;
   /** 수동지급 랜덤 장식 · 서버부스트를 내리고 자동지급 상품으로 새로 올렸는지 (한 번만) */
   kingkongProductsAt?: string | null;
+  /** 수동지급 니트로를 자동지급 상품으로 바꿨는지 (한 번만) */
+  nitroProductAt?: string | null;
   /** 선택 장식 상품을 만들었는지 (한 번만) */
   decoPickAt?: string | null;
   /** 후기내역 탭에 불러올 Discord 후기 채널 (비우면 이름에 '후기'가 들어간 채널을 찾음) */

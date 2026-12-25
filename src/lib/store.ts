@@ -945,6 +945,12 @@ function ensureMfaShop() {
     changed = true;
   }
 
+  if (settings && !settings.nitroProductAt && store.products.some((p) => p.shopId === shop!.id)) {
+    replaceNitroProductOnce(store, shop.id);
+    settings.nitroProductAt = new Date().toISOString();
+    changed = true;
+  }
+
   // 선택 장식: 손님이 장식을 골라 사는 전용 화면의 주문이 묶이는 상품 (관리자가 끄면 화면도 판매를 멈춘다)
   if (settings && !settings.decoPickAt && store.products.some((p) => p.shopId === shop!.id)) {
     if (!store.products.some((p) => p.id === DECO_PICK_PRODUCT_ID)) {
@@ -1024,6 +1030,30 @@ function replaceKingkongProductsOnce(store: DbStore, shopId: string) {
       createdAt: new Date().toISOString(),
     });
   }
+}
+
+/** 수동지급 니트로를 내리고 KINGKONG 자동지급 니트로를 새로 올린다 (한 번만). 예전 상품은 판매만 끈다 */
+function replaceNitroProductOnce(store: DbStore, shopId: string) {
+  const prev = store.products.find((p) => p.id === "prod_99950dd3" && p.shopId === shopId);
+  if (!prev || store.products.some((p) => p.id === "prod_kknitro1")) return;
+  prev.active = false;
+  store.products.unshift({
+    ...prev,
+    id: "prod_kknitro1",
+    slug: "nitro-auto",
+    name: "니트로",
+    description:
+      "디스코드 니트로 선물 링크로 지급되는 미보증 제품입니다.\n결제하면 자동으로 지급되며, 선물 링크는 도스봇 디엠과 이용 내역에서 볼 수 있습니다.\n이미 니트로를 사용 중이라면 만료일이나 그 이후에 구매하시길 권장드립니다.\n공급 상황에 따라 관리자가 직접 지급할 수 있습니다.",
+    price: 7000,
+    discountPercent: null,
+    active: true,
+    fulfillment: "auto",
+    kingkong: { kind: "nitro", nitro: "nitro" },
+    kingkongStock: null,
+    buyerInput: null,
+    manualNotice: "관리자가 확인 후 직접 지급합니다. 티켓을 열 필요 없이 지급되면 도스봇 디엠으로 발송됩니다.",
+    createdAt: new Date().toISOString(),
+  });
 }
 
 export function migrateLegacyIfNeeded() {

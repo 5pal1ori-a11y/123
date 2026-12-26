@@ -1,3 +1,4 @@
+import { orderPayerId, type PointGift } from "@/lib/types";
 import { DEFAULT_MINE_GOAL, FESTIVAL_HOURS, FESTIVAL_MULTIPLIER, kstWeekStart, LEGACY_MINE_GOAL, MAX_PICKAXE_LEVEL, oreForBase, paidMineMultiplier, PAID_MINE_PRICE, pickaxe, rollMine } from "@/lib/mining-shared";
 import { PREMIUM_PLANS } from "@/lib/premium-plans";
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "crypto";
@@ -95,6 +96,7 @@ export type DbStore = {
   discordLinkCodes: DiscordLinkCode[];
   bannerAds: ShopBannerAd[];
   randomBoxClaims: RandomBoxClaim[];
+  pointGifts: PointGift[];
 };
 
 function emptyStore(): DbStore {
@@ -126,6 +128,7 @@ function emptyStore(): DbStore {
     discordLinkCodes: [],
     bannerAds: [],
     randomBoxClaims: [],
+    pointGifts: [],
   };
 }
 
@@ -469,6 +472,7 @@ function parseDbRawUnsafe(raw: Partial<DbStore>): DbStore {
     discordLinkCodes: raw.discordLinkCodes ?? [],
     bannerAds: Array.isArray(raw.bannerAds) ? raw.bannerAds : [],
     randomBoxClaims: Array.isArray(raw.randomBoxClaims) ? raw.randomBoxClaims : [],
+    pointGifts: Array.isArray(raw.pointGifts) ? raw.pointGifts : [],
   };
 }
 
@@ -733,6 +737,7 @@ function ensureStoreCollections(store: DbStore): DbStore {
   if (!Array.isArray(store.discordLinkCodes)) store.discordLinkCodes = [];
   if (!Array.isArray(store.bannerAds)) store.bannerAds = [];
   if (!Array.isArray(store.randomBoxClaims)) store.randomBoxClaims = [];
+  if (!Array.isArray(store.pointGifts)) store.pointGifts = [];
   return store;
 }
 
@@ -2868,6 +2873,11 @@ export function linkDiscordToUser(input: {
     if (!Array.isArray(list)) continue;
     for (const row of list) if (row.userId === user.id) row.userId = other.id;
   }
+  for (const o of store.orders) if (o.gift?.fromUserId === user.id) o.gift.fromUserId = other.id;
+  for (const g of store.pointGifts ?? []) {
+    if (g.fromUserId === user.id) g.fromUserId = other.id;
+    if (g.toUserId === user.id) g.toUserId = other.id;
+  }
   if (Array.isArray(store.authSessions)) {
     store.authSessions = store.authSessions.filter((s) => !(s.role === "user" && s.subjectId === user.id));
   }
@@ -3816,7 +3826,7 @@ export function failExternalOrders(shopId: string, orderIds: string[], reason: s
     order.dispensedCode = reason.slice(0, 500);
     failed.push(order);
     if (refund && order.userId && order.amount > 0) {
-      const user = store.users.find((u) => u.id === order.userId && u.shopId === shopId);
+      const user = store.users.find((u) => u.id === orderPayerId(order) && u.shopId === shopId);
       if (user) {
         user.points += order.amount;
         refunded += order.amount;
@@ -4976,7 +4986,7 @@ function purchaseLimitError(store: DbStore, product: Product, userId: string, qu
   const counted = new Set(["dispensed", "paid", "awaiting_fulfillment", "locked", "pending"]);
   const bought = store.orders.reduce(
     (n, o) =>
-      o.shopId === product.shopId && o.userId === userId && o.productId === product.id && counted.has(o.status)
+      o.shopId === product.shopId && orderPayerId(o) === userId && o.productId === product.id && counted.has(o.status)
         ? n + (o.quantity || 1)
         : n,
     0,
@@ -5012,6 +5022,107 @@ export function purchasePrecheck(
   return null;
 }
 
+export type GiftTarget = { toUserId: string; message?: string | null };
+
+/** 선물에 보이는 이름 — 이메일은 절대 내보내지 않는다 */
+export function giftName(u: Pick<ShopUser, "discordUsername" | "name">) {
+  const n = (u.discordUsername || u.name || "회원").trim();
+  return (n.includes("@") ? n.split("@")[0]! : n).slice(0, 32) || "회원";
+}
+
+/** 받는 사람에게 봇이 대신 전하는 말 — 링크와 멘션은 뺀다 (사칭 · 피싱 방지) */
+export function cleanGiftMessage(raw: unknown): string | null {
+  const text = String(raw ?? "")
+    .replace(/(?:https?:\/\/|www\.)\S+/gi, "")
+    .replace(/\S+\.(?:com|net|gg|xyz|kr|io|me|app|gift|ru|link|shop|org|co)(?:\/\S*)?/gi, "")
+    .replace(/[@<>`|*_~#[\]()\\]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 100);
+  return text || null;
+}
+
+function giftRecipient(store: DbStore, shopId: string, from: ShopUser, toUserId: string): { ok: true; user: ShopUser } | { ok: false; error: string } {
+  if (from.id === toUserId) return { ok: false, error: "나에게는 선물할 수 없어요." };
+  const to = store.users.find((u) => u.id === toUserId && u.shopId === shopId);
+  if (!to || to.banned || !to.discordId) return { ok: false, error: "선물을 받을 수 없는 회원이에요. 다른 분을 골라 주세요." };
+  return { ok: true, user: to };
+}
+
+/** 선물할 수 있는 회원 — 디스코드를 연결한 사람만 */
+export function listGiftRecipients(shopId: string, meId: string, query: string, limit = 30) {
+  const store = getStoreForRead();
+  const q = query.trim().toLowerCase().replace(/^@/, "");
+  const recent = new Map<string, string>();
+  const seen = (id: string | null, at: string) => {
+    if (id && at > (recent.get(id) ?? "")) recent.set(id, at);
+  };
+  for (const o of store.orders) if (o.shopId === shopId && o.gift?.fromUserId === meId) seen(o.userId, o.createdAt);
+  for (const g of store.pointGifts ?? []) if (g.shopId === shopId && g.fromUserId === meId) seen(g.toUserId, g.createdAt);
+  return store.users
+    .filter((u) => u.shopId === shopId && u.discordId && !u.banned && u.id !== meId)
+    .map((u) => ({ id: u.id, name: giftName(u), avatar: u.avatar && /^https:\/\//.test(u.avatar) ? u.avatar : null, recent: recent.get(u.id) ?? "" }))
+    .filter((u) => !q || u.name.toLowerCase().includes(q))
+    .sort((a, b) => b.recent.localeCompare(a.recent) || Number(b.name.toLowerCase().startsWith(q)) - Number(a.name.toLowerCase().startsWith(q)) || a.name.localeCompare(b.name, "ko"))
+    .slice(0, limit)
+    .map((u) => ({ id: u.id, name: u.name, avatar: u.avatar, recent: Boolean(u.recent) }));
+}
+
+export const POINT_GIFT_MIN = 100;
+export const POINT_GIFT_MAX = 1_000_000;
+
+/** 포인트 선물 — 충전이 아니므로 받은 사람의 누적 충전(등급)은 오르지 않는다 */
+export function sendPointGift(
+  shopId: string,
+  fromUserId: string,
+  input: { toUserId: string; amount: number; message?: string | null },
+): { ok: true; gift: PointGift; balance: number } | { ok: false; error: string } {
+  const store = getStore();
+  const from = store.users.find((u) => u.id === fromUserId && u.shopId === shopId);
+  if (!from) return { ok: false, error: "로그인이 필요해요." };
+  if (from.banned) return { ok: false, error: from.banReason?.trim() || "이용이 제한된 계정이에요." };
+  const settings = getShopSettings(shopId);
+  if (settings.maintenanceMode) return { ok: false, error: settings.maintenanceMessage || "점검 중이에요." };
+  const amount = input.amount;
+  if (!Number.isInteger(amount) || amount < POINT_GIFT_MIN) return { ok: false, error: `${POINT_GIFT_MIN}원부터 선물할 수 있어요.` };
+  if (amount > POINT_GIFT_MAX) return { ok: false, error: `한 번에 ${POINT_GIFT_MAX.toLocaleString("ko-KR")}원까지 선물할 수 있어요.` };
+  const target = giftRecipient(store, shopId, from, input.toUserId);
+  if (!target.ok) return target;
+  if (from.points < amount) return { ok: false, error: "포인트가 부족해요." };
+  const now = Date.now();
+  const same = store.pointGifts.find((g) => g.fromUserId === from.id && g.toUserId === target.user.id && g.amount === amount);
+  if (same && now - Date.parse(same.createdAt) < 10_000) return { ok: false, error: "방금 같은 선물을 보냈어요. 한 번 더 보내려면 10초 뒤에 눌러 주세요." };
+  const gift: PointGift = {
+    id: randomUUID(),
+    shopId,
+    fromUserId: from.id,
+    fromName: giftName(from),
+    toUserId: target.user.id,
+    toName: giftName(target.user),
+    amount,
+    message: cleanGiftMessage(input.message),
+    createdAt: new Date(now).toISOString(),
+    openedAt: null,
+  };
+  from.points -= amount;
+  target.user.points += amount;
+  store.pointGifts.unshift(gift);
+  pushLog(from.email, "gift.points.send", { giftId: gift.id, to: target.user.id, amount }, shopId);
+  pushLog(target.user.email, "gift.points.receive", { giftId: gift.id, from: from.id, amount }, shopId);
+  persist(store);
+  return { ok: true, gift, balance: from.points };
+}
+
+/** 선물 상자를 처음 연 시각을 남긴다 */
+export function markGiftOpened(shopId: string, kind: "order" | "points", id: string) {
+  const store = getStore();
+  const row = kind === "points" ? store.pointGifts.find((g) => g.id === id && g.shopId === shopId) : store.orders.find((o) => o.id === id && o.shopId === shopId)?.gift;
+  if (!row || row.openedAt) return false;
+  row.openedAt = new Date().toISOString();
+  persist(store);
+  return true;
+}
+
 export function purchaseWithPoints(
   shopId: string,
   userId: string,
@@ -5025,6 +5136,8 @@ export function purchaseWithPoints(
     unitPriceOverride?: number;
     /** 자동지급 상품이지만 이번 주문은 관리자가 직접 지급한다 (공급처 잔액 부족 등) */
     manual?: boolean;
+    /** 선물 — 값은 userId 가 내고 주문은 받는 사람 것이 된다 */
+    gift?: GiftTarget;
   },
 ): { ok: true; order: Order; orders: Order[] } | { ok: false; error: string } {
   const quantity = Math.max(1, Math.floor(opts?.quantity ?? 1));
@@ -5081,6 +5194,10 @@ export function purchaseWithPoints(
     }
   }
 
+  const target = opts?.gift ? giftRecipient(store, shopId, user, opts.gift.toUserId) : null;
+  if (target && !target.ok) return target;
+  const owner = target ? target.user : user;
+
   const orders: Order[] = [];
   const nowIso = new Date().toISOString();
   for (let n = 0; n < quantity; n++) {
@@ -5097,8 +5214,9 @@ export function purchaseWithPoints(
       shopId,
       orderUuid: `VNX-${Date.now().toString(36).toUpperCase()}${n > 0 ? `-${n}` : ""}`,
       productId: product.id,
-      buyerEmail: user.email,
-      userId: user.id,
+      buyerEmail: owner.email,
+      userId: owner.id,
+      ...(target ? { gift: { fromUserId: user.id, fromName: giftName(user), toName: giftName(owner), message: cleanGiftMessage(opts?.gift?.message) } } : {}),
       paymentMethod: "points",
       status: isManual || external?.pending ? "awaiting_fulfillment" : "dispensed",
       amount: unitPrice,
@@ -5111,7 +5229,7 @@ export function purchaseWithPoints(
     };
     store.orders.unshift(order);
     orders.push(order);
-    pushLog(user.email, "order.points", { orderId: order.id, price: unitPrice }, shopId);
+    pushLog(user.email, "order.points", { orderId: order.id, price: unitPrice, ...(target ? { giftTo: owner.id } : {}) }, shopId);
   }
   rewardReferral(store, shopId, user, totalPrice, orders[0]!.orderUuid);
   if (external && product.mfaProduct) {
@@ -5162,7 +5280,8 @@ export function purchaseWithPoints(
   );
   // 구매 랭킹(리더보드)은 구매마다가 아니라 10분마다 크론에서 고쳐 쓴다
 
-  if (!opts?.suppressDiscordNotify && user.discordId) {
+  // 선물은 보낸 사람에게 코드를 보여 주지 않는다 (알림은 lib/gift.ts)
+  if (!target && !opts?.suppressDiscordNotify && user.discordId) {
     const codes = isManual
       ? (product.manualNotice || "관리자가 확인 후 수동으로 지급합니다.")
       : external?.pending
@@ -5250,7 +5369,7 @@ export function userLifetimeSpend(shopId: string, userId: string) {
     .orders.filter(
       (o) =>
         o.shopId === shopId &&
-        o.userId === userId &&
+        orderPayerId(o) === userId &&
         (o.status === "dispensed" || o.status === "paid" || o.status === "awaiting_fulfillment"),
     )
     .reduce((sum, o) => sum + o.amount, 0);
@@ -5277,7 +5396,8 @@ export function listPurchaseLeaderboard(
   // 관리자가 뺀 사람: 웹 관리자 '랭킹에서 숨기기' + 디스코드 /랭킹관리
   const excludedDiscord = new Set(getShopSettings(shopId).rankingExcludedDiscordIds ?? []);
   for (const order of store.orders) {
-    if (order.shopId !== shopId || !order.userId) continue;
+    const payerId = orderPayerId(order);
+    if (order.shopId !== shopId || !payerId) continue;
     if (
       order.status !== "dispensed" &&
       order.status !== "paid" &&
@@ -5287,17 +5407,17 @@ export function listPurchaseLeaderboard(
     }
     const t = new Date(order.paidAt || order.createdAt).getTime();
     if (!Number.isFinite(t) || t < from) continue;
-    const user = store.users.find((u) => u.id === order.userId);
+    const user = store.users.find((u) => u.id === payerId);
     if (user?.hideFromLeaderboard || (user?.discordId && excludedDiscord.has(user.discordId))) continue;
-    const row = totals.get(order.userId) ?? {
-      userId: order.userId,
+    const row = totals.get(payerId) ?? {
+      userId: payerId,
       name: user?.name || user?.discordUsername || "이용자",
       amount: 0,
       count: 0,
     };
     row.amount += order.amount;
     row.count += 1;
-    totals.set(order.userId, row);
+    totals.set(payerId, row);
   }
   return [...totals.values()].sort((a, b) => b.amount - a.amount || b.count - a.count);
 }
@@ -5333,6 +5453,14 @@ export function purchaseCartWithPoints(
     total += result.orders.reduce((sum, o) => sum + o.amount, 0);
   }
   return { ok: true, orders, total };
+}
+
+/** 내가 값을 내고 다른 사람에게 보낸 선물 주문 */
+export function listSentGiftOrders(shopId: string, userId: string) {
+  const store = getStoreForRead();
+  return store.orders
+    .filter((o) => o.shopId === shopId && o.gift?.fromUserId === userId)
+    .map((o) => ({ ...o, productName: store.products.find((p) => p.id === o.productId)?.name ?? "상품" }));
 }
 
 export function listUserOrders(shopId: string, userId: string) {

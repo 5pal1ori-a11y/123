@@ -5,6 +5,7 @@
  *   GOLD  100만 원 ↑  + 전용 컨시어지 채널 · 맞춤 계정 요청
  *   BLACK 300만 원 ↑  + 매니저 역할 호출 (요청 시 매니저 멘션)
  */
+import { orderPayerId } from "@/lib/types";
 import { kvGetJson, kvPutJson, withLock } from "@/lib/world/kv";
 
 export type VipTierId = "silver" | "gold" | "black";
@@ -41,7 +42,7 @@ export function tierFor(spent: number) {
 export async function spentBy(shopId: string, userId: string) {
   const { getStoreForRead } = await import("@/lib/store");
   return getStoreForRead()
-    .orders.filter((o) => o.shopId === shopId && o.userId === userId && COUNTED.has(o.status))
+    .orders.filter((o) => o.shopId === shopId && orderPayerId(o) === userId && COUNTED.has(o.status))
     .reduce((a, o) => a + (o.amount || 0), 0);
 }
 
@@ -148,7 +149,10 @@ export async function runVipListingAlerts(shopId: string) {
   if (!fresh.length) return { alerted: 0 };
   // SILVER 이상 · 디스코드 연결된 회원
   const spent = new Map<string, number>();
-  for (const o of getStoreForRead().orders) if (o.shopId === shopId && o.userId && COUNTED.has(o.status)) spent.set(o.userId, (spent.get(o.userId) ?? 0) + (o.amount || 0));
+  for (const o of getStoreForRead().orders) {
+    const payer = orderPayerId(o);
+    if (o.shopId === shopId && payer && COUNTED.has(o.status)) spent.set(payer, (spent.get(payer) ?? 0) + (o.amount || 0));
+  }
   const vips = getStoreForRead()
     .users.filter((u) => u.shopId === shopId && u.discordId && (spent.get(u.id) ?? 0) >= VIP_TIERS[0]!.min)
     .slice(0, 60);

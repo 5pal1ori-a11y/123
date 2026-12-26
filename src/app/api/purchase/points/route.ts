@@ -29,7 +29,12 @@ async function attachInputs(shopId: string, orders: Order[], values: Map<string,
 const TERMS_REQUIRED = "이용약관과 개인정보처리방침에 동의해 주세요.";
 
 const schema = z.union([
-  z.object({ productId: z.string().min(1) }),
+  z.object({
+    productId: z.string().min(1),
+    /** 선물 받는 회원 — 있으면 값은 내가 내고 상품은 그 사람에게 간다 */
+    giftTo: z.string().min(1).max(80).optional(),
+    giftMessage: z.string().max(300).optional(),
+  }),
   z.object({
     items: z
       .array(
@@ -104,12 +109,20 @@ export async function POST(request: Request) {
       });
     }
 
+    const { giftTo, giftMessage } = parsed.data;
     const result = await purchaseWithPointsSmart(shop.id, session.user.id, parsed.data.productId, {
+      gift: giftTo ? { toUserId: giftTo, message: giftMessage } : undefined,
       buyerInput: inputValues.get(parsed.data.productId)?.value ?? null,
     });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 409 });
     await attachInputs(shop.id, [result.order], inputValues);
     await persistAsync();
+    if (result.order.gift) {
+      const { sendProductGiftDm } = await import("@/lib/gift");
+      const dmSent = await sendProductGiftDm(shop, result.order);
+      // 계정 코드는 받는 사람만 본다 — 보낸 사람 응답에는 넣지 않는다
+      return NextResponse.json({ gift: { toName: result.order.gift.toName, dmSent, pending: result.order.status === "awaiting_fulfillment" } });
+    }
     return NextResponse.json({ order: result.order, orders: [result.order] });
   } catch (err) {
     return serverError(err);

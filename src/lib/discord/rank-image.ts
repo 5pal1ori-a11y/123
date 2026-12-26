@@ -3,6 +3,7 @@
  * 그림은 별도 워커(does-rank-image, 서비스 바인딩 RANK_IMG)가 그린다.
  * 디스코드는 같은 주소 이미지를 오래 캐시하므로, 내용이 바뀌면 주소(해시)도 바뀐다.
  */
+import { orderPayerId } from "@/lib/types";
 import { ASSET_ORIGIN } from "@/lib/domain";
 import { doesDiscordEnvAsync } from "@/lib/discord/does-env";
 import { purchaseRanking } from "@/lib/discord/leaderboard-board";
@@ -330,7 +331,7 @@ export async function purchaseLogData(shopId: string, orderUuid: string) {
   const first = orders[0];
   if (!first) return null;
   const product = getProductById(first.productId);
-  const user = store.users.find((u) => u.id === first.userId);
+  const user = store.users.find((u) => u.id === orderPayerId(first));
   const guildId = getShopSettings(shopId).discordGuildId || MFA_DISCORD_GUILD_ID;
   const who = user?.discordId ? (await resolveNames(guildId, [user.discordId]))[user.discordId] : undefined;
   const capeHash = product?.productKind === "mc_cape" && product.capeType ? CAPE_BY_TYPE[product.capeType]?.hash : null;
@@ -619,7 +620,7 @@ export async function profileData(shopId: string, discordId: string) {
   const guildId = getShopSettings(shopId).discordGuildId || MFA_DISCORD_GUILD_ID;
   const who = (await resolveNames(guildId, [discordId]))[discordId];
   const counted = new Set(["dispensed", "paid", "awaiting_fulfillment"]);
-  const mine = user ? store.orders.filter((o) => o.shopId === shopId && o.userId === user.id && counted.has(o.status)) : [];
+  const mine = user ? store.orders.filter((o) => o.shopId === shopId && orderPayerId(o) === user.id && counted.has(o.status)) : [];
   const { top } = purchaseRanking(shopId);
   const idx = user ? top.findIndex((r) => r.key === user.id) : -1;
   const tier = user?.tierId ? store.tiers.find((t) => t.id === user.tierId)?.name : null;

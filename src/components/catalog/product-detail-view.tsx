@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Gift,
   Headphones,
   Minus,
   Plus,
@@ -37,6 +38,7 @@ import { shopPath, useShopBase } from "@/lib/shop-nav";
 import { fadeUp, vxTransition } from "@/lib/motion";
 import { addToCart, CART_ADD_EVENT, loadCart } from "@/components/shop/shop-cart";
 import { useShopUser } from "@/components/shop/user-context";
+import { GiftModal } from "@/components/shop/gift";
 import { useTierDiscount } from "@/components/shop/use-tier-discount";
 
 export type RelatedProduct = {
@@ -65,7 +67,8 @@ export function ProductDetailView({
 }) {
   const router = useRouter();
   const base = useShopBase();
-  const { user } = useShopUser();
+  const { user, refresh: refreshUser } = useShopUser();
+  const [giftOpen, setGiftOpen] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [descOpen, setDescOpen] = useState(true);
   const [wishlisted, setWishlisted] = useState(false);
@@ -191,7 +194,18 @@ export function ProductDetailView({
   );
 
   const actions = (
-    <div className="pd-actions">
+    <div className="pd-actions has-gift">
+      <motion.button
+        type="button"
+        disabled={soldOut}
+        onClick={() => (user ? setGiftOpen(true) : flash("로그인 후 선물할 수 있어요"))}
+        whileTap={{ scale: 0.97 }}
+        className="pd-btn-ghost pd-btn-gift"
+        aria-label="선물하기"
+        title="선물하기"
+      >
+        <Gift className="size-[18px]" />
+      </motion.button>
       <motion.button type="button" disabled={soldOut} onClick={handleAddCart} whileTap={{ scale: 0.97 }} className="pd-btn-ghost">
         <ShoppingCart className="size-4" />
         장바구니
@@ -204,6 +218,9 @@ export function ProductDetailView({
 
   return (
     <div className="pd-screen ux mfa-light">
+      {user && giftOpen ? (
+        <GiftModal shopSlug={shopSlug} product={product} price={finalPrice} points={user.points} onClose={() => setGiftOpen(false)} onSent={() => void refreshUser()} />
+      ) : null}
       <AnimatePresence>
         {toast ? (
           <motion.div

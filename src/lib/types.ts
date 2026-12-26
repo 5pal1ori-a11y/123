@@ -728,7 +728,36 @@ export type Order = {
   buyerInput?: { label: string; value: string } | null;
   /** KINGKONG 자동지급 주문 — id: KINGKONG 주문번호, idx: 같은 주문 안의 순서, count: 이 주문에 들어간 개수 */
   kk?: { id: string; kind: KingkongLink["kind"]; idx: number; count: number; at: string; picked?: string | null } | null;
+  /** 선물 주문 — userId 는 받은 사람, 결제한 사람은 여기 fromUserId */
+  gift?: OrderGift | null;
 };
+
+export type OrderGift = {
+  fromUserId: string;
+  fromName: string;
+  toName: string;
+  message?: string | null;
+  openedAt?: string | null;
+};
+
+/** 포인트 선물 기록 */
+export type PointGift = {
+  id: string;
+  shopId: string;
+  fromUserId: string;
+  fromName: string;
+  toUserId: string;
+  toName: string;
+  amount: number;
+  message: string | null;
+  createdAt: string;
+  openedAt: string | null;
+};
+
+/** 주문 값을 낸 회원 (선물이면 보낸 사람). 구매 금액 · 랭킹 · 등급 · 환불은 이 사람 기준 */
+export function orderPayerId(o: Pick<Order, "userId" | "gift">): string | null {
+  return o.gift?.fromUserId ?? o.userId;
+}
 
 export type SystemLog = {
   id: string;

@@ -1,4 +1,5 @@
 import { presetCardUrl } from "@/lib/discord/preset-cards";
+import { GIFT_OPENING } from "@/lib/gift";
 import { NextResponse } from "next/server";
 import { ensureAppEmojis, plainEmoji } from "@/lib/discord/app-emojis";
 import {
@@ -199,6 +200,9 @@ async function chargeNeedsDepositorModal(interaction: DiscordInteraction) {
 
 /** 누른 메시지를 그 자리에서 고쳐 쓰는 동작 — 나머지는 버튼자판기처럼 새 ephemeral 응답 */
 const UPDATE_IN_PLACE = new Set([
+  // 디엠의 선물 상자 → 그 자리에서 열린다
+  "gift_open",
+  "gift_check",
   // 렌탈: 기간 확인 · 결제 · 연장 · 반납 → 그 창을, 관리자 버튼 · 반납 모달 → 카드를 그 자리에서 바꾼다
   "rt_day",
   "rt_go",
@@ -302,7 +306,7 @@ async function editOriginalInteraction(
 }
 
 /** 결과를 바로 보여 주지 않고 '여는 중…' 을 5초 보여 준 뒤 공개하는 동작 */
-function suspenseFor(interaction: DiscordInteraction): { title: string; gif: string } | null {
+function suspenseFor(interaction: DiscordInteraction): { title: string; gif: string; ms?: number; note?: string } | null {
   if (interaction.type === 2) {
     const name = interaction.data?.name ?? "";
     if (name === "출석") return { title: `${plainEmoji("does_gift")} 출석 상자를 여는 중…`, gif: presetCardUrl("checkin-wait") };
@@ -310,6 +314,7 @@ function suspenseFor(interaction: DiscordInteraction): { title: string; gif: str
     return null;
   }
   const parsed = parseCid(interaction.data?.custom_id ?? "");
+  if (parsed?.action === "gift_open") return GIFT_OPENING;
   if (parsed?.action === "gacha_draw") return { title: `${plainEmoji("does_gift")} 뽑는 중…`, gif: presetCardUrl("gacha-wait") };
   if (parsed?.action === "rbox_open" || parsed?.action === "mine_paid") return { title: `${plainEmoji("does_pickaxe")} 곡괭이질 하는 중…`, gif: presetCardUrl("mine-wait") };
   return null;
@@ -335,7 +340,7 @@ async function processDeferred(interaction: DiscordInteraction) {
             components: [
               { type: 12, items: [{ media: { url: suspense.gif } }] },
               { type: 10, content: `## ${suspense.title}` },
-              { type: 10, content: "-# 5초 뒤에 결과가 나와요" },
+              { type: 10, content: `-# ${suspense.note ?? "5초 뒤에 결과가 나와요"}` },
             ],
           },
         ],
@@ -343,7 +348,7 @@ async function processDeferred(interaction: DiscordInteraction) {
     }
     const response = await handleDiscordInteraction(interaction);
     if (suspense) {
-      const wait = SUSPENSE_MS - (Date.now() - started);
+      const wait = (suspense.ms ?? SUSPENSE_MS) - (Date.now() - started);
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     }
     const type = (response as { type?: number }).type;

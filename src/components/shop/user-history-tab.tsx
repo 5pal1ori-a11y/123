@@ -4,7 +4,7 @@ import { DeliveredCodes } from "./delivered-code";
 import { StatusPill } from "./brand";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { useState } from "react";
-import { Loader2, MessageSquarePlus, ShoppingBag, Coins, BarChart3 } from "lucide-react";
+import { Gift, Loader2, MessageSquarePlus, ShoppingBag, Coins, BarChart3 } from "lucide-react";
 import { shopHeaders } from "@/lib/shop-client";
 import { formatKRW } from "@/lib/utils";
 import type { ChargeStatus, OrderStatus, MonthlyReportRow } from "@/lib/types";
@@ -213,9 +213,15 @@ export function UserHistoryTab({
                         <p className="mt-1 text-xs text-neutral-500">
                           {new Date(order.paidAt ?? order.createdAt).toLocaleString("ko-KR")}
                         </p>
+                        {order.giftFrom || order.giftTo ? (
+                          <p className="gf-tag mt-1">
+                            <Gift className="size-3.5" />
+                            {order.giftFrom ? `${order.giftFrom}님이 보낸 선물` : `${order.giftTo}님에게 선물`}
+                          </p>
+                        ) : null}
                       </div>
                       <div className="shrink-0 text-right">
-                        <p className="font-bold text-white">{formatKRW(order.amount)}</p>
+                        <p className="font-bold text-white">{order.giftFrom ? "선물" : formatKRW(order.amount)}</p>
                         <span className="mt-1 inline-flex">
                           <StatusPill key={order.status} tone={orderTone(order.status)}>{ORDER_STATUS[order.status]}</StatusPill>
                         </span>

@@ -1,3 +1,4 @@
+import { orderPayerId } from "@/lib/types";
 import { randomUUID } from "crypto";
 import { ensureStoreExtensions } from "@/lib/store-bind";
 import { deviceLabelFromUa, ipAllowed } from "@/lib/request-meta";
@@ -380,7 +381,7 @@ export function aggregateUserMonthlyReport(shopId: string, userId: string): Mont
   }
 
   for (const o of s.orders) {
-    if (o.shopId !== shopId || o.userId !== userId || o.status !== "dispensed") continue;
+    if (o.shopId !== shopId || orderPayerId(o) !== userId || o.status !== "dispensed") continue;
     const key = monthKey(o.paidAt ?? o.createdAt);
     const row = map.get(key) ?? {
       month: key,

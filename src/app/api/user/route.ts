@@ -45,6 +45,7 @@ import {
   listUserInquiries,
 
   listUserOrders,
+  listSentGiftOrders,
 
   persistAsync,
 
@@ -75,10 +76,12 @@ export async function GET(request: Request) {
       .map((o) => ({
         id: o.id,
         orderUuid: o.orderUuid,
-        amount: o.amount,
+        // 받은 선물은 보낸 사람이 낸 값을 보여 주지 않는다
+        amount: o.gift ? 0 : o.amount,
         status: o.status,
         paymentMethod: o.paymentMethod,
-        dispensedCode: o.dispensedCode,
+        dispensedCode: o.gift && o.status === "failed" ? "공급 문제로 선물을 지급하지 못했어요. 보낸 분에게 포인트를 돌려 드렸어요." : o.dispensedCode,
+        ...(o.gift ? { giftFrom: o.gift.fromName } : {}),
         paidAt: o.paidAt,
         createdAt: o.createdAt,
         productName: o.productName,
@@ -88,6 +91,21 @@ export async function GET(request: Request) {
           (o.status === "dispensed" || o.status === "paid" || o.status === "awaiting_fulfillment") &&
           reviewableCount(shop.id, session.user.id, o.productId) > 0,
       }));
+    // 내가 보낸 선물 — 결제 기록만 보이고 코드는 넣지 않는다
+    const sentGifts = listSentGiftOrders(shop.id, session.user.id).map((o) => ({
+      id: o.id,
+      orderUuid: o.orderUuid,
+      amount: o.amount,
+      status: o.status,
+      paymentMethod: o.paymentMethod,
+      dispensedCode: o.status === "failed" ? "공급 문제로 지급하지 못해 포인트를 돌려 드렸어요." : null,
+      paidAt: o.paidAt,
+      createdAt: o.createdAt,
+      productName: o.productName,
+      autoDelivery: Boolean(o.kk),
+      canReview: false,
+      giftTo: o.gift!.toName,
+    }));
     const charges = listUserCharges(shop.id, session.user.id)
       .slice()
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -106,7 +124,7 @@ export async function GET(request: Request) {
       user: toPublicUser(session.user),
       tier,
       inquiries,
-      orders,
+      orders: [...orders, ...sentGifts].sort((a, b) => (b.paidAt ?? b.createdAt).localeCompare(a.paidAt ?? a.createdAt)).slice(0, 40),
       charges,
       wishlist: listWishlistProductIds(shop.id, session.user.id),
       notifications: listUserNotifications(shop.id, session.user.id, true),

@@ -6,6 +6,7 @@
  * API 키는 관리자 설정(서버)에만 저장한다.
  */
 
+import { orderPayerId } from "@/lib/types";
 import {
   changeUserPoints,
   completeExternalOrders,
@@ -22,8 +23,7 @@ import {
   purchasePrecheck,
   purchaseWithPoints,
   setKingkongStock,
-  tagKingkongOrders,
-} from "@/lib/store";
+  tagKingkongOrders, type GiftTarget } from "@/lib/store";
 import type { KingkongLink, Order, Product } from "@/lib/types";
 
 export const KINGKONG_BASE = "https://api.kingkongs.xyz/api/v1";
@@ -211,6 +211,7 @@ export async function purchaseKingkong(
     buyerInput?: string | null;
     /** 손님이 고른 장식 이름 (선택 장식) */
     itemName?: string;
+    gift?: GiftTarget;
   },
 ): Promise<PurchaseResult> {
   const link = product.kingkong!;
@@ -221,6 +222,7 @@ export async function purchaseKingkong(
       quantity,
       suppressDiscordNotify: opts.suppressDiscordNotify,
       unitPriceOverride: opts.unitPriceOverride,
+      gift: opts.gift,
       manual: true,
     });
     if (r.ok) {
@@ -335,6 +337,7 @@ export async function purchaseKingkong(
     quantity,
     suppressDiscordNotify: opts.suppressDiscordNotify,
     unitPriceOverride: opts.unitPriceOverride,
+    gift: opts.gift,
     external: { pending: true, codes: Array.from({ length: quantity }, () => ""), stockLeft: product.kingkongStock ?? 0 },
   });
   if (!result.ok) return result;
@@ -455,6 +458,12 @@ export async function pollKingkongJob(shopId: string, kkId: string) {
   const shopName = getShopById(shopId)?.name ?? "상점";
   const userId = orders[0]!.userId;
   const status = st.status;
+  // 선물이면 환불 소식은 값을 낸 사람에게, 지급 소식은 받은 사람에게 보낸다
+  const gift = orders[0]!.gift ?? null;
+  const tellPayer = (points: number) =>
+    gift && points > 0
+      ? dmUser(shopId, gift.fromUserId, `**${gift.toName}**님께 보낸 선물 「${productName}」을(를) 지급하지 못해 ${points.toLocaleString()}P를 돌려 드렸어요.`)
+      : Promise.resolve();
 
   if (status === "paid" || status === "processing") {
     const age = Date.now() - new Date(orders[0]!.kk!.at).getTime();
@@ -487,8 +496,9 @@ export async function pollKingkongJob(shopId: string, kkId: string) {
           "아래 링크를 눌러 받아 주세요.",
           ...completed.map((o) => `${pickedOf.get(o.id) ? `**${pickedOf.get(o.id)}** ` : ""}${o.dispensedCode ?? ""}`),
         );
-      if (failed.refunded) lines.push("", `${failed.orders.length}개는 지급하지 못해 ${failed.refunded.toLocaleString()}P를 돌려 드렸어요.`);
-      await dmUser(shopId, userId, lines.join("\n"));
+      if (gift) await tellPayer(failed.refunded);
+      else if (failed.refunded) lines.push("", `${failed.orders.length}개는 지급하지 못해 ${failed.refunded.toLocaleString()}P를 돌려 드렸어요.`);
+      if (!gift || completed.length) await dmUser(shopId, userId, lines.join("\n"));
       if (failed.orders.length) {
         await notifyAdmin(shopId, "KINGKONG 일부 실패", [`${productName} · 주문번호 ${kkId}`, `지급 ${completed.length}개 · 환불 ${failed.orders.length}개`]);
       }
@@ -523,7 +533,7 @@ export async function pollKingkongJob(shopId: string, kkId: string) {
         completeExternalOrders(shopId, [{ orderId: o.id, code: `서버 부스트 ${got}/${per}개 적용${server} (나머지는 환불)` }]);
         const back = Math.floor((o.amount * (per - got)) / per);
         if (back > 0 && o.userId) {
-          const r = changeUserPoints(shopId, o.userId, back, "order.refund", { orderId: o.id, kk: kkId, partial: true });
+          const r = changeUserPoints(shopId, orderPayerId(o)!, back, "order.refund", { orderId: o.id, kk: kkId, partial: true });
           if (r.ok) refundedTotal += back;
         }
         failCount++;
@@ -536,8 +546,9 @@ export async function pollKingkongJob(shopId: string, kkId: string) {
     const lines = [`**${shopName}** ${productName}`];
     if (doneCount && !failCount) lines.push(`서버 부스트 적용이 끝났어요${server}.`);
     else if (noRefund) lines.push(`부스트 일부를 적용하지 못했어요. 사유: ${noRefund}`, "초대 링크 문제는 환불되지 않아요. 문의는 티켓으로 남겨 주세요.");
-    else lines.push(`부스트 일부를 적용하지 못했어요.${refundedTotal ? ` ${refundedTotal.toLocaleString()}P를 돌려 드렸어요.` : ""}`);
+    else lines.push(`부스트 일부를 적용하지 못했어요.${refundedTotal && !gift ? ` ${refundedTotal.toLocaleString()}P를 돌려 드렸어요.` : ""}`);
     await dmUser(shopId, userId, lines.join("\n"));
+    await tellPayer(refundedTotal);
     if (failCount) {
       await notifyAdmin(shopId, "KINGKONG 부스트 일부 실패", [
         `${productName} · 주문번호 ${kkId}`,

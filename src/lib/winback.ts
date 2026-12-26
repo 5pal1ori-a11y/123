@@ -8,6 +8,7 @@
  * 둘 다 관리자가 켜야 시작돼요. 한 번 돌 때 상점마다 최대 20통만 보내요 (디스코드 제한 보호).
  * 디스코드를 연동한 회원에게만 보내요.
  */
+import { orderPayerId } from "@/lib/types";
 import { randomBytes } from "node:crypto";
 import { MFA_SITE_ORIGIN } from "@/lib/domain";
 import { actionRow, button, container, MessageFlags, separator, textDisplay } from "@/lib/discord/components";
@@ -93,9 +94,9 @@ function shopUrl(slug: string, tab: string) {
 function lastPaidByUser(shopId: string) {
   const map = new Map<string, number>();
   for (const o of getStoreForRead().orders) {
-    if (o.shopId !== shopId || !o.userId || !PAID.has(o.status)) continue;
+    if (o.shopId !== shopId || !orderPayerId(o) || !PAID.has(o.status)) continue;
     const t = new Date(o.paidAt ?? o.createdAt).getTime();
-    if (t > (map.get(o.userId) ?? 0)) map.set(o.userId, t);
+    if (t > (map.get(orderPayerId(o)!) ?? 0)) map.set(orderPayerId(o)!, t);
   }
   return map;
 }

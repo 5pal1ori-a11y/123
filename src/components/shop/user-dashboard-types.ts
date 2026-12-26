@@ -13,6 +13,9 @@ export type UserOrder = {
   canReview?: boolean;
   /** 자동지급 진행 중 (서버 부스트, 장식 등) */
   autoDelivery?: boolean;
+  /** 받은 선물이면 보낸 사람, 보낸 선물이면 받는 사람 이름 */
+  giftFrom?: string;
+  giftTo?: string;
 };
 
 export type UserCharge = {
@@ -38,6 +41,7 @@ export type UserTab =
   | "dosmarket"
   | "rental"
   | "season"
+  | "pointgift"
   | "history"
   | "account"
   | "leaderboard"

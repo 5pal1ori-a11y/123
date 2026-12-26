@@ -8,6 +8,7 @@
  *   - 패스 보유 시 전체 XP +25%
  * 100 XP = 1단계. 보상은 [보상 받기]로 한 번에 받는다 (포인트 · 렌탈 1일권).
  */
+import { orderPayerId } from "@/lib/types";
 import { kvGetJson, kvPutJson, withLock } from "@/lib/world/kv";
 
 export const PASS_PRICE = 9_900;
@@ -59,7 +60,7 @@ export async function seasonXp(shopId: string, userId: string, season = currentS
   const endDay = kstDay(season.end);
   const inRange = (iso: string | null | undefined) => !!iso && iso >= season.start && iso < season.end;
   const days = new Set((s.randomBoxClaims ?? []).filter((c) => c.shopId === shopId && c.userId === userId && !c.paid && c.dayKey >= startDay && c.dayKey < endDay).map((c) => c.dayKey));
-  const spent = s.orders.filter((o) => o.shopId === shopId && o.userId === userId && COUNTED.has(o.status) && inRange(o.paidAt ?? o.createdAt)).reduce((a, o) => a + (o.amount || 0), 0);
+  const spent = s.orders.filter((o) => o.shopId === shopId && orderPayerId(o) === userId && COUNTED.has(o.status) && inRange(o.paidAt ?? o.createdAt)).reduce((a, o) => a + (o.amount || 0), 0);
   const reviews = Math.min(XP_RULES.reviewMax, (s.reviews ?? []).filter((r) => r.shopId === shopId && r.userId === userId && r.approved && inRange(r.createdAt)).length);
   const parts = { attendance: days.size * XP_RULES.attendance, purchase: Math.floor(spent / 500) * XP_RULES.per500won, review: reviews * XP_RULES.review };
   return { ...parts, base: parts.attendance + parts.purchase + parts.review, attendanceDays: days.size, spent, reviews };

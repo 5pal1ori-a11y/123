@@ -16,6 +16,7 @@ type AdminOrder = {
   productName?: string | null;
   /** 구매할 때 손님이 넣은 정보 (서버 초대 링크 · 이메일 등) */
   buyerInput?: { label: string; value: string } | null;
+  gift?: { fromName: string; toName: string } | null;
   createdAt: string;
   paidAt: string | null;
 };
@@ -165,6 +166,7 @@ export function AdminOrdersPanel({ shopSlug }: { shopSlug: string }) {
                     {o.productName ? `${o.productName} · ` : ""}
                     {STATUS_LABEL[o.status] ?? o.status} · {o.paymentMethod} · 수량 {o.quantity}
                   </p>
+                  {o.gift ? <p className="mt-0.5 truncate text-[12px] text-neutral-500">선물: {o.gift.fromName}님이 결제, {o.gift.toName}님이 받음</p> : null}
                   {o.buyerInput ? (
                     <p className="mt-1 break-all rounded-lg border border-amber-400/25 bg-amber-400/10 px-2 py-1 text-[12px] text-amber-100">
                       {o.buyerInput.label}: <span className="font-mono">{o.buyerInput.value}</span>

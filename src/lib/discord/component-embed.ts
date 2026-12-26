@@ -8,6 +8,7 @@
  * - 버튼은 링크 스타일(5)만, 키는 id/type/url/style/label/emoji/disabled 만 (다른 키가 있으면 통째로 무시됨)
  * - 실패하면 Open Graph 미리보기로 대체되므로 layout 의 openGraph 메타는 유지한다
  */
+import { orderPayerId } from "@/lib/types";
 import { presetCardUrl } from "@/lib/discord/preset-cards";
 import { MFA_SITE_ORIGIN, ASSET_ORIGIN } from "@/lib/domain";
 import type { DbStore } from "@/lib/store";
@@ -28,7 +29,7 @@ export type ShopStats = { sold: number; buyers: number; reviews: number; avg: nu
 export function shopStats(store: DbStore, shopId: string, createdAt?: string): ShopStats {
   const orders = store.orders.filter((o) => o.shopId === shopId && COUNTED.has(o.status));
   const sold = orders.reduce((n, o) => n + (o.quantity || 1), 0);
-  const buyers = new Set(orders.map((o) => o.userId).filter(Boolean)).size;
+  const buyers = new Set(orders.map((o) => orderPayerId(o)).filter(Boolean)).size;
   const reviews = store.reviews.filter((r) => r.shopId === shopId);
   const rated = reviews.filter((r) => r.rating > 0);
   const avg = rated.length ? rated.reduce((n, r) => n + r.rating, 0) / rated.length : 5;

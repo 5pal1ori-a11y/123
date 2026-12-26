@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowUpRight, Check, Heart, ShoppingCart, Star, User } from "lucide-react";
+import { ArrowUpRight, Check, Heart, Gift, ShoppingCart, Star, User } from "lucide-react";
 import { GeoPlaceholder } from "./geo";
 import type { ProductWithStock, StockStatus } from "@/lib/types";
 import type { McAccountInfo, McCapeInfo } from "@/lib/mc-account";
@@ -100,6 +100,7 @@ export function McAccountCard({
   wishlisted,
   onToggleWishlist,
   onAddToCart,
+  onGift,
   onView,
 }: {
   product: ProductWithStock;
@@ -114,6 +115,8 @@ export function McAccountCard({
   wishlisted: boolean;
   onToggleWishlist: () => void;
   onAddToCart?: () => void;
+  /** 선물하기 — 넘기면 장바구니 옆에 선물 버튼이 보인다 */
+  onGift?: () => void;
   /** 있으면 이미지 · 상세보기 를 눌렀을 때 이동 대신 이 동작 (망토 3D 보기) */
   onView?: () => void;
 }) {
@@ -292,6 +295,11 @@ export function McAccountCard({
         </div>
         <div className="sc-actions">
           <CartIconButton disabled={soldOut} onAdd={onAddToCart} />
+          {onGift ? (
+            <button type="button" className="sc-icon-btn" disabled={soldOut} onClick={onGift} aria-label="선물하기" title="선물하기">
+              <Gift className="size-4" />
+            </button>
+          ) : null}
           <ViewWrap href={href} onView={onView} onGo={pressGo} className="sc-view-btn" label={soldOut ? "상세 보기" : "구매하기"}>
             <span className="sc-view-txt">{soldOut ? "보기" : "구매"}</span>
             <ArrowUpRight className="size-4" />

@@ -1,3 +1,4 @@
+import { orderPayerId } from "@/lib/types";
 import { doesForwardKey } from "@/lib/discord/does-forward";
 import { getShopBySlug, getShopSettings, getStoreForRead, MFA_DISCORD_GUILD_ID, MFA_SHOP_SLUG } from "@/lib/store";
 
@@ -12,8 +13,8 @@ export function doesPurchaseTotals(shopId: string) {
   for (const u of store.users) if (u.shopId === shopId && u.discordId && !u.hideFromLeaderboard && !excluded.has(u.discordId)) discordOf.set(u.id, u.discordId);
   const totals: Record<string, number> = {};
   for (const o of store.orders) {
-    if (o.shopId !== shopId || !o.userId || !COUNTED.has(o.status)) continue;
-    const discordId = discordOf.get(o.userId);
+    if (o.shopId !== shopId || !orderPayerId(o) || !COUNTED.has(o.status)) continue;
+    const discordId = discordOf.get(orderPayerId(o)!);
     if (!discordId) continue;
     totals[discordId] = (totals[discordId] ?? 0) + o.amount;
   }

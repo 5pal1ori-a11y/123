@@ -2,6 +2,7 @@
  * DOES 거래소 전광판 — 실시간 체결 · 오늘 거래액 · 시간대별 거래 · 시세 등락(계정 차트)
  * 공개 페이지(/board) · 디스코드 고정 이미지(/전광판)가 같은 데이터를 쓴다. 30초 캐시.
  */
+import { orderPayerId } from "@/lib/types";
 const COUNTED = new Set(["dispensed", "paid", "awaiting_fulfillment"]);
 const KST = 9 * 3_600_000;
 
@@ -52,7 +53,8 @@ export async function boardData(shopId: string): Promise<BoardData> {
     if (d === today) {
       volume += o.amount;
       trades += 1;
-      if (o.userId) buyers.add(o.userId);
+      const payer = orderPayerId(o);
+      if (payer) buyers.add(payer);
       hourly[new Date(t + KST).getUTCHours()]! += o.amount;
     } else if (d === yesterday) {
       const h = new Date(t + KST).getUTCHours() + new Date(t + KST).getUTCMinutes() / 60;
@@ -63,7 +65,7 @@ export async function boardData(shopId: string): Promise<BoardData> {
   const tape = orders.slice(0, 20).map(({ o, t }) => ({
     product: (products.get(o.productId)?.name ?? "계정").slice(0, 28),
     price: o.amount,
-    buyer: mask(users.get(o.userId ?? "")?.name ?? ""),
+    buyer: mask(users.get(orderPayerId(o) ?? "")?.name ?? ""),
     at: new Date(t).toISOString(),
   }));
 

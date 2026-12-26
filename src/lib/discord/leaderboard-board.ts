@@ -2,6 +2,7 @@
  * 실시간 구매 랭킹 집계판 — 개표 방송처럼 순위 · 막대 · 득표율(점유율)을 보여 주는 고정 메시지.
  * 채널에 한 번 올리고, 구매가 생기거나 크론이 돌 때마다 같은 메시지를 고쳐 쓴다.
  */
+import { orderPayerId } from "@/lib/types";
 import { container, mediaGallery, separator, textDisplay, MessageFlags } from "@/lib/discord/components";
 import { discordRest, editChannelMessage, postChannelMessage } from "@/lib/discord/rest";
 import { getShopById, getShopSettings, getStoreForRead, persistAsync, updateShopSettings } from "@/lib/store";
@@ -20,8 +21,8 @@ export function purchaseRanking(shopId: string) {
   const users = new Map(store.users.filter((u) => u.shopId === shopId && !u.hideFromLeaderboard && !(u.discordId && excluded.has(u.discordId))).map((u) => [u.id, u]));
   const rows = new Map<string, Row>();
   for (const o of store.orders) {
-    if (o.shopId !== shopId || !o.userId || !COUNTED.has(o.status)) continue;
-    const u = users.get(o.userId);
+    if (o.shopId !== shopId || !orderPayerId(o) || !COUNTED.has(o.status)) continue;
+    const u = users.get(orderPayerId(o)!);
     if (!u) continue;
     const label = u.discordId ? `<@${u.discordId}>` : `**${maskName(u.name || u.email.split("@")[0] || "회원")}**`;
     const plain = maskName(u.name || u.email.split("@")[0] || "회원");

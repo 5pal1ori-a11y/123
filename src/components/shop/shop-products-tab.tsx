@@ -65,6 +65,7 @@ export function ShopProductsTab({
   onBuy,
   onCopyCode,
   onAddToCart,
+  onGift,
   shopSlug,
 }: {
   shopSlug: string;
@@ -97,6 +98,7 @@ export function ShopProductsTab({
   onBuy: (productId: string, name: string) => void;
   onCopyCode: () => void;
   onAddToCart?: (productId: string) => void;
+  onGift?: (productId: string) => void;
 }) {
   const base = useShopBase();
   const [resaleOpen, setResaleOpen] = useState(false);
@@ -144,6 +146,7 @@ export function ShopProductsTab({
         wishlisted={wishlistIds.has(p.id)}
         onToggleWishlist={() => onToggleWishlist(p.id)}
         onAddToCart={() => onAddToCart?.(p.id)}
+        onGift={onGift ? () => onGift(p.id) : undefined}
       />
     );
   };
@@ -275,6 +278,7 @@ export function ShopProductsTab({
                   wishlisted={p ? wishlistIds.has(p.id) : false}
                   onToggleWishlist={() => p && onToggleWishlist(p.id)}
                   onAddToCart={() => p && onAddToCart?.(p.id)}
+                  onGift={p && onGift ? () => onGift(p.id) : undefined}
                   onView={open}
                 />
               );
@@ -411,6 +415,7 @@ export function ShopProductsTab({
                           wishlisted={wishlistIds.has(p.id)}
                           onToggleWishlist={() => onToggleWishlist(p.id)}
                           onAddToCart={() => onAddToCart?.(p.id)}
+                          onGift={onGift ? () => onGift(p.id) : undefined}
                         />
                       );
                     })}

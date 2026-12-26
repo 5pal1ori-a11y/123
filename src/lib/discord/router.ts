@@ -1016,6 +1016,10 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
     if (action === "buy_confirm") {
       return handleBuyConfirm(shop.slug, actor.id, payload);
     }
+    if (action === "gift_open" || action === "gift_check") {
+      const { openGift } = await import("@/lib/gift");
+      return openGift(shop.slug, actor.id, payload);
+    }
     if (action === "rev_write") {
       if (!getUserByDiscordId(shop.id, actor.id)) return linkGuideMessage(shop.name, shop.slug);
       if (!payload) return plainEphemeral("상품 정보가 없어요.");

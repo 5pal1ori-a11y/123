@@ -50,6 +50,7 @@ import {
   Medal,
   HelpCircle,
   Gift,
+  HandCoins,
   BookOpen,
   PartyPopper,
 } from "lucide-react";
@@ -63,6 +64,7 @@ import {
   type ShopListingSummary,
 } from "./shop-products-tab";
 import { ShopCartBar, addToCart } from "./shop-cart";
+import { GiftModal, UserPointGiftTab } from "./gift";
 import { CoinTradeClient } from "./coin-trade-client";
 import { MarketChartClient } from "./market-chart-client";
 import { MockStockClient } from "./mock-stock-client";
@@ -151,6 +153,7 @@ const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }
   { id: "otp", label: "2단계 인증", icon: Timer, group: "스토어" },
   { id: "charge", label: "충전", icon: Coins, group: "지갑" },
   { id: "coin", label: "코인대행", icon: Bitcoin, group: "지갑" },
+  { id: "pointgift", label: "포인트 선물", icon: HandCoins, group: "지갑" },
   { id: "history", label: "내역", icon: Receipt, group: "지갑" },
   { id: "season", label: "시즌패스", icon: Medal, group: "멤버십" },
   { id: "premium", label: "프리미엄 플랜", icon: Crown, group: "멤버십" },
@@ -176,7 +179,7 @@ function seasonalNav(season: SeasonKind | null) {
 const TABS = NAV.map((n) => n.id);
 
 /** 로그인해야 열 수 있는 탭 — 게스트는 홈·쇼핑·후기·랭킹만 */
-const LOGIN_TABS = new Set<UserTab>(["charge", "coin", "gugo", "attendance", "island", "history", "account"]);
+const LOGIN_TABS = new Set<UserTab>(["charge", "coin", "gugo", "attendance", "island", "pointgift", "history", "account"]);
 
 /** 로그인 전 화면에 쓰는 자리표시 사용자 */
 const GUEST_VIEWER = {
@@ -209,6 +212,7 @@ const META: Record<UserTab, { title: string; sub: string }> = {
   quiz: { title: "오늘의 퀴즈", sub: "관리자가 낸 퀴즈를 맞히고 포인트를 받아가세요. 기회는 두 번이에요" },
   reviews: { title: "후기내역", sub: "디스코드에 남겨진 후기를 실시간으로 모아봤어요" },
   island: { title: "내 섬", sub: "활동으로 블록을 모아 나만의 스카이블럭 섬을 꾸며보세요" },
+  pointgift: { title: "포인트 선물", sub: "원하는 금액의 포인트를 친구에게 보내요" },
   history: { title: "이용 내역", sub: "구매와 충전 기록을 한눈에" },
   leaderboard: { title: "랭킹", sub: "이번 기간 충전 TOP 유저" },
   account: { title: "계정", sub: "프로필과 보안, 추천인 설정" },
@@ -274,6 +278,8 @@ export function UserDashboard({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false);
+  // 선물하면 상품이 목록에서 빠지므로 id 가 아니라 상품을 들고 있는다
+  const [giftProduct, setGiftProduct] = useState<ProductWithStock | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [productQuery, setProductQuery] = useState("");
@@ -1173,6 +1179,13 @@ export function UserDashboard({
                       setCartTick((n) => n + 1);
                       setMsg("장바구니에 담았어요");
                     }}
+                    onGift={(id) => {
+                      if (!user) {
+                        requireLogin();
+                        return;
+                      }
+                      setGiftProduct(products.find((p) => p.id === id) ?? null);
+                    }}
                   />
                   {user ? (
                   <ShopCartBar
@@ -1199,6 +1212,32 @@ export function UserDashboard({
                   ) : null}
                 </>
               )}
+
+              {user && giftProduct ? (
+                <GiftModal
+                  key={giftProduct.id}
+                  shopSlug={shopSlug}
+                  product={giftProduct}
+                  price={calcProductPrice(giftProduct, tier, eventByProduct.get(giftProduct.id) ?? null).finalPrice}
+                  points={viewer.points}
+                  onClose={() => setGiftProduct(null)}
+                  onSent={() => {
+                    void refresh();
+                    void loadProfile();
+                  }}
+                />
+              ) : null}
+
+              {user && tab === "pointgift" ? (
+                <UserPointGiftTab
+                  shopSlug={shopSlug}
+                  points={viewer.points}
+                  onSent={() => {
+                    void refresh();
+                    void loadProfile();
+                  }}
+                />
+              ) : null}
 
               {isGuest && LOGIN_TABS.has(tab) ? (
                 <section className="ux-guest">

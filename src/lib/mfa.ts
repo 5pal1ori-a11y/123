@@ -15,8 +15,7 @@ import {
   purchaseWithPoints,
   setMfaStock,
   updateProduct,
-  usesLocalFulfillment,
-} from "@/lib/store";
+  usesLocalFulfillment, type GiftTarget } from "@/lib/store";
 import { mfaApiOrigin } from "@/lib/domain";
 import { getMfaStockCache } from "@/lib/mfa-cache";
 import { kvGetJson, kvPutJson, withLock } from "@/lib/world/kv";
@@ -322,6 +321,8 @@ export async function purchaseWithPointsSmart(
     unitPriceOverride?: number;
     /** 상품의 buyerInput 값 (서버부스트 초대 링크 등) */
     buyerInput?: string | null;
+    /** 선물 받는 사람 */
+    gift?: GiftTarget;
   },
 ): Promise<PurchaseResult> {
   const product = getProductById(productId);

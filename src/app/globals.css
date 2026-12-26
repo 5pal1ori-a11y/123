@@ -7404,3 +7404,85 @@ html.mfa-dark.mfa-light .support-chat-bubble--human { border-color: rgba(34, 197
 .dc-done p { font-size: 14px; line-height: 1.6; color: #55555E; }
 .dc-done code { margin-bottom: 6px; font-size: 12.5px; color: #6E6E78; }
 @media (max-width: 480px) { .dc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
+
+/* ───────────── 선물하기 ───────────── */
+.gf-scrim { position: fixed; inset: 0; z-index: 125; display: grid; place-items: center; padding: 20px; background: rgba(17, 17, 20, 0.45); backdrop-filter: blur(4px); overflow-y: auto; }
+.gf-panel { width: min(440px, 100%); background: #fff; color: #191919; border-radius: 22px; box-shadow: 0 30px 80px -20px rgba(20, 20, 30, 0.5); }
+.gf-panel > header { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 0; }
+.gf-panel h2 { display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 800; }
+.gf-panel h2 svg { color: var(--does); }
+.gf-panel .gf-body, .gf-panel .gf-done { padding: 16px 20px 20px; }
+.gf-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.gf-card { min-width: 0; padding: 20px; background: #fff; border: 1px solid #EEEEF1; border-radius: 18px; color: #191919; }
+.gf-body { display: flex; flex-direction: column; gap: 14px; }
+.gf-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #F7F7F8; }
+.gf-item b { min-width: 0; font-size: 14.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-item strong { flex-shrink: 0; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.gf-field { display: flex; flex-direction: column; gap: 7px; font-size: 13px; font-weight: 600; color: #55555E; }
+.gf-field > span { display: flex; justify-content: space-between; }
+.gf-field small { font-weight: 500; color: #85858F; }
+.gf-field > input { height: 48px; padding: 0 14px; border: 1px solid #E4E4E9; border-radius: 12px; background: #fff; font-size: 16px; font-weight: 500; color: #191919; outline: none; }
+.gf-field > input:focus { border-color: var(--does); }
+.gf-pick { position: relative; }
+.gf-pick-btn { display: flex; align-items: center; gap: 10px; width: 100%; height: 50px; padding: 0 14px; border: 1px solid #E4E4E9; border-radius: 12px; background: #fff; font-size: 15px; color: #191919; text-align: left; }
+.gf-pick-btn.is-open { border-color: var(--does); }
+.gf-pick-btn > span:not(.gf-face) { color: #85858F; font-weight: 500; }
+.gf-pick-btn b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-pick-btn > svg { margin-left: auto; flex-shrink: 0; color: #85858F; transition: transform 0.15s; }
+.gf-pick-btn.is-open > svg { transform: rotate(180deg); }
+.gf-face { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; background: var(--does); color: #fff; font-size: 13px; font-weight: 800; }
+.gf-face img { width: 100%; height: 100%; object-fit: cover; }
+.gf-drop { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 6px); background: #fff; border: 1px solid #E4E4E9; border-radius: 14px; box-shadow: 0 18px 44px -14px rgba(20, 20, 30, 0.35); overflow: hidden; }
+.gf-search { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-bottom: 1px solid #EEEEF1; color: #85858F; }
+.gf-search input { flex: 1; min-width: 0; height: 46px; background: transparent; font-size: 16px; color: #191919; outline: none; }
+.gf-search input:focus, .gf-search input:focus-visible { outline: none !important; box-shadow: none !important; }
+.gf-drop ul { max-height: 236px; overflow-y: auto; padding: 6px; }
+.gf-drop li button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 6px 10px; border-radius: 10px; font-size: 14.5px; color: #191919; text-align: left; }
+.gf-drop li button:hover, .gf-drop li button:focus-visible { background: #F4F2FF; }
+.gf-drop li b { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-drop li small, .gf-drop li button > svg { margin-left: auto; flex-shrink: 0; font-size: 12px; color: var(--does); }
+.gf-none { display: grid; place-items: center; padding: 26px 14px; text-align: center; font-size: 13.5px; line-height: 1.6; color: #6E6E78; }
+.gf-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: -4px; }
+.gf-quick button { height: 40px; border: 1px solid #E4E4E9; border-radius: 10px; background: #fff; font-size: 13px; font-weight: 700; color: #55555E; }
+.gf-quick button:hover { border-color: var(--does); color: var(--does); }
+.gf-sum { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid #EEEEF1; font-size: 14px; }
+.gf-sum > div { display: flex; justify-content: space-between; }
+.gf-sum dt { color: #6E6E78; }
+.gf-sum dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.gf-sum dd.is-neg { color: #E5484D; }
+.gf-agree { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; line-height: 1.6; color: #55555E; cursor: pointer; }
+.gf-agree input { flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; accent-color: var(--does); }
+.gf-agree a { text-decoration: underline; text-underline-offset: 2px; }
+.gf-err { font-size: 13px; font-weight: 600; color: #D6343A; }
+.gf-go { width: 100%; height: 50px; padding: 0 16px; border-radius: 13px; background: var(--does); color: #fff; font-size: 15px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-go:hover:not(:disabled) { background: var(--does-deep); }
+.gf-go:disabled { background: #D9D9E0; color: #6E6E78; cursor: not-allowed; }
+.gf-note { font-size: 12.5px; line-height: 1.6; text-align: center; color: #6E6E78; }
+.gf-sure { padding: 14px; border-radius: 14px; background: #F4F2FF; font-size: 14px; line-height: 1.6; }
+.gf-sure > div { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 12px; }
+.gf-sure > div > button:first-child { height: 50px; border-radius: 13px; background: #fff; border: 1px solid #E4E4E9; font-size: 14.5px; font-weight: 700; color: #55555E; }
+.gf-done { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.gf-done img { width: 100%; height: auto; border-radius: 14px; margin-bottom: 8px; }
+.gf-done h3 { font-size: 18px; font-weight: 800; }
+.gf-done p { font-size: 13.5px; line-height: 1.6; color: #55555E; }
+.gf-done .gf-go { margin-top: 10px; }
+.gf-h { font-size: 16px; font-weight: 800; }
+.gf-log { display: flex; flex-direction: column; margin-top: 6px; }
+.gf-log li { display: flex; align-items: flex-start; gap: 12px; padding: 13px 0; }
+.gf-log li + li { border-top: 1px solid #EEEEF1; }
+.gf-log li > div { flex: 1; min-width: 0; }
+.gf-log b { display: block; font-size: 14.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-log p { font-size: 13px; color: #6E6E78; }
+.gf-log q { display: block; margin-top: 4px; font-size: 13px; color: #55555E; overflow-wrap: anywhere; }
+.gf-log small { flex-shrink: 0; text-align: right; font-size: 12px; color: #6E6E78; }
+.gf-log em { display: block; font-style: normal; font-weight: 600; color: var(--does); }
+.gf-log em.is-bad { color: #D6343A; }
+.gf-dir { display: grid; place-items: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; background: #F4F2FF; color: var(--does); }
+.gf-dir.is-in { background: #E8F8F1; color: #14805C; }
+.gf-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--does); }
+.pd-actions.has-gift { grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1.7fr); }
+.pd-btn-gift { padding: 0 !important; }
+@media (max-width: 900px) { .gf-page { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .gf-scrim { padding: 12px; } .gf-card { padding: 16px; } }
+/* 상품 상세의 아래 버튼 줄을 접속자 표시가 가리지 않게 올린다 */
+@media (max-width: 1023px) { body:has(.pd-bottom-bar) .live-badge { bottom: calc(92px + env(safe-area-inset-bottom)); } }

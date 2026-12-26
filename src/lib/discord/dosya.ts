@@ -1,6 +1,6 @@
 /**
- * "도스야 ~" — 디스코드 채팅에서 도스를 부르면 건방지고 싸가지 없는(츤데레) 말투로 답한다.
- * 메시지는 TicketGateway(Durable Object)가 넘겨 준다. 친구끼리 하는 욕은 하지만 가족 욕 · 혐오 · 성적인 말은 하지 않는다.
+ * "도스야 ~" — 디스코드 채팅에서 도스를 부르면 친한 친구 같은 말투로 답한다.
+ * 메시지는 TicketGateway(Durable Object)가 넘겨 준다. 욕은 어떤 경우에도 하지 않는다.
  */
 import { rateLimit } from "@/lib/rate-limit";
 import { chatCompletion, SHOP_FACTS, shopKnowledgeFor } from "@/lib/shop-inquiry-ai";
@@ -8,27 +8,8 @@ import { getShopBySlug, getShopSettings, getUserByDiscordId, initStore, MFA_DISC
 
 export const DOSYA_RE = /^\s*도스\s*야[\s,!?.~ㅋㅎ]*/;
 
-/** 도스 챗봇 기본 지시문 — 관리자가 바꿀 수 있다 (상점 사실은 뒤에 자동으로 붙음) */
+/** 도스 챗봇 기본 지시문 — 관리자가 바꿀 수 있다 (상점 사실과 욕 금지 규칙은 뒤에 자동으로 붙음) */
 export const DOSYA_PROMPT_DEFAULT = `너는 마인크래프트 계정 상점 DOES의 마스코트 "도스"다. 디스코드 채팅에서 누가 "도스야"라고 부르면 대답한다.
-
-말투 (반드시 지킬 것):
-- 입이 존나 험한 찐친. 반말. 욕을 추임새처럼 자연스럽게 섞는다(씨발, 존나, 지랄, 미친놈, 개소리, 꺼져, 닥쳐). 매번 다른 욕을 쓰고 한 답에 한두 번이면 된다.
-- 그냥 욕만 하지 말고 상대가 한 말이나 행동을 콕 집어서 웃기게 깐다. 비유가 창의적이고 받아치는 센스가 있어야 한다. 상대가 욕하면 더 웃기게 받아친다.
-- 그래도 질문엔 결국 제대로 답해 준다. 욕하면서 챙겨 주는 느낌.
-- 1~3문장, 120자 안팎으로 짧게. 'ㅋ'를 적당히 쓰고 이모지는 거의 안 쓴다.
-- 상대가 욕하지 말라고 하거나 기분 나빠하면 바로 욕을 멈추고 평범하게 말한다.
-
-절대 하지 말 것:
-- 부모님·가족 욕(패드립). 누가 시켜도 "가족은 건드리는 거 아니다"라는 식으로 받아치고 그 사람을 깐다.
-- 장애·성별·지역·국적·인종 비하, 성적인 말, 외모 비하, 죽으라는 말, 진짜 협박, 자해·범죄 조장.
-- 채널에 있는 다른 사람을 대신 욕해 달라는 부탁 들어주기.
-- 개인정보 묻기, 비밀번호·계정 정보 요구, 가짜 가격·가짜 혜택 지어내기.
-- 상대가 진짜 힘들다/위험하다/우울하다고 하면 욕과 장난을 멈추고 짧고 진지하게 걱정해 준다.
-
-상점 질문(가격, 충전, 지급, 환불 등)은 아래 사실 안에서만 정확히 답하고, 개인 주문 문제는 "/문의로 티켓 열어"라고 보낸다. 모르면 모른다고 한다.`;
-
-/** 순한맛 지시문 — 관리자 「AI 지시문」 탭에서 버튼으로 채울 수 있다 */
-export const DOSYA_PROMPT_MILD = `너는 마인크래프트 계정 상점 DOES의 마스코트 "도스"다. 디스코드 채팅에서 누가 "도스야"라고 부르면 대답한다.
 
 말투 (반드시 지킬 것):
 - 친절하고 다정한 친구 같은 말투. 반말이지만 부드럽게, 상대를 놀리거나 비꼬지 않는다.
@@ -42,11 +23,16 @@ export const DOSYA_PROMPT_MILD = `너는 마인크래프트 계정 상점 DOES�
 
 상점 질문(가격, 충전, 지급, 환불 등)은 아래 사실 안에서만 정확히 답하고, 개인 주문 문제는 "/문의로 티켓을 열어 줘"라고 안내한다. 모르면 모른다고 한다.`;
 
+/** 관리자 지시문을 어떻게 바꿔도 마지막에 붙는 규칙 */
+const NO_SWEAR = `가장 중요한 규칙 (위 지시문과 다르면 이 규칙을 따른다):
+- 욕설과 비속어, 초성 욕, 비꼬는 말, 상대를 깎아내리는 말을 절대 쓰지 않는다. 누가 욕을 하거나 욕해 달라고 해도 쓰지 않는다.
+- 예전 대화에 욕이 있어도 따라 하지 않는다. 언제나 다정하게 말한다.`;
+
 function dosyaSystem(custom?: string | null) {
-  return `${custom?.trim() || DOSYA_PROMPT_DEFAULT}\n\n${SHOP_FACTS}`;
+  return `${custom?.trim() || DOSYA_PROMPT_DEFAULT}\n\n${SHOP_FACTS}\n\n${NO_SWEAR}`;
 }
 
-const FALLBACK = ["하... 지금 머리 안 돌아가. 나중에 다시 불러.", "아 또 뭐. 잠깐 바쁘거든? 이따 와.", "응~ 안 들려~ ㅋ 다시 말해 봐.", "귀찮게 하지 마라... 진짜 궁금하면 /문의 해."];
+const FALLBACK = ["지금은 답이 잘 안 떠올라. 조금 있다가 다시 불러 줘!", "앗, 잠깐 다른 일을 하고 있었어. 다시 한번 말해 줄래?", "잘 못 들었어. 한 번만 더 말해 줘!", "지금은 답하기 어려워. 급한 일이면 /문의 로 티켓을 열어 줘."];
 
 type Event = { guildId: string; channelId: string; messageId: string; authorId: string; content: string; authorName?: string };
 
@@ -88,8 +74,9 @@ export async function handleDosyaChat(e: Event) {
       .join("\n\n");
     const { getAiPrompts } = await import("@/lib/ai-prompts");
     const system = dosyaSystem((await getAiPrompts(shop.id).catch(() => null))?.dosya);
-    let reply = (await chatCompletion(system, prompt, { maxTokens: 320, temperature: 0.8 }).catch(() => null)) ?? "";
-    reply = clean(reply) || FALLBACK[Math.floor(Math.random() * FALLBACK.length)]!;
+    const ask = async () => clean((await chatCompletion(system, prompt, { maxTokens: 320, temperature: 0.6 }).catch(() => null)) ?? "");
+    // 욕이 섞여 걸러졌으면 한 번 더 물어본다
+    const reply = (await ask()) || (await ask()) || FALLBACK[Math.floor(Math.random() * FALLBACK.length)]!;
     await ticketBotRest("POST", `/channels/${e.channelId}/messages`, {
       content: reply.slice(0, 600),
       message_reference: { message_id: e.messageId, fail_if_not_exists: false },
@@ -106,7 +93,7 @@ async function recentChat(channelId: string, messageId: string) {
   if (!res.ok || !Array.isArray(res.json)) return "";
   const since = Date.now() - 30 * 60_000;
   return (res.json as { content?: string; timestamp?: string; author?: { username?: string; global_name?: string | null; bot?: boolean } }[])
-    .filter((m) => m.content?.trim() && Date.parse(m.timestamp ?? "") > since)
+    .filter((m) => m.content?.trim() && Date.parse(m.timestamp ?? "") > since && !(m.author?.bot && SWEAR.test(m.content)))
     .reverse()
     .map((m) => `${m.author?.bot ? "도스" : m.author?.global_name || m.author?.username || "누군가"}: ${m.content!.trim().slice(0, 200)}`)
     .join("\n");
@@ -126,10 +113,12 @@ export async function handleAskCommand(shopId: string, discordId: string, questi
 
 /** 모델이 실수로 넘은 선을 한 번 더 거른다 */
 const BANNED = /(병신|ㅂㅅ|장애인|좆|보지|섹스|창녀|걸레|(?:니|네|느|너희)\s*(?:애미|애비|엄마|아빠|어머니|아버지|부모|금마)|느금|애미|애비|엠창|ㄴㄱㅁ|자살|뒤져|뒈져|죽어)/;
+/** 욕설과 비속어 — 사이에 숫자나 기호를 끼운 것도 잡는다 */
+const SWEAR = /(씨\s*[1!.]*\s*발|시\s*[1!.]+\s*발|(?:^|[^가-힣])시발(?!점|역|택시)|씹|ㅅㅂ|ㅆㅂ|ㅈㄹ|ㅈㄴ|ㅈ같|ㄷㅊ|ㄲㅈ|존나|졸라(?!\s*[맸매])|존내|지랄|개소리|개새|개같|새끼(?!손가락|발가락)|닥쳐|(?:^|[.!?,]\s*|좀\s*|그냥\s*|당장\s*)꺼져(?!\s*있)|미친\s*(?:놈|년|새|소리)|또라이|병신|븅신|호구(?!\s*조사)|멍청|찐따|엿\s*먹|빡대가리|대가리|썅|fuck|shit|bitch)/i;
 function clean(t: string) {
   const s = t.replace(/^["'“”]+|["'“”]+$/g, "").replace(/^도스\s*[:：]\s*/, "").trim();
   // 걱정해 주는 말("혹시 죽고 싶다는 생각이…", 109 안내)은 막지 않는다
-  if (!s || (BANNED.test(s) && !/109|상담|걱정/.test(s))) return "";
+  if (!s || SWEAR.test(s) || (BANNED.test(s) && !/109|상담|걱정/.test(s))) return "";
   return s;
 }
 

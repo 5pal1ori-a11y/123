@@ -1,5 +1,6 @@
 "use client";
 
+import { useDarkTheme } from "@/components/shop/dash-theme";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { GeoPlaceholder } from "@/components/shop/geo";
 
@@ -65,6 +66,7 @@ export function ProductDetailView({
   eventDiscountPercent?: number;
   related?: RelatedProduct[];
 }) {
+  useDarkTheme();
   const router = useRouter();
   const base = useShopBase();
   const { user, refresh: refreshUser } = useShopUser();

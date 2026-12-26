@@ -878,6 +878,41 @@ SCENES.tile = (s) => {
   });
 };
 
+/* 역할 혜택: 등급 계단 3개 위에 동 · 은 · 금 보석, 맨 위에 왕관 */
+SCENES.roles = (s) => {
+  const steps = [
+    { x: -0.92, h: 0.42, c: 0xd08a55 },
+    { x: 0, h: 0.78, c: 0xc3ccdb },
+    { x: 0.92, h: 1.16, c: 0xffc53d },
+  ];
+  const gems = steps.map((st, i) => {
+    const block = mesh(rbox(0.8, st.h, 0.8, 0.08), plastic(st.c, { r: 0.3 }));
+    block.position.set(st.x, st.h / 2 - 0.05, 0);
+    s.add(block);
+    const gem = diamondMesh(st.c, 0.3);
+    gem.material.transmission = 0.1;
+    gem.material.emissiveIntensity = 0.45;
+    if (i < 2) s.add(gem);
+    return gem;
+  });
+  const crown = makeCrown();
+  crown.scale.setScalar(0.42);
+  s.add(crown);
+  return bannerFrame(s, { glow: 0x7c3aed, ring: 0xa855f7, ring2: 0xfbbf24, rim: 0xffc53d, podiumR: 1.6 }, (t) => {
+    // 왼쪽부터 차례로 통통 튀어 올라 등급이 오르는 느낌
+    steps.forEach((st, i) => {
+      const hop = Math.pow(Math.max(0, Math.sin(t * TAU * 2 - i * 0.9)), 3) * 0.3;
+      if (i < 2) {
+        gems[i].position.set(st.x, st.h + 0.38 + hop, 0);
+        gems[i].rotation.y = t * TAU + i;
+      } else {
+        crown.position.set(st.x, st.h + 0.12 + hop, 0);
+        crown.rotation.set(0.18, t * TAU * 0.5, 0.04);
+      }
+    });
+  });
+};
+
 SCENES.crown = (s) => {
   const crown = makeCrown();
   crown.position.y = 0.6;

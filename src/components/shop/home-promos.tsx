@@ -9,6 +9,7 @@ import { shopHeaders } from "@/lib/shop-client";
 import { shopPath, useShopBase } from "@/lib/shop-nav";
 import type { ProductWithStock, ShopEvent, ShopTier } from "@/lib/types";
 import { formatKRW } from "@/lib/utils";
+import { HIDDEN_TABS } from "@/lib/hidden-features";
 import { GeoPlaceholder } from "./geo";
 
 type Advent = {
@@ -89,7 +90,7 @@ export function HomePromos({
   }, [activeEvents, products]);
 
   const countdown = useCountdown(deal?.ev.endsAt ?? null);
-  const showAdvent = Boolean(advent?.enabled && advent.season && advent.today && advent.today <= advent.lastDay);
+  const showAdvent = !HIDDEN_TABS.has("advent") && Boolean(advent?.enabled && advent.season && advent.today && advent.today <= advent.lastDay);
   if (!showAdvent && !deal) return null;
 
   const price = deal ? calcProductPrice(deal.product, tier, deal.ev) : null;

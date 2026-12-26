@@ -913,15 +913,15 @@ function LearnedAnswers({ shopSlug, onMessage }: { shopSlug: string; onMessage: 
 }
 
 function AiPromptSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
-  const [data, setData] = useState<{ inquiry: string; dosya: string; defaults: { inquiry: string; dosya: string }; mild: string } | null>(null);
+  const [data, setData] = useState<{ inquiry: string; dosya: string; defaults: { inquiry: string; dosya: string }} | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void (async () => {
       const res = await fetch("/api/ai-prompt", { credentials: "include", headers: shopHeaders(shopSlug, false), cache: "no-store" });
       if (!res.ok) return;
-      const d = (await res.json()) as { inquiry: string | null; dosya: string | null; defaults: { inquiry: string; dosya: string }; presets?: { dosyaMild?: string } };
-      setData({ inquiry: d.inquiry ?? d.defaults.inquiry, dosya: d.dosya ?? d.defaults.dosya, defaults: d.defaults, mild: d.presets?.dosyaMild ?? "" });
+      const d = (await res.json()) as { inquiry: string | null; dosya: string | null; defaults: { inquiry: string; dosya: string } };
+      setData({ inquiry: d.inquiry ?? d.defaults.inquiry, dosya: d.dosya ?? d.defaults.dosya, defaults: d.defaults });
     })();
   }, [shopSlug]);
 
@@ -975,24 +975,14 @@ function AiPromptSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage
         >
           기본 문구로 되돌리기
         </button>
-        {which === "dosya" && data.mild ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setData({ ...data, dosya: data.mild })}
-            className="rounded-xl border border-white/10 px-4 text-sm text-neutral-400 hover:text-white"
-          >
-            순한맛 말투로 채우기
-          </button>
-        ) : null}
       </div>
     </div>
   );
   return (
     <div className="space-y-8">
-      {block("inquiry", "사이트 문의 자동 안내", "사이트 문의 창에서 자동으로 답할 때 쓰는 지시문이에요. {상점이름} 은 상점 이름으로 바뀌고, 상점 소개 정보는 뒤에 자동으로 붙어요.")}
+      {block("inquiry", "사이트 문의 자동 안내", "사이트 문의 창에서 자동으로 답할 때 쓰는 지시문이에요. {상점이름} 은 상점 이름으로 바뀌고, 상점 소개 정보와 욕을 쓰지 않는 규칙은 뒤에 자동으로 붙어요.")}
       <LearnedAnswers shopSlug={shopSlug} onMessage={onMessage} />
-      {block("dosya", "디스코드 도스 챗봇", "디스코드에서 \"도스야\" 라고 부르면 답하는 말투와 규칙이에요. 상점 소개 정보는 뒤에 자동으로 붙어요.")}
+      {block("dosya", "디스코드 도스 챗봇", "디스코드에서 \"도스야\" 라고 부르면 답하는 말투와 규칙이에요. 상점 소개 정보와 욕을 쓰지 않는 규칙은 뒤에 자동으로 붙어요.")}
     </div>
   );
 }

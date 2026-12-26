@@ -26,7 +26,7 @@ const SYNONYMS: Record<string, string[]> = {
   자판기: ["재고", "상품", "구매"],
   지급: ["코드", "수동", "자동", "dm", "수령"],
   코드: ["지급", "자동"],
-  구매: ["쇼핑", "상품", "가격", "결제"],
+  구매: ["쇼핑", "마인크래프트", "상품", "가격", "결제"],
   가격: ["얼마", "원", "포인트"],
   랜덤박스: ["상자", "선물", "잭팟", "포인트", "gift"],
   상자: ["랜덤박스", "선물", "잭팟"],
@@ -149,7 +149,7 @@ export function searchShopKnowledge(shopId: string, query: string) {
       hits.push({
         source: "카테고리",
         title: c.name,
-        snippet: `${c.name} 분류는 쇼핑 탭에서 필터할 수 있어요.`,
+        snippet: `${c.name} 분류는 마인크래프트 탭에서 필터할 수 있어요.`,
         score,
       });
     }
@@ -213,7 +213,7 @@ function howto(shopId: string, topic: string, settings: ShopSettings) {
     return `자동지급은 결제 직후 코드. 수동지급은 지급대기 → 관리자 확인 → 사이트 + 디스코드 DM.`;
   }
   if (/구매|쇼핑|자판기/.test(t)) {
-    return `쇼핑 탭에서 카테고리 골라 포인트로 구매. 자판기/개별, 자동/수동은 상품마다 다름.\n${catalogSnapshot(shopId)}`;
+    return `마인크래프트 탭에서 카테고리 골라 포인트로 구매. 자판기/개별, 자동/수동은 상품마다 다름.\n${catalogSnapshot(shopId)}`;
   }
   if (/랜덤박스|상자|잭팟|gift/.test(t)) {
     return `랜덤박스는 리더보드 아래 또는 doesmc.xyz/gift 에서 하루 한 번. 0~3,000원, 1,200원 이상은 잭팟.`;

@@ -6,6 +6,7 @@ import { Check, ImageOff, Loader2, Search, X } from "lucide-react";
 import type { DecoItem } from "@/lib/deco-shop";
 import { shopHeaders } from "@/lib/shop-client";
 import { formatKRW } from "@/lib/utils";
+import { DecoMatch, DecoOnAvatar } from "./deco-match";
 import { TERMS_REQUIRED_MESSAGE, TermsConsent } from "./terms-consent";
 
 const CATS = [
@@ -47,6 +48,7 @@ function DecoArt({ item, big }: { item: DecoItem; big?: boolean }) {
 export function UserDecoTab({
   shopSlug,
   points,
+  avatar,
   loggedIn,
   onLogin,
   onCharge,
@@ -54,6 +56,8 @@ export function UserDecoTab({
 }: {
   shopSlug: string;
   points: number;
+  /** 로그인한 회원의 디스코드 프로필 사진 */
+  avatar: string | null;
   loggedIn: boolean;
   onLogin: () => void;
   onCharge: () => void;
@@ -159,6 +163,7 @@ export function UserDecoTab({
 
   return (
     <div className="vf-wrap">
+      {avatar && state !== "closed" ? <DecoMatch shopSlug={shopSlug} avatar={avatar} onPick={setPicked} /> : null}
       <form className="vf-search dc-search" onSubmit={(e) => { e.preventDefault(); setWord(q.trim()); }}>
         <Search className="size-4" aria-hidden />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="장식 이름으로 검색" maxLength={60} aria-label="장식 검색" />
@@ -231,7 +236,11 @@ export function UserDecoTab({
                   <X className="size-5" />
                 </button>
                 <span className={`dc-art is-big is-${picked.category}`}>
-                  <DecoArt item={picked} big />
+                  {avatar && picked.category === "deco" ? (
+                    <DecoOnAvatar avatar={avatar} image={picked.image ? animated(picked.image) : null} />
+                  ) : (
+                    <DecoArt item={picked} big />
+                  )}
                 </span>
                 {done ? (
                   <div className="dc-done">

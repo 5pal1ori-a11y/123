@@ -985,7 +985,48 @@ function ensureMfaShop() {
     changed = true;
   }
 
+  if (settings && !settings.boostSizesAt && store.products.some((p) => p.id === "prod_kkboost1" || p.id === "prod_kkrdeco1")) {
+    addBoostSizesOnce(store, shop.id);
+    settings.boostSizesAt = new Date().toISOString();
+    changed = true;
+  }
+
   if (changed) persist(store);
+}
+
+/**
+ * 서버부스트 2 ~ 12개와 종류별 랜덤 장식을 올린다 (한 번만).
+ * 부스트 가격은 14개 6,400원에 맞춰 2개마다 900원씩 (공급가 1개 350원보다 항상 높다).
+ */
+function addBoostSizesOnce(store: DbStore, shopId: string) {
+  const nitro = store.products.find((p) => p.id === "prod_kknitro1" && p.shopId === shopId);
+  if (nitro?.name === "니트로") nitro.name = "니트로 1개월";
+  const add = (base: Product, item: Partial<Product> & Pick<Product, "id" | "slug" | "name">) => {
+    if (store.products.some((p) => p.id === item.id)) return;
+    store.products.push({ ...base, ...item, stockBoardHidden: true, kingkongStock: null, createdAt: new Date().toISOString() });
+  };
+  const find = (id: string) => store.products.find((p) => p.id === id && p.shopId === shopId);
+  const boost = find("prod_kkboost1");
+  if (boost)
+    for (const n of [2, 4, 6, 8, 10, 12])
+      add(boost, {
+        id: `prod_kkboost1m${n}`,
+        slug: `server-boost-1m-${n}`,
+        name: `서버부스트 ${n}개 1개월 미보증`,
+        description: boost.description.replace("부스트 14개를", `부스트 ${n}개를`),
+        price: 450 * n + 100,
+        kingkong: { kind: "boost", months: 1, count: n },
+      });
+  const rdeco = find("prod_kkrdeco1");
+  if (rdeco)
+    for (const [cat, name] of [["nameplate", "네임플레이트"], ["profile", "프로필 효과"], ["frame", "프로필 테두리"]] as const)
+      add(rdeco, {
+        id: `prod_kkrdeco_${cat}`,
+        slug: `random-${cat}`,
+        name: `랜덤 ${name}`,
+        description: rdeco.description.replace("프로필 장식 중", `${name} 중`),
+        kingkong: { kind: "rdeco", maxCost: 1900, category: cat },
+      });
 }
 
 /** 선택 장식 주문이 묶이는 상품 */
@@ -2297,7 +2338,10 @@ function cleanKingkong(v: Product["kingkong"] | undefined): Product["kingkong"] 
     const count = Math.min(100, Math.max(1, Math.floor(Number(v.count) || 1)));
     return { kind: "boost", months, count };
   }
-  if (v.kind === "rdeco") return { kind: "rdeco", maxCost: Math.min(20_000, Math.max(1_000, Math.floor(Number(v.maxCost) || 1_900))) };
+  if (v.kind === "rdeco") {
+    const maxCost = Math.min(20_000, Math.max(1_000, Math.floor(Number(v.maxCost) || 1_900)));
+    return v.category === "nameplate" || v.category === "profile" || v.category === "frame" ? { kind: "rdeco", maxCost, category: v.category } : { kind: "rdeco", maxCost };
+  }
   return null;
 }
 

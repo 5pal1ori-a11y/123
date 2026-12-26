@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { evaluateShopVisitorAccess } from "@/lib/access-guard";
 import { assertSameOrigin, badRequest, isShop, requireShop, serverError, unauthorized } from "@/lib/api";
-import { buyDeco, DECO_CATEGORIES, decoOnSale, searchDeco, type DecoCategory } from "@/lib/deco-shop";
+import { buyDeco, DECO_CATEGORIES, decoOnSale, matchDeco, randomDecoSamples, searchDeco, type DecoCategory } from "@/lib/deco-shop";
 import { DISCORD_LINK_REQUIRED, isMfaShopSlug } from "@/lib/discord/does-env";
 import { getUserSession } from "@/lib/session-server";
 import { getShopSettings, initStore, persistAsync } from "@/lib/store";
@@ -19,6 +19,16 @@ export async function GET(request: Request) {
   const cat = sp.get("category") as DecoCategory | null;
   const offset = Math.min(10_000, Math.max(0, Math.floor(Number(sp.get("offset")) || 0)));
   try {
+    // 프로필 사진 색과 어울리는 장식
+    const match = /^[0-9a-f]{6}(,[0-9a-f]{6}){0,2}$/.exec(sp.get("match") ?? "")?.[0];
+    if (match) {
+      const page = Math.min(4, Math.max(0, Math.floor(Number(sp.get("page")) || 0)));
+      return NextResponse.json({ items: await matchDeco(shop.id, match.split(","), page) });
+    }
+    // 랜덤 장식에서 나올 수 있는 장식 미리보기
+    if (sp.get("pool") === "random") {
+      return NextResponse.json({ items: await randomDecoSamples(cat && DECO_CATEGORIES.includes(cat) ? cat : "deco") });
+    }
     return NextResponse.json(
       await searchDeco(shop.id, {
         q: (sp.get("q") ?? "").trim().slice(0, 60),

@@ -18,7 +18,15 @@ export const COMPONENT_EMBED_PATH = "/api/discord/component-embed";
 export const COMPONENT_EMBED_URL = `${ASSET_ORIGIN}${COMPONENT_EMBED_PATH}`;
 
 const SITE_URL = `${MFA_SITE_ORIGIN}`;
-const INVITE_URL = "https://discord.gg/doesmc";
+/** 관리자 상점 설정에 초대 링크가 없을 때 쓰는 주소 */
+export const DEFAULT_INVITE_URL = "https://discord.gg/doesmc";
+
+/** 관리자 상점 설정의 디스코드 초대 링크 (영구 링크를 넣어 두면 미리보기 버튼도 그 주소로 간다) */
+export function shopInviteUrl(saved: string | null | undefined) {
+  const v = (saved ?? "").trim();
+  return /^https:\/\/(discord\.gg|discord(app)?\.com\/invite)\/[A-Za-z0-9-]{2,}$/i.test(v) ? v : DEFAULT_INVITE_URL;
+}
+
 const BANNER_URL = presetCardUrl("banner");
 const MAX_BYTES = 3000;
 
@@ -53,6 +61,7 @@ export function buildComponentEmbed(
   stats: ShopStats | null,
   e: (name: AppEmojiName) => string = fallbackEmoji,
   statsImageUrl: string | null = null,
+  inviteUrl: string = DEFAULT_INVITE_URL,
 ) {
   const head: unknown[] = [
     { type: 12, items: [{ media: { url: BANNER_URL }, description: "DOES 마인크래프트 상점" }] },
@@ -84,12 +93,12 @@ export function buildComponentEmbed(
       ].join("\n"),
     },
     { type: 14, divider: true, spacing: 1 },
-    { type: 10, content: INVITE_URL },
+    { type: 10, content: inviteUrl },
     {
       type: 1,
       components: [
         { type: 2, style: 5, url: SITE_URL, label: "웹사이트 바로가기", emoji: buttonEmojiObj(e("does_cart")) },
-        { type: 2, style: 5, url: INVITE_URL, label: "디스코드 입장하기", emoji: buttonEmojiObj(e("does_party")) },
+        { type: 2, style: 5, url: inviteUrl, label: "디스코드 입장하기", emoji: buttonEmojiObj(e("does_party")) },
       ],
     },
   ];
@@ -104,11 +113,12 @@ export function componentEmbedJson(
   stats: ShopStats | null,
   e: (name: AppEmojiName) => string = fallbackEmoji,
   statsImageUrl: string | null = null,
+  inviteUrl: string = DEFAULT_INVITE_URL,
 ): string {
   const fits = (j: string) => new TextEncoder().encode(j).length <= MAX_BYTES;
   for (const [st, em] of [[stats, e], [stats, fallbackEmoji], [null, fallbackEmoji]] as const) {
-    const j = JSON.stringify(buildComponentEmbed(st, em, statsImageUrl));
+    const j = JSON.stringify(buildComponentEmbed(st, em, statsImageUrl, inviteUrl));
     if (fits(j)) return j;
   }
-  return JSON.stringify(buildComponentEmbed(null));
+  return JSON.stringify(buildComponentEmbed(null, undefined, undefined, inviteUrl));
 }

@@ -401,6 +401,12 @@ export const VENDIX_DISCORD_COMMANDS = [
     options: [{ name: "공개", description: "채널에 패널로 올리기 (관리자)", type: 5, required: false }],
   },
   {
+    name: "역할혜택",
+    description: "등급 역할과 도스플랜 역할의 혜택을 봅니다",
+    type: 1,
+    options: [{ name: "공개", description: "채널에 패널로 올리기 (관리자)", type: 5, required: false }],
+  },
+  {
     name: "렌탈",
     description: "계정 렌탈 패널을 올립니다 (관리자)",
     type: 1,

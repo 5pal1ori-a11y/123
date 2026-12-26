@@ -396,7 +396,7 @@ async function resultGifUrl(state, payload) {
   try {
     const enc = new TextEncoder();
     const k = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode("gif5:" + payload)));
+    const mac = new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode("gif6:" + payload)));
     const sig = [...mac.slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
     return `https://doesmc.xyz/api/discord/gif/${payload}-${sig}.gif`;
   } catch {
@@ -411,7 +411,7 @@ async function botImageUrl(state, data) {
   try {
     const enc = new TextEncoder();
     let bin = "";
-    for (const b of enc.encode(JSON.stringify(data))) bin += String.fromCharCode(b);
+    for (const b of enc.encode(JSON.stringify({ ...data, v: 2 }))) bin += String.fromCharCode(b);
     const body = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     if (body.length > 1900) return null;
     const k = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -2399,7 +2399,7 @@ var index_default = {
     if (result === LATE) return answerLate(ctx, interaction, work, true);
     // /출석 · /도박: '여는 중…' 을 5초 보여 준 뒤 결과로 바꾼다 (결과 그림이 있는 응답만)
     const cmdName = interaction.type === 2 ? interaction.data?.name : "";
-    const SUSPENSE = { "\uCD9C\uC11D": ["<a:does_gift:1572041087290183740> \uCD9C\uC11D \uC0C1\uC790\uB97C \uC5EC\uB294 \uC911\u2026", "https://doesmc.xyz/api/discord/card/checkin-wait.gif?v=2"], "\uB3C4\uBC15": ["<a:does_jackpot:1572041094919884830> \uC2AC\uB86F\uC744 \uB3CC\uB9AC\uB294 \uC911\u2026", "https://doesmc.xyz/api/discord/card/gamble-wait.gif?v=2"] };
+    const SUSPENSE = { "\uCD9C\uC11D": ["<a:does_gift:1572041087290183740> \uCD9C\uC11D \uC0C1\uC790\uB97C \uC5EC\uB294 \uC911\u2026", "https://doesmc.xyz/brand/suspense-checkin-3d.gif"], "\uB3C4\uBC15": ["<a:does_jackpot:1572041094919884830> \uC2AC\uB86F\uC744 \uB3CC\uB9AC\uB294 \uC911\u2026", "https://doesmc.xyz/brand/suspense-gamble-3d.gif"] };
     const sus = SUSPENSE[cmdName];
     if (sus && result?.type === 4 && result.data && JSON.stringify(result.data.components ?? []).includes('"type":12')) {
       ctx.waitUntil((async () => {

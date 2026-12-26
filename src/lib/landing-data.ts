@@ -1,5 +1,6 @@
 /** 첫 화면에 쓰는 실제 데이터 (서버에서만 부른다). 없는 값은 비워 두고 화면에서 그 칸을 뺀다. */
 import { getAdventConfig } from "@/lib/advent";
+import { HIDDEN_TABS } from "@/lib/hidden-features";
 import { DECO_MARGIN, decoOnSale } from "@/lib/deco-shop";
 import { FAQ_DEFAULT_TEXT, getFaqText, parseFaq } from "@/lib/faq";
 import { activeSeason } from "@/lib/season-calendar";
@@ -56,7 +57,7 @@ export async function getLandingData(shopId: string): Promise<LandingData> {
   for (let i = 0; faq.length < FAQ_PICK && topics.some((t) => t.items[i]); i++) {
     for (const t of topics) if (t.items[i] && faq.length < FAQ_PICK) faq.push(t.items[i]!);
   }
-  const advent = activeSeason() === "christmas" ? await getAdventConfig(shopId).catch(() => null) : null;
+  const advent = !HIDDEN_TABS.has("advent") && activeSeason() === "christmas" ? await getAdventConfig(shopId).catch(() => null) : null;
   return {
     goods,
     sample: first ? { name: first.name, price: first.price, kind: first.productKind === "mc_account" ? "마인크래프트 계정" : first.category, icon: goods[0]?.icon ?? "chest" } : null,

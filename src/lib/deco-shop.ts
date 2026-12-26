@@ -1,5 +1,5 @@
 /** 선택 장식 — 디스코드 프로필 꾸미기를 검색해서 골라 산다. 판매가 = 공급가 + 500원 */
-import { getKingkongKey, kkCatalog, purchaseKingkong, type KkCatalogItem } from "@/lib/kingkong";
+import { decoCandidates, getKingkongKey, kkCatalog, purchaseKingkong, type KkCatalogItem } from "@/lib/kingkong";
 import { DECO_PICK_PRODUCT_ID, getProductById, setOrderBuyerInput } from "@/lib/store";
 
 export const DECO_MARGIN = 500;
@@ -101,6 +101,60 @@ async function findDeco(shopId: string, sku: string): Promise<DecoItem | null> {
   }
   const row = (await savedRows()).find((r) => r[0] === sku);
   return row ? fromSaved(row) : null;
+}
+
+/** 랜덤 장식 상품의 공급가 상한 (store.ts 의 랜덤 장식 상품과 같게) */
+const RANDOM_MAX_COST = 1900;
+
+/** 랜덤 장식에서 실제로 나올 수 있는 장식 10개 */
+export async function randomDecoSamples(category: DecoCategory) {
+  const pool = (await savedRows()).filter((r) => r[2] === category && r[3] <= RANDOM_MAX_COST && (r[4] || r[5]?.length));
+  const out: DecoItem[] = [];
+  while (out.length < 10 && pool.length) out.push(fromSaved(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]!));
+  return out;
+}
+
+const MATCH_PAGE = 8;
+
+function toLab(hex: string): [number, number, number] {
+  const lin = [0, 2, 4].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92;
+  }) as [number, number, number];
+  const [r, g, b] = lin;
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505);
+  const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b);
+  const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+
+/** 밝기보다 색감 차이를 더 크게 본다 */
+const labDistance = (a: number[], b: number[]) => Math.sqrt(0.5 * (a[0]! - b[0]!) ** 2 + (a[1]! - b[1]!) ** 2 + (a[2]! - b[2]!) ** 2);
+
+/** 프로필 사진의 대표 색과 가까운 프로필 장식 (장식 색은 그림에서 미리 뽑아 둔 값) */
+export async function matchDeco(shopId: string, colors: string[], page: number): Promise<DecoItem[]> {
+  const palette = (await import("@/data/deco-colors.json")).default as unknown as Record<string, string[]>;
+  const mine = colors.map(toLab);
+  const weight = [0.5, 0.3, 0.2];
+  // 지금 파는 장식과 지금 가격 (공급처가 응답하지 않으면 저장된 목록)
+  const key = getKingkongKey(shopId);
+  const live = key ? new Map((await decoCandidates(key, "deco").catch(() => [])).map((i) => [i.sku, i.price])) : new Map<string, number>();
+  const scored = (await savedRows())
+    .filter((r) => r[2] === "deco" && palette[r[0]]?.length && (!live.size || live.has(r[0])))
+    .map((row) => {
+      const theirs = palette[row[0]]!.map((c) => ({ lab: toLab(c), share: Number(c.slice(6)) / 100 }));
+      // 장식 색마다 내 사진에서 가장 가까운 색까지의 거리 + 내 주된 색이 장식에 있는지
+      const fit = theirs.reduce((n, t) => n + t.share * Math.min(...mine.map((m) => labDistance(m, t.lab))), 0);
+      const cover = mine.reduce((n, m, i) => n + (weight[i] ?? 0) * Math.min(...theirs.map((t) => labDistance(m, t.lab))), 0);
+      return { row, score: fit + cover * 0.7 };
+    })
+    .sort((a, b) => a.score - b.score);
+  return scored.slice(page * MATCH_PAGE, (page + 1) * MATCH_PAGE).map(({ row }) => {
+    const it = fromSaved(row);
+    const cost = live.get(row[0]);
+    return cost ? { ...it, price: cost + DECO_MARGIN } : it;
+  });
 }
 
 export function decoOnSale(shopId: string) {

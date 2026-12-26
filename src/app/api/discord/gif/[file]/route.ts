@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 /** DOES 봇 결과 GIF — 봇이 DOES_FORWARD_KEY 로 서명한 주소만 그려 준다 */
 const MAX_AMOUNT = 1_000_000_000;
 /** 그림이 바뀌면 봇과 함께 앞에 새 버전을 넣는다 — 디스코드가 주소별로 이미지를 오래 캐시함 */
-const SIG_VERSIONS = ["gif5", "gif4", "gif3", "gif2", "gif"] as const;
+const SIG_VERSIONS = ["gif6", "gif5", "gif4", "gif3", "gif2", "gif"] as const;
 
 function notFound() {
   return new Response("not found", { status: 404 });
@@ -27,8 +27,8 @@ function hqName(payload: string) {
 
 async function presetCard(payload: string) {
   const { presetCardData } = await import("@/lib/discord/preset-cards");
-  const file = `${payload.replace(/^gamble-(w|l)-/, "gamble-$1-")}.gif`;
-  const d = /^(checkin|jackpot|gamble-[wl])-\d+$|^raffle-[a-z]+$/.test(payload) ? presetCardData(file) : null;
+  const file = `${payload}.gif`;
+  const d = /^raffle-[a-z]+$/.test(payload) ? presetCardData(file) : null;
   if (!d) return null;
   const { renderPresetCard } = await import("@/lib/discord/rank-image");
   const res = await renderPresetCard(file, d).catch(() => null);
@@ -60,7 +60,7 @@ export async function GET(_request: Request, ctx: { params: Promise<{ file: stri
     return expected.length === given.length && timingSafeEqual(expected, given);
   });
   if (!signed) return notFound();
-  // 흑백 로그 카드 (못 그리면 예전 그림)
+  // 추첨 결과만 흑백 로그 카드 (못 그리면 예전 그림), 출석 · 도박은 원래 GIF
   const card = await presetCard(m[1]!);
   if (card) return card;
   const hq = hqName(m[1]!);

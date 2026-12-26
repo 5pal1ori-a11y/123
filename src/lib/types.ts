@@ -274,6 +274,8 @@ export type ShopSettings = {
   nitroProductAt?: string | null;
   /** 선택 장식 상품을 만들었는지 (한 번만) */
   decoPickAt?: string | null;
+  /** 서버부스트 2 ~ 12개 · 종류별 랜덤 장식을 올렸는지 (한 번만) */
+  boostSizesAt?: string | null;
   /** 후기내역 탭에 불러올 Discord 후기 채널 (비우면 이름에 '후기'가 들어간 채널을 찾음) */
   reviewFeedChannelId?: string | null;
   /** 떠돌이 상인 오늘의 Deal */
@@ -678,7 +680,8 @@ export type KingkongLink =
   /** count: 상품 1개에 들어가는 부스트 수 (예: 14개 묶음) */
   | { kind: "boost"; months: 1 | 2 | 3; count: number }
   /** 랜덤 장식 (랜장): 살 때마다 공급처 장식 중 maxCost 원 이하에서 하나를 무작위로 골라 지급 */
-  | { kind: "rdeco"; maxCost: number };
+  /** category 가 없으면 프로필 장식 */
+  | { kind: "rdeco"; maxCost: number; category?: "nameplate" | "profile" | "frame" };
 
 export type ExternalDelivery = {
   /** true 면 아직 지급 전 — 주문은 지급 대기로 두고, 외부 주문이 끝나면 채운다 */

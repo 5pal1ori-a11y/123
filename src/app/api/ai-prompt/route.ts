@@ -3,7 +3,7 @@ import { z } from "zod";
 import { assertSameOrigin, badRequest, isShop, isShopAdmin, requireShop, unauthorized } from "@/lib/api";
 import { getAiPrompts, setAiPrompts } from "@/lib/ai-prompts";
 import { INQUIRY_PROMPT_DEFAULT } from "@/lib/shop-inquiry-ai";
-import { DOSYA_PROMPT_DEFAULT, DOSYA_PROMPT_MILD } from "@/lib/discord/dosya";
+import { DOSYA_PROMPT_DEFAULT } from "@/lib/discord/dosya";
 import { initStore } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   if (!isShopAdmin(request, shop)) return unauthorized();
   const cur = await getAiPrompts(shop.id);
   return NextResponse.json(
-    { ...cur, defaults: { inquiry: INQUIRY_PROMPT_DEFAULT, dosya: DOSYA_PROMPT_DEFAULT }, presets: { dosyaMild: DOSYA_PROMPT_MILD } },
+    { ...cur, defaults: { inquiry: INQUIRY_PROMPT_DEFAULT, dosya: DOSYA_PROMPT_DEFAULT } },
     { headers: { "cache-control": "no-store" } },
   );
 }

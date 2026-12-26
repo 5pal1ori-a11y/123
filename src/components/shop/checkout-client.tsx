@@ -2,6 +2,7 @@
 
 import { useTierDiscount } from "@/components/shop/use-tier-discount";
 import { DeliveredCodes, parseDelivered } from "./delivered-code";
+import { useDarkTheme } from "./dash-theme";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { GeoPlaceholder } from "@/components/shop/geo";
 
@@ -32,6 +33,7 @@ export function CheckoutClient({
   quantity: number;
   eventDiscountPercent?: number;
 }) {
+  useDarkTheme();
   const router = useRouter();
   const base = useShopBase();
   const { user, loading: userLoading, refresh } = useShopUser();

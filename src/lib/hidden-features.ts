@@ -3,7 +3,7 @@
  * 코드·API·데이터는 그대로 두고 메뉴와 링크에서만 빠져요.
  * 다시 열려면 이 목록에서 지우면 돼요.
  */
-export const HIDDEN_TABS: ReadonlySet<string> = new Set(["dosmarket", "rental", "gugo", "market", "coin"]);
+export const HIDDEN_TABS: ReadonlySet<string> = new Set(["dosmarket", "rental", "gugo", "market", "coin", "otp", "advent"]);
 
 /** /dashboard?tab=… 링크가 숨긴 기능을 가리키는지 */
 export function isHiddenHref(href: string) {

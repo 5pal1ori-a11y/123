@@ -10,7 +10,7 @@ type Link =
   | { kind: "deco"; sku: string }
   | { kind: "nitro"; nitro: "nitro" | "classic" | "basic" }
   | { kind: "boost"; months: 1 | 2 | 3; count: number }
-  | { kind: "rdeco"; maxCost: number };
+  | { kind: "rdeco"; maxCost: number; category?: "nameplate" | "profile" | "frame" };
 
 type Snapshot = {
   keyHint: string | null;
@@ -51,7 +51,7 @@ const CATEGORIES = [
 function linkText(l: Link) {
   if (l.kind === "boost") return `부스트 ${l.count}개 ${l.months}개월`;
   if (l.kind === "nitro") return `니트로 (${l.nitro})`;
-  if (l.kind === "rdeco") return `랜덤 장식 (공급가 ${l.maxCost.toLocaleString()}원 이하)`;
+  if (l.kind === "rdeco") return `${l.category === "nameplate" ? "랜덤 네임플레이트" : l.category === "profile" ? "랜덤 프로필 효과" : l.category === "frame" ? "랜덤 프로필 테두리" : "랜덤 장식"} (공급가 ${l.maxCost.toLocaleString()}원 이하)`;
   return `장식 SKU ${l.sku}`;
 }
 

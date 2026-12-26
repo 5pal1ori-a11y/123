@@ -14,6 +14,7 @@ import { McAccountCard } from "./mc-account-card";
 import { MfaGroupCard } from "./mfa-group-card";
 import { CapeGallery, type CapeStock } from "@/components/capes/cape-gallery";
 import { VoxelCube } from "./brand";
+import { CapeFilter } from "./cape-filter";
 
 export type ProductSort = "default" | "price_asc" | "price_desc" | "popular";
 export type ProductSection = "general" | "mc_account" | "mc_cape";
@@ -38,7 +39,7 @@ const MC_TAB_ICON: Record<string, LucideIcon> = {
 export function ShopProductsTab({
   products,
   eventByProduct,
-  filteredProducts,
+  filteredProducts: matchedProducts,
   productQuery,
   productCategory,
   productSort,
@@ -113,6 +114,19 @@ export function ShopProductsTab({
     }
   }
   const isSoldOut = (p: ProductWithStock) => (liveStock[p.id]?.status ?? p.stockStatus) === "sold_out";
+  // 망토로 찾기: 지금 고른 분류에서 판매 중인 계정이 가진 망토만 센다
+  const [capePick, setCapePick] = useState<string | null>(null);
+  const capeCounts = new Map<string, number>();
+  let capeTotal = 0;
+  if (productSection === "mc_account") {
+    for (const p of matchedProducts) {
+      if (isSoldOut(p)) continue;
+      capeTotal += 1;
+      for (const c of new Set(p.mcCapes ?? [])) capeCounts.set(c, (capeCounts.get(c) ?? 0) + 1);
+    }
+  }
+  const cape = productSection === "mc_account" ? capePick : null;
+  const filteredProducts = cape ? matchedProducts.filter((p) => p.mcCapes?.includes(cape)) : matchedProducts;
   // MFA 상품으로 묶인 계정은 개별 카드 대신 묶음 카드 하나로 보여 준다
   const groupMc = productSection === "mc_account" ? filteredProducts.filter((p) => p.mcGroup && !isSoldOut(p)) : [];
   const onSaleMc = filteredProducts.filter((p) => !isSoldOut(p) && !(productSection === "mc_account" && p.mcGroup));
@@ -151,7 +165,7 @@ export function ShopProductsTab({
     );
   };
   // 필터·검색이 없을 때만 보여 주는 진열: 실제 판매량 · 실제 할인만 쓴다
-  const browsing = !productQuery.trim() && productCategory === "all";
+  const browsing = !cape && !productQuery.trim() && productCategory === "all";
   const popular = browsing
     ? onSaleMc.filter((p) => (salesCounts[p.id] ?? 0) > 0).sort((a, b) => (salesCounts[b.id] ?? 0) - (salesCounts[a.id] ?? 0)).slice(0, 4)
     : [];
@@ -306,6 +320,7 @@ export function ShopProductsTab({
               );
             })}
             </div>
+            <CapeFilter counts={capeCounts} total={capeTotal} value={capePick} onChange={setCapePick} />
             {productCategory === MC_RESALE_CATEGORY ? (
               <button
                 type="button"
@@ -359,7 +374,12 @@ export function ShopProductsTab({
         {filteredProducts.length === 0 ? (
           <div className="sp-empty">
             <Search className="size-5" />
-            <p>검색 결과가 없어요</p>
+            <p>{cape ? "이 망토를 가진 계정이 지금은 없어요" : "검색 결과가 없어요"}</p>
+            {cape ? (
+              <button type="button" className="dc-more" onClick={() => setCapePick(null)}>
+                망토 선택 풀기
+              </button>
+            ) : null}
           </div>
         ) : (
           <>

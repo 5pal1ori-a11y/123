@@ -289,6 +289,7 @@ if __name__ == "__main__":
     banner("stock-board-3d", 960, 300, "crates", "재고현황", "실시간 재고를 한눈에 확인하세요", line=G)
     banner("review-3d", 960, 300, "stars", "이용후기", "실제 구매 고객님들의 솔직한 후기")
     banner("inquiry-3d", 960, 300, "bubble", "문의하기", "궁금한 점은 티켓으로 편하게 물어보세요", line=((56, 189, 248), (3, 105, 161)))
+    banner("role-perks-3d", 960, 300, "roles", "역할 혜택", "등급이 오를수록 할인도 함께 올라가요")
     banner("about-3d", 960, 300, "logo", "도스 소개", "마인크래프트 정품 계정 전문 상점 · DOES")
     suspense("suspense-gamble-3d", "slot", {"win": True, "spin": True}, "슬롯 돌리는 중")
     suspense("suspense-checkin-3d", "gift", {}, "출석 상자 여는 중")

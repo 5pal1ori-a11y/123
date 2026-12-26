@@ -1067,13 +1067,13 @@ body:has(.mcw) .live-badge { display: none !important; }
   width: min(420px, 100%);
   padding: 26px 24px 20px;
   border-radius: 22px;
-  background: #ffffff;
-  color: #111;
+  background: var(--ux-surface);
+  color: var(--ux-ink);
   text-align: center;
   box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.6);
 }
-.cpn-title { font-size: 26px; color: #111; }
-.cpn-amount { margin-top: 6px; font-size: 18px; color: #111; }
+.cpn-title { font-size: 26px; color: var(--ux-ink); }
+.cpn-amount { margin-top: 6px; font-size: 18px; color: var(--ux-ink); }
 .cpn-rule { margin-top: 10px; font-size: 14px; color: #6b6b6b; }
 .cpn-guide { margin-top: 4px; font-size: 14px; color: #6b6b6b; }
 .cpn-code {
@@ -1083,7 +1083,7 @@ body:has(.mcw) .live-badge { display: none !important; }
   background: #f2f2f4;
   font-size: 20px;
   letter-spacing: 0.08em;
-  color: #111;
+  color: var(--ux-ink);
   user-select: all;
   -webkit-user-select: all;
   font-family: ui-monospace, "SF Mono", Consolas, monospace !important;
@@ -1100,12 +1100,12 @@ body:has(.mcw) .live-badge { display: none !important; }
   border-radius: 12px;
   background: #f2f2f4;
   font-size: 16px;
-  color: #111;
+  color: var(--ux-ink);
 }
 .cpn-btn svg { width: 17px; height: 17px; }
-.cpn-btn.is-primary { background: #111; color: #fff; }
+.cpn-btn.is-primary { background: var(--ux-ink); color: var(--ux-inv); }
 .cpn-link { margin-top: 12px; font-size: 13px; color: #4b5563; text-decoration: underline; }
-.cpn-msg { margin-top: 8px; font-size: 13px; color: #111; }
+.cpn-msg { margin-top: 8px; font-size: 13px; color: var(--ux-ink); }
 
 .isl-world-link { width: 100%; margin-bottom: 12px; text-decoration: none; }
 

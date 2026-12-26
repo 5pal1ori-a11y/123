@@ -116,29 +116,31 @@ export function kkNitroCatalog(key: string) {
 
 // ───────── 랜덤 장식 (랜장) ─────────
 
-let decoPool: { at: number; items: { sku: string; name: string; price: number }[] } | null = null;
+type DecoPick = { sku: string; name: string; price: number };
+const decoPools = new Map<string, { at: number; items: DecoPick[] }>();
 const DECO_POOL_TTL = 10 * 60_000;
 
-/** 지금 살 수 있는 프로필 장식 목록 (10분 캐시) */
-async function decoCandidates(key: string) {
-  if (decoPool && Date.now() - decoPool.at < DECO_POOL_TTL && decoPool.items.length) return decoPool.items;
-  const items: { sku: string; name: string; price: number }[] = [];
+/** 지금 살 수 있는 장식 목록 (종류별 10분 캐시) */
+export async function decoCandidates(key: string, category: string) {
+  const hit = decoPools.get(category);
+  if (hit && Date.now() - hit.at < DECO_POOL_TTL && hit.items.length) return hit.items;
+  const items: DecoPick[] = [];
   for (let offset = 0; offset < 1000; offset += 100) {
-    const page = await kkCatalog(key, { category: "deco", offset, limit: 100 });
+    const page = await kkCatalog(key, { category, offset, limit: 100 });
     for (const it of page.items ?? []) {
       if (it.purchasable === false || !it.sku || !(it.price > 0)) continue;
-      if (it.category && it.category !== "deco") continue;
+      if (it.category && it.category !== category) continue;
       items.push({ sku: it.sku, name: it.name, price: it.price });
     }
     if (!page.items?.length || page.items.length < 100 || (page.total != null && offset + 100 >= page.total)) break;
   }
-  decoPool = { at: Date.now(), items };
+  decoPools.set(category, { at: Date.now(), items });
   return items;
 }
 
 /** maxCost 원 이하 장식에서 quantity 개를 무작위로 (같은 장식이 겹칠 수 있음) */
-async function pickRandomDecos(key: string, maxCost: number, quantity: number) {
-  const pool = (await decoCandidates(key)).filter((i) => i.price <= maxCost);
+async function pickRandomDecos(key: string, category: string, maxCost: number, quantity: number) {
+  const pool = (await decoCandidates(key, category)).filter((i) => i.price <= maxCost);
   if (!pool.length) return null;
   const rnd = new Uint32Array(quantity);
   crypto.getRandomValues(rnd);
@@ -186,7 +188,7 @@ export function inviteCode(value: string) {
 function linkLabel(link: KingkongLink) {
   if (link.kind === "boost") return `서버 부스트 ${link.count}개 (${link.months}개월)`;
   if (link.kind === "nitro") return link.nitro === "nitro" ? "니트로" : link.nitro === "classic" ? "니트로 클래식" : "니트로 베이직";
-  if (link.kind === "rdeco") return "랜덤 장식";
+  if (link.kind === "rdeco") return link.category === "nameplate" ? "랜덤 네임플레이트" : link.category === "profile" ? "랜덤 프로필 효과" : link.category === "frame" ? "랜덤 프로필 테두리" : "랜덤 장식";
   return "장식";
 }
 
@@ -251,7 +253,7 @@ export async function purchaseKingkong(
   let picked: string[] | undefined;
   try {
     if (link.kind === "rdeco") {
-      const picks = await pickRandomDecos(key, link.maxCost, quantity);
+      const picks = await pickRandomDecos(key, link.category ?? "deco", link.maxCost, quantity);
       if (!picks) return { ok: false, error: "지금은 지급할 수 있는 장식이 없어요. 잠시 후 다시 시도해 주세요." };
       const order = new Map<string, { sku: string; name: string; n: number }>();
       for (const p of picks) {
@@ -264,7 +266,7 @@ export async function purchaseKingkong(
       const q = await kkCall<{ total: number; errors?: unknown[] }>(key, "/quote", { method: "POST", body: { items: decoItems } });
       if ((q.errors && q.errors.length) || !q.total) {
         console.warn("[kingkong] random deco quote errors", product.id, JSON.stringify(q.errors ?? []).slice(0, 300));
-        decoPool = null;
+        decoPools.clear();
         return { ok: false, error: "지금은 구매할 수 없는 상품이에요. 잠시 후 다시 시도해 주세요." };
       }
       expectedTotal = q.total;

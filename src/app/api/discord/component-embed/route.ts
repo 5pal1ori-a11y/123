@@ -1,6 +1,6 @@
 import { appEmoji, loadSavedEmojis } from "@/lib/discord/app-emojis";
-import { componentEmbedJson, shopStats } from "@/lib/discord/component-embed";
-import { getShopBySlug, getStoreForRead, initStore } from "@/lib/store";
+import { componentEmbedJson, DEFAULT_INVITE_URL, shopInviteUrl, shopStats } from "@/lib/discord/component-embed";
+import { getShopBySlug, getShopSettings, getStoreForRead, initStore } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,10 +12,12 @@ const SHOP_SLUG = "mfa";
 export async function GET() {
   let stats: ReturnType<typeof shopStats> | null = null;
   let statsImageUrl: string | null = null;
+  let invite = DEFAULT_INVITE_URL;
   try {
     await initStore();
     const shop = getShopBySlug(SHOP_SLUG);
     if (shop) {
+      invite = shopInviteUrl(getShopSettings(shop.id).discordInviteUrl);
       stats = shopStats(getStoreForRead(), shop.id, shop.createdAt);
       const { shopStatsImageUrl } = await import("@/lib/discord/rank-image");
       statsImageUrl = await shopStatsImageUrl(shop.slug, stats).catch(() => null);
@@ -25,7 +27,7 @@ export async function GET() {
   }
   // 상점 커스텀 이모지 (KV 에 저장된 ID 만 읽음 — 없으면 일반 이모지)
   await loadSavedEmojis().catch(() => null);
-  return new Response(componentEmbedJson(stats, appEmoji, statsImageUrl), {
+  return new Response(componentEmbedJson(stats, appEmoji, statsImageUrl, invite), {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "public, max-age=300",

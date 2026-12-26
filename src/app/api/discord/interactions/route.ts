@@ -1,4 +1,5 @@
 import { presetCardUrl } from "@/lib/discord/preset-cards";
+import { ASSET_ORIGIN } from "@/lib/domain";
 import { GIFT_OPENING } from "@/lib/gift";
 import { NextResponse } from "next/server";
 import { ensureAppEmojis, plainEmoji } from "@/lib/discord/app-emojis";
@@ -309,14 +310,14 @@ async function editOriginalInteraction(
 function suspenseFor(interaction: DiscordInteraction): { title: string; gif: string; ms?: number; note?: string } | null {
   if (interaction.type === 2) {
     const name = interaction.data?.name ?? "";
-    if (name === "출석") return { title: `${plainEmoji("does_gift")} 출석 상자를 여는 중…`, gif: presetCardUrl("checkin-wait") };
-    if (name === "도박") return { title: `${plainEmoji("does_jackpot")} 슬롯을 돌리는 중…`, gif: presetCardUrl("gamble-wait") };
+    if (name === "출석") return { title: `${plainEmoji("does_gift")} 출석 상자를 여는 중…`, gif: `${ASSET_ORIGIN}/brand/suspense-checkin-3d.gif` };
+    if (name === "도박") return { title: `${plainEmoji("does_jackpot")} 슬롯을 돌리는 중…`, gif: `${ASSET_ORIGIN}/brand/suspense-gamble-3d.gif` };
     return null;
   }
   const parsed = parseCid(interaction.data?.custom_id ?? "");
   if (parsed?.action === "gift_open") return GIFT_OPENING;
   if (parsed?.action === "gacha_draw") return { title: `${plainEmoji("does_gift")} 뽑는 중…`, gif: presetCardUrl("gacha-wait") };
-  if (parsed?.action === "rbox_open" || parsed?.action === "mine_paid") return { title: `${plainEmoji("does_pickaxe")} 곡괭이질 하는 중…`, gif: presetCardUrl("mine-wait") };
+  if (parsed?.action === "rbox_open" || parsed?.action === "mine_paid") return { title: `${plainEmoji("does_pickaxe")} 곡괭이질 하는 중…`, gif: `${ASSET_ORIGIN}/brand/3d2-mine-idle.gif` };
   return null;
 }
 

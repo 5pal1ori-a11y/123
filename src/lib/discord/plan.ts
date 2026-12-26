@@ -27,6 +27,7 @@ import { postChannelMessage } from "@/lib/discord/rest";
 import { shopUrl } from "@/lib/domain";
 import { buyPremiumWithPoints, PREMIUM_PLANS, redeemPremiumKey, type PremiumPlanId } from "@/lib/premium";
 import { getShopBySlug, getShopSettings, getUserByDiscordId, userPremiumPlan } from "@/lib/store";
+import { HIDDEN_TABS } from "@/lib/hidden-features";
 import type { ShopUser } from "@/lib/types";
 
 const P = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}P`;
@@ -44,7 +45,7 @@ function planOf(user: ShopUser | null) {
 async function body(shopSlug: string, user: ShopUser | null, forPanel: boolean, note?: string) {
   const plans = (["basic", "plus"] as PremiumPlanId[]).map((id) => {
     const p = PREMIUM_PLANS[id];
-    return { id, name: p.name, price: p.price, tag: p.tagline, perks: p.perks.slice(0, 7) };
+    return { id, name: p.name, price: p.price, tag: p.tagline, perks: p.perks.filter((x) => !HIDDEN_TABS.has("dosmarket") || !x.includes("도스마켓")).slice(0, 7) };
   });
   const me = forPanel ? null : planOf(user);
   const url = await signedDataImageUrl(shopSlug, { kind: "plan_panel", ...(me ? { me } : forPanel ? {} : { me: { plan: null } }), plans }).catch(() => null);

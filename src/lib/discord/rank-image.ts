@@ -251,15 +251,11 @@ export async function stockImageUrl(shopId: string, page = 0) {
   const d = await stockImageData(shopId, page);
   const { updated: _u, ...rest } = d;
   void _u;
-  return { url: `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-stock-${d.page}-${await hashOf(rest as StockImageData)}.gif`, page: d.page, pages: d.pages };
+  return { url: `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-stock-${d.page}-${await hashOf(rest as StockImageData)}.png`, page: d.page, pages: d.pages };
 }
 
 export async function renderStockImage(shopId: string, page = 0) {
-  const bind = await rankBinding();
-  if (!bind) return null;
-  const d = await stockImageData(shopId, page);
-  const res = await bind.fetch("https://rank-image/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: d }) });
-  return res.ok ? res : null;
+  return postRender(await stockImageData(shopId, page));
 }
 
 export type StatusImageData = { kind: "status"; title: string; status: string; name: string; avatar: string | null; since: string; updated: string; services?: { label: string; ok: boolean }[] };
@@ -517,6 +513,9 @@ async function productImg(productId: string | null | undefined) {
   };
 }
 
+/** 흑백 로그 카드로 바꾸지 않고 원래 그림으로 그리는 종류 (도스플랜 · 다이아 캐기 · 출석 · 재고현황) */
+const LEGACY_KINDS = new Set(["plan_panel", "mine_panel", "mine_result", "pickaxe_card", "att_shop", "att_result", "stock"]);
+
 /** 커뮤니티 봇 이미지 (서명은 /api/discord/botimg 에서 확인) */
 export function renderBotImage(d: unknown) {
   return postRender(d);
@@ -525,7 +524,8 @@ export function renderBotImage(d: unknown) {
 async function postRender(d: unknown) {
   const bind = await rankBinding();
   if (!bind) return null;
-  const res = await bind.fetch("https://rank-image/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: d }) });
+  const legacy = LEGACY_KINDS.has(String((d as { kind?: unknown } | null)?.kind));
+  const res = await bind.fetch("https://rank-image/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: d, ...(legacy ? { legacy: true } : {}) }) });
   return res.ok ? res : null;
 }
 
@@ -693,7 +693,8 @@ export async function signedDataImageUrl(shopSlug: string, data: ({ kind: string
   if (!data || !SIGNED_KINDS.has(data.kind)) return null;
   const body = b64url(JSON.stringify(data));
   if (body.length > SIGNED_MAX_BODY) return null;
-  const ext = "gif";
+  // 흑백 카드로 나갔던 주소를 디스코드가 기억하고 있어서, 원래 그림은 확장자를 달리해 새로 가져가게 한다
+  const ext = LEGACY_KINDS.has(data.kind) ? "png" : "gif";
   return `${ASSET_ORIGIN}/api/discord/rank-image/${shopSlug}-sd-${body}-${await cardSig(shopSlug, `sd:${body}`)}.${ext}`;
 }
 
@@ -719,7 +720,7 @@ export async function renderSignedDataImage(shopSlug: string, body: string, sig:
     return null;
   }
   if (!d || typeof d.kind !== "string" || !SIGNED_KINDS.has(d.kind)) return null;
-  return cachedPng(`sd:${sig}`, () => postRender(d));
+  return cachedPng(`sd:${LEGACY_KINDS.has(d.kind) ? "o:" : ""}${sig}`, () => postRender(d));
 }
 
 /** 발표 카드 이미지 주소 — 내용은 주소에 담고, 서명이 맞아야 그린다 (남이 문구를 바꿔 만들 수 없음) */

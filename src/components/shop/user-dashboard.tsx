@@ -9,7 +9,7 @@ import { BrandLoader } from "./brand";
 import { UserPremiumTab } from "./user-premium-tab";
 import { mcAccountCategory } from "@/lib/mc-account";
 import { useMcCategories } from "@/lib/use-mc-categories";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -38,6 +38,9 @@ import {
   ShieldCheck,
   Timer,
   Wand2,
+  Zap,
+  Rocket,
+  Shuffle,
   Star,
   Sun,
   TreePine,
@@ -82,6 +85,8 @@ import { UserQuizTab } from "./user-quiz-tab";
 import { UserVerifyTab } from "./user-verify-tab";
 import { UserAdventTab } from "./user-advent-tab";
 import { UserDecoTab } from "./user-deco-tab";
+import { UserDiscordGoodsTab } from "./user-discord-goods-tab";
+import { saveDarkTheme, useDarkTheme } from "./dash-theme";
 import { UserOtpTab } from "./user-otp-tab";
 import { SeasonCheckinCalendar } from "./season-checkin-calendar";
 import { activeSeason, type SeasonKind } from "@/lib/season-calendar";
@@ -100,35 +105,6 @@ import type { BankInfo } from "@/lib/bank";
 import type { ProductWithStock, ShopEvent, ShopTier, StockStatus } from "@/lib/types";
 import { calcProductPrice } from "@/lib/pricing";
 
-const THEME_KEY = "does-dash-theme";
-const themeListeners = new Set<() => void>();
-
-function subscribeTheme(listener: () => void) {
-  themeListeners.add(listener);
-  window.addEventListener("storage", listener);
-  return () => {
-    themeListeners.delete(listener);
-    window.removeEventListener("storage", listener);
-  };
-}
-
-function readDarkTheme() {
-  try {
-    return localStorage.getItem(THEME_KEY) === "dark";
-  } catch {
-    return false;
-  }
-}
-
-function saveDarkTheme(dark: boolean) {
-  try {
-    localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
-  } catch {
-    /* private mode */
-  }
-  themeListeners.forEach((listener) => listener());
-}
-
 /** 맨 위 카테고리 줄 아이콘 (마크 계정 종류) */
 const CAT_ICON: Record<string, typeof Home> = {
   "일반 계정": Tag,
@@ -141,12 +117,15 @@ const CAT_ICON: Record<string, typeof Home> = {
 
 const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }[] = [
   { id: "main", label: "홈", icon: Home },
-  { id: "products", label: "쇼핑", icon: Package, group: "스토어" },
+  { id: "products", label: "마인크래프트", icon: Package, group: "스토어" },
   { id: "dosmarket", label: "도스마켓", icon: Store, group: "스토어" },
   { id: "rental", label: "렌탈", icon: KeyRound, group: "스토어" },
   { id: "gugo", label: "구해드림", icon: Sparkles, group: "스토어" },
   { id: "market", label: "시세", icon: LineChart, group: "스토어" },
   { id: "deco", label: "선택 장식", icon: Wand2, group: "스토어" },
+  { id: "nitro", label: "니트로", icon: Zap, group: "스토어" },
+  { id: "boost", label: "서버부스트", icon: Rocket, group: "스토어" },
+  { id: "rdeco", label: "랜덤 장식", icon: Shuffle, group: "스토어" },
   { id: "advent", label: "대림절 달력", icon: Gift, group: "스토어" },
   { id: "holiday", label: "새해 달력", icon: PartyPopper, group: "스토어" },
   { id: "verify", label: "계정확인", icon: ShieldCheck, group: "스토어" },
@@ -191,7 +170,7 @@ const GUEST_VIEWER = {
 
 const META: Record<UserTab, { title: string; sub: string }> = {
   main: { title: "홈", sub: "오늘도 좋은 하루 보내세요" },
-  products: { title: "쇼핑", sub: "포인트로 바로 구매하고 즉시 받아보세요" },
+  products: { title: "마인크래프트", sub: "포인트로 바로 구매하고 즉시 받아보세요" },
   premium: { title: "프리미엄 플랜", sub: "BASIC PASS와 DOES PASS+로 더 많은 혜택을 받아보세요" },
   charge: { title: "포인트 충전", sub: "계좌이체, 문화상품권, 코인으로 간편하게 충전해요" },
   coin: { title: "코인대행", sub: "포인트로 코인을 사서 내 지갑으로 받아보세요" },
@@ -205,6 +184,9 @@ const META: Record<UserTab, { title: string; sub: string }> = {
   attendance: { title: "출석체크", sub: "매일 한 번, 랜덤 포인트 상자를 열어보세요" },
   verify: { title: "계정확인", sub: "구매한 계정 코드를 새 창 없이 여기서 바로 확인하고 적용하세요" },
   deco: { title: "선택 장식", sub: "디스코드 프로필 장식을 검색하고 마음에 드는 걸 골라 구매하세요" },
+  nitro: { title: "니트로", sub: "디스코드 니트로 1개월 선물 링크를 받아요" },
+  boost: { title: "서버부스트", sub: "부스트 개수를 고르고 내 서버에 1개월 동안 받아요" },
+  rdeco: { title: "랜덤 장식", sub: "받고 싶은 장식 종류를 고르면 그 안에서 무작위로 나와요" },
   otp: { title: "2단계 인증 코드", sub: "비밀 키를 넣으면 로그인에 쓰는 6자리 코드가 30초마다 새로 나와요" },
   holiday: { title: "출석 달력", sub: "기간 동안 매일 한 칸씩 출석하고 잔액 충전을 받아요" },
   advent: { title: "대림절 달력", sub: "12월에 주문하면 그날부터 매일 문을 열고 보상을 받아요" },
@@ -378,7 +360,7 @@ export function UserDashboard({
     list.push(
       { key: "deco", label: "선택 장식", icon: Wand2, on: tab === "deco", go: () => switchTab("deco") },
       ...(season === "christmas"
-        ? [{ key: "advent", label: "대림절 달력", icon: Gift, on: tab === "advent", go: () => switchTab("advent") }]
+        ? HIDDEN_TABS.has("advent") ? [] : [{ key: "advent", label: "대림절 달력", icon: Gift, on: tab === "advent", go: () => switchTab("advent") }]
         : season
           ? [{ key: "holiday", label: season === "seollal" ? "설날 출석" : "새해 달력", icon: season === "seollal" ? Gift : PartyPopper, on: tab === "holiday", go: () => switchTab("holiday") }]
           : []),
@@ -535,12 +517,7 @@ export function UserDashboard({
     return () => root.classList.remove("mfa-light");
   }, []);
 
-  const darkTheme = useSyncExternalStore(subscribeTheme, readDarkTheme, () => false);
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle("mfa-dark", darkTheme);
-    return () => root.classList.remove("mfa-dark");
-  }, [darkTheme]);
+  const darkTheme = useDarkTheme();
   const themeLabel = darkTheme ? "라이트 모드" : "다크 모드";
   const ThemeIcon = darkTheme ? Sun : Moon;
 
@@ -767,7 +744,7 @@ export function UserDashboard({
   const dockSide: { id: UserTab; label: string; icon: typeof Home }[][] = [
     [
       { id: "main", label: "홈", icon: Home },
-      { id: "products", label: "쇼핑", icon: Package },
+      { id: "products", label: "마인크래프트", icon: Package },
     ],
     [{ id: "attendance", label: "출석", icon: CalendarCheck }],
   ];
@@ -1372,10 +1349,14 @@ export function UserDashboard({
 
               {tab === "verify" && <UserVerifyTab orders={orders} loggedIn={Boolean(user)} />}
               {tab === "otp" && <UserOtpTab />}
+              {(tab === "nitro" || tab === "boost" || tab === "rdeco") && (
+                <UserDiscordGoodsTab key={tab} kind={tab} shopSlug={shopSlug} products={products} tier={tier} eventByProduct={eventByProduct} />
+              )}
               {tab === "deco" && (
                 <UserDecoTab
                   shopSlug={shopSlug}
                   points={viewer.points}
+                  avatar={user?.avatar ?? null}
                   loggedIn={!isGuest}
                   onLogin={requireLogin}
                   onCharge={() => switchTab("charge")}

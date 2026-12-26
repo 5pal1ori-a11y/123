@@ -1,5 +1,6 @@
 "use client";
 
+import { useDarkTheme } from "./dash-theme";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
@@ -14,6 +15,16 @@ import { formatPlanLabel } from "@/lib/plans";
 import { formatDate } from "@/lib/utils";
 import { guestAllowedPath, isGuestMode, isLandingPath, publicBrowsePath } from "@/lib/guest-mode";
 import type { LicensePlan } from "@/lib/types";
+
+/** 로그인 확인 중 — 어두운 모드를 고른 사람에게 흰 화면이 번쩍이지 않게 */
+function GateLoading() {
+  useDarkTheme();
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-[var(--ux-bg)]">
+      <Loader2 className="size-7 animate-spin text-[var(--ux-3)]" />
+    </div>
+  );
+}
 
 export function ShopAuthGate({
   shopSlug,
@@ -75,13 +86,7 @@ export function ShopAuthGate({
     return <>{children}</>;
   }
 
-  if (loading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-[#f4f4f5]">
-        <Loader2 className="size-7 animate-spin text-[#a1a1aa]" />
-      </div>
-    );
-  }
+  if (loading) return <GateLoading />;
 
   if (!user && ((guest && guestAllowedPath(pathname)) || publicBrowsePath(pathname))) {
     return <>{children}</>;

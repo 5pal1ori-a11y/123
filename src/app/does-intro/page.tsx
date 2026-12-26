@@ -2,7 +2,8 @@ import Image from "next/image";
 import { isHiddenHref } from "@/lib/hidden-features";
 import { ArrowRight, BadgeCheck, BarChart3, Box, Crown, Gamepad2, KeyRound, Link2, Medal, Search, ShieldCheck, Store } from "lucide-react";
 import { MFA_SITE_ORIGIN } from "@/lib/domain";
-import { getShopBySlug, initStore, MFA_SHOP_SLUG } from "@/lib/store";
+import { shopInviteUrl } from "@/lib/discord/component-embed";
+import { getShopBySlug, getShopSettings, initStore, MFA_SHOP_SLUG } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 export const metadata = {
@@ -11,7 +12,6 @@ export const metadata = {
 };
 
 const SHOP = MFA_SITE_ORIGIN;
-const DISCORD = "https://discord.gg/doesmc";
 
 const SERVICES = [
   { icon: Store, title: "계정 상점", body: "정품 계정 · 망토 계정을 포인트로 바로. 결제하면 자동 지급.", href: `${SHOP}/dashboard?tab=products` },
@@ -39,6 +39,8 @@ async function liveStats() {
 
 export default async function DoesIntroPage() {
   const stats = await liveStats();
+  const introShop = getShopBySlug(MFA_SHOP_SLUG);
+  const discord = shopInviteUrl(introShop ? getShopSettings(introShop.id).discordInviteUrl : null);
   const won = (n: number) => `₩${Math.round(n).toLocaleString("ko-KR")}`;
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#06080d] text-slate-100">
@@ -51,7 +53,7 @@ export default async function DoesIntroPage() {
         </div>
         <nav className="flex items-center gap-2 text-sm">
           <a href={`${SHOP}/main`} className="hidden rounded-xl px-3 py-2 font-semibold text-slate-300 hover:text-white sm:block">웹마크</a>
-          <a href={DISCORD} className="hidden rounded-xl px-3 py-2 font-semibold text-slate-300 hover:text-white sm:block">디스코드</a>
+          <a href={discord} className="hidden rounded-xl px-3 py-2 font-semibold text-slate-300 hover:text-white sm:block">디스코드</a>
           <a href={SHOP} className="rounded-xl bg-emerald-500 px-4 py-2 font-bold text-white">상점 가기</a>
         </nav>
       </header>
@@ -130,7 +132,7 @@ export default async function DoesIntroPage() {
           <h2 className="text-2xl font-black sm:text-3xl">지금 DOES에 들어와요</h2>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <a href={SHOP} className="rounded-2xl bg-emerald-500 px-6 py-3.5 font-bold text-white">상점 바로가기</a>
-            <a href={DISCORD} className="rounded-2xl bg-[#5865F2] px-6 py-3.5 font-bold text-white">디스코드 참여</a>
+            <a href={discord} className="rounded-2xl bg-[#5865F2] px-6 py-3.5 font-bold text-white">디스코드 참여</a>
           </div>
         </section>
       </main>

@@ -344,6 +344,11 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
       const { handlePlanCommand } = await import("@/lib/discord/plan");
       return handlePlanCommand(shop.slug, actor.id, actor.roles, perms, interaction.channel_id, pub);
     }
+    if (name === "역할혜택") {
+      const pub = interaction.data?.options?.find((o) => o.name === "공개")?.value === true;
+      const { handleRolePerksCommand } = await import("@/lib/discord/template-panels");
+      return handleRolePerksCommand(shop.slug, actor.roles, perms, interaction.channel_id, pub);
+    }
     if (name === "렌탈") {
       const v = interaction.data?.options?.find((o) => o.name === "승인채널")?.value;
       const { handleRentalCommand } = await import("@/lib/discord/rental");

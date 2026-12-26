@@ -11,7 +11,7 @@ import { isLandingPath } from "@/lib/guest-mode";
 
 const PRIMARY = [
   { href: "/dashboard", tab: null as string | null, icon: Home, label: "홈" },
-  { href: "/dashboard", tab: "products", icon: Package, label: "쇼핑" },
+  { href: "/dashboard", tab: "products", icon: Package, label: "마인크래프트" },
   { href: "/dashboard", tab: "charge", icon: Coins, label: "충전" },
 ];
 

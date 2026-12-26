@@ -5,6 +5,7 @@ import {
   cid,
   container,
   errorPanel,
+  mediaGallery,
   section,
   separator,
   MessageFlags,
@@ -15,7 +16,9 @@ import {
 import { postChannelMessage } from "@/lib/discord/rest";
 import { isDiscordAdmin } from "@/lib/discord/handlers";
 import { getShopBySlug, getShopSettings, getStoreForRead, getUserByDiscordId, resolveUserTier, MFA_SHOP_SLUG } from "@/lib/store";
-import { MFA_SITE_ORIGIN } from "@/lib/domain";
+import { ASSET_ORIGIN, MFA_SITE_ORIGIN } from "@/lib/domain";
+import { HIDDEN_TABS } from "@/lib/hidden-features";
+import { PREMIUM_PLANS } from "@/lib/premium-plans";
 
 function origin() {
   return (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://vendix.team").replace(/\/$/, "");
@@ -66,6 +69,36 @@ export function handleTierMine(shopSlug: string, discordId: string) {
   return v2Ephemeral([
     container([textDisplay("## 내 등급 할인"), separator(true, 1), textDisplay(lines.join("\n")), separator(true, 1), textDisplay(nextLine)], 0xfacc15),
   ]);
+}
+
+/** /역할혜택 — 등급 역할과 도스플랜 역할의 혜택을 DOES 전용 GIF 와 함께. 공개로 고르면 채널에 패널로 올린다 (관리자) */
+export async function handleRolePerksCommand(shopSlug: string, roles: string[], permissions: string | undefined, channelId: string | undefined, pub: boolean) {
+  const shop = getShopBySlug(shopSlug);
+  if (!shop) return errorPanel("상점을 찾을 수 없어요.");
+  const { loadPremiumKeys } = await import("@/lib/premium");
+  const planRoles = (await loadPremiumKeys(shop.id).catch(() => null))?.roles;
+  const plans = Object.values(PREMIUM_PLANS).map((p) => {
+    const role = planRoles?.[p.id];
+    const perks = p.perks.filter((x) => !(HIDDEN_TABS.has("dosmarket") && x.includes("도스마켓")));
+    return `${role ? `<@&${role}>` : `**${p.name}**`} 월 ₩${p.price.toLocaleString("ko-KR")}\n${perks.map((x) => `- ${x}`).join("\n")}`;
+  });
+  const [title, intro, line, tiers, ...rest] = tierBenefitKids(shop.id, shop.slug);
+  const body = [
+    ...(shop.slug === MFA_SHOP_SLUG ? [mediaGallery([`${ASSET_ORIGIN}/brand/role-perks-3d.gif`])] : []),
+    title,
+    intro,
+    line,
+    tiers,
+    separator(true, 1),
+    textDisplay(`### 도스플랜 역할\n${plans.join("\n\n")}`),
+    ...rest,
+  ];
+  const payload = { flags: MessageFlags.IS_COMPONENTS_V2, components: [container(body, 0xfacc15)], allowed_mentions: { parse: [] } };
+  if (!pub) return v2Ephemeral([container(body, 0xfacc15)]);
+  if (!isDiscordAdmin(getShopSettings(shop.id), roles, permissions)) return errorPanel("채널에 올리는 건 관리자만 할 수 있어요.", "권한 없음");
+  if (!channelId) return errorPanel("채널에서 다시 써 주세요.");
+  const posted = await postChannelMessage(channelId, payload, shop.id);
+  return plainEphemeral(posted.ok ? "역할 혜택 패널을 올렸어요." : "패널을 올리지 못했어요. 봇이 이 채널에 글을 쓸 수 있는지 확인해 주세요.");
 }
 
 function cleanUrl(raw: string | undefined, fallback: string) {

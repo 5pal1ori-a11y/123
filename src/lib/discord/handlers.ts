@@ -4,7 +4,7 @@ import { formatKRW } from "@/lib/utils";
 import { escapeMd } from "@/lib/discord/components";
 import { appEmoji, plainEmoji } from "@/lib/discord/app-emojis";
 import { getShopBank } from "@/lib/bank";
-import { shopUrl } from "@/lib/domain";
+import { ASSET_ORIGIN, shopUrl } from "@/lib/domain";
 import { editChannelMessage, postChannelMessage } from "@/lib/discord/rest";
 import { scheduleDiscordBackground } from "@/lib/discord/schedule";
 import {
@@ -492,7 +492,7 @@ async function randomBoxPanelComponents(shopId: string, shopSlug: string) {
   return [
     container(
       [
-        mediaGallery([image ?? presetCardUrl("mine-wait")]),
+        mediaGallery([image ?? `${ASSET_ORIGIN}/brand/3d2-mine-idle.gif`]),
         textDisplay(
           goal.festivalActive
             ? `## ${plainEmoji("does_party")} 채굴 축제 진행 중!\n${goal.festivalUntil} 까지 모든 채굴 보상 **2배**`

@@ -1,5 +1,6 @@
 "use client";
 
+import { pendingText } from "@/lib/pending-text";
 import { WelcomeSplash } from "./welcome-splash";
 import { HIDDEN_TABS } from "@/lib/hidden-features";
 import { AnimatedNumber } from "@/components/ui/animated-number";
@@ -644,7 +645,7 @@ export function UserDashboard({
         setPurchasePending(true);
         setPurchaseCode(
           order.dispensedCode ||
-            (data.order?.kk ? "자동 지급을 진행하고 있어요. 끝나면 구매내역과 DM으로 알려 드려요." : "관리자가 확인 후 수동으로 지급합니다."),
+            pendingText([data.order]),
         );
       } else {
         setPurchaseCode(order?.dispensedCode ?? null);
@@ -1172,15 +1173,15 @@ export function UserDashboard({
                     eventByProduct={eventByProduct}
                     tier={tier}
                     userPoints={viewer.points}
-                    onPurchased={(codes) => {
+                    onPurchased={(codes, pending) => {
                       if (codes.length === 0) {
                         setPurchasePending(true);
-                        setPurchaseCode("관리자가 확인 후 수동으로 지급합니다.");
+                        setPurchaseCode(pending);
                         setMsg("지급대기로 접수됐어요");
                       } else {
                         setPurchasePending(false);
                         setPurchaseCode(codes.join("\n"));
-                        setMsg(`${codes.length}개 구매 완료`);
+                        setMsg(pending ? `${codes.length}개는 바로 지급됐어요. ${pending}` : `${codes.length}개 구매 완료`);
                       }
                       void refresh();
                       void loadProfile();

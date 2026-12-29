@@ -276,6 +276,8 @@ export type ShopSettings = {
   decoPickAt?: string | null;
   /** 서버부스트 2 ~ 12개 · 종류별 랜덤 장식을 올렸는지 (한 번만) */
   boostSizesAt?: string | null;
+  /** 킹콩 키가 저장된 뒤 상품 설명의 "관리자가 직접 지급" 문구를 뺐는지 (한 번만) */
+  kkCopyAt?: string | null;
   /** 후기내역 탭에 불러올 Discord 후기 채널 (비우면 이름에 '후기'가 들어간 채널을 찾음) */
   reviewFeedChannelId?: string | null;
   /** 떠돌이 상인 오늘의 Deal */

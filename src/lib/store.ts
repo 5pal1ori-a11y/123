@@ -991,6 +991,8 @@ function ensureMfaShop() {
     changed = true;
   }
 
+  if (settings && dropManualCopyOnce(store, settings, shop.id)) changed = true;
+
   if (changed) persist(store);
 }
 
@@ -1027,6 +1029,22 @@ function addBoostSizesOnce(store: DbStore, shopId: string) {
         description: rdeco.description.replace("프로필 장식 중", `${name} 중`),
         kingkong: { kind: "rdeco", maxCost: 1900, category: cat },
       });
+}
+
+/**
+ * 자동지급 상품 설명에서 "관리자가 직접 지급할 수 있습니다" 문구를 뺀다.
+ * 키가 없으면 실제로 관리자가 지급하므로 킹콩 키가 저장된 뒤에만 한다.
+ */
+function dropManualCopyOnce(store: DbStore, settings: ShopSettings, shopId: string) {
+  if (settings.kkCopyAt || !settings.kingkongApiKey?.trim()) return false;
+  for (const p of store.products) {
+    if (p.shopId !== shopId || !p.kingkong || !p.description) continue;
+    p.description = p.description
+      .replace("진행되며, 공급 상황에 따라 관리자가 직접 지급할 수 있습니다.", "진행됩니다.")
+      .replace(/\n?공급 상황에 따라 관리자가 직접 지급할 수 있습니다\./, "");
+  }
+  settings.kkCopyAt = new Date().toISOString();
+  return true;
 }
 
 /** 선택 장식 주문이 묶이는 상품 */
@@ -3779,6 +3797,7 @@ export function saveKingkongKey(shopId: string, key: string | null) {
   const store = getStore();
   const settings = getShopSettings(shopId);
   settings.kingkongApiKey = key?.trim() || null;
+  dropManualCopyOnce(store, settings, shopId);
   pushLog("admin", "settings.kingkong", { keySet: Boolean(settings.kingkongApiKey) }, shopId);
   persist(store);
   return settings;

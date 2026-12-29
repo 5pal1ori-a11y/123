@@ -1,3 +1,4 @@
+import { pendingText } from "@/lib/pending-text";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { activityUser } from "@/lib/discord-activity";
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
     const r = await purchaseWithPointsSmart(me.shop.id, me.user.id, product.id, { buyerDiscordId: me.user.discordId });
     if (!r.ok) return NextResponse.json({ error: r.error }, { status: 409 });
     await persistAsync();
-    return NextResponse.json({ ok: true, order: { id: r.order.orderUuid, status: r.order.status, code: r.order.status === "dispensed" ? r.order.dispensedCode : null, manualNotice: product.manualNotice ?? null } });
+    return NextResponse.json({ ok: true, order: { id: r.order.orderUuid, status: r.order.status, code: r.order.status === "dispensed" ? r.order.dispensedCode : null, manualNotice: pendingText([r.order]) } });
   } catch (err) {
     console.error("[activity buy]", err);
     return NextResponse.json({ error: "구매하지 못했어요. 잠시 뒤에 다시 시도해 주세요." }, { status: 500 });

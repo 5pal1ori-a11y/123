@@ -1,5 +1,6 @@
 "use client";
 
+import { pendingText } from "@/lib/pending-text";
 import { useTierDiscount } from "@/components/shop/use-tier-discount";
 import { DeliveredCodes, parseDelivered } from "./delivered-code";
 import { useDarkTheme } from "./dash-theme";
@@ -20,7 +21,7 @@ import { UserAuthPanel } from "@/components/shop/user-auth-panel";
 import { TERMS_REQUIRED_MESSAGE, TermsConsent } from "@/components/shop/terms-consent";
 import { placeholderFor } from "@/lib/buyer-input";
 
-type OrderPayload = { id?: string; dispensedCode: string | null; orderUuid?: string };
+type OrderPayload = { id?: string; dispensedCode: string | null; orderUuid?: string; status?: string; kk?: unknown };
 
 export function CheckoutClient({
   product,
@@ -41,6 +42,7 @@ export function CheckoutClient({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [codes, setCodes] = useState<string[]>([]);
+  const [pending, setPending] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [orderId, setOrderId] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -137,7 +139,8 @@ export function CheckoutClient({
       const got = orders
         .map((o) => o.dispensedCode)
         .filter((c): c is string => Boolean(c?.trim()));
-      setCodes(got.length > 0 ? got : orders.map((o) => o.orderUuid ?? "주문 완료").filter(Boolean));
+      setCodes(got);
+      setPending(pendingText(orders));
       setOrderId(orders.find((o) => o.id)?.id ?? null);
       setDone(true);
       await refresh();
@@ -196,6 +199,7 @@ export function CheckoutClient({
           <p className="ck-eyebrow">주문 완료</p>
           <h1 className="ck-title">구매가 완료됐어요</h1>
           <p className="ck-sub">{codes.length > 0 ? `${codes.length}개 상품이 발급됐어요` : "주문이 접수됐어요"}</p>
+          {pending ? <p className="ck-sub">{pending}</p> : null}
 
           {codes.length > 0 ? (
             <section className="ck-section">

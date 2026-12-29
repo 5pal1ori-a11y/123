@@ -1,5 +1,6 @@
 "use client";
 
+import { pendingText } from "@/lib/pending-text";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -63,7 +64,8 @@ export function ShopCartBar({
   eventByProduct: Map<string, ShopEvent>;
   tier: ShopTier | null;
   userPoints: number;
-  onPurchased: (codes: string[]) => void;
+  /** pending: 아직 지급 중인 주문이 있을 때의 안내 문구 */
+  onPurchased: (codes: string[], pending: string | null) => void;
 }) {
   const [items, setItems] = useState<CartLine[]>([]);
   const [open, setOpen] = useState(false);
@@ -168,7 +170,7 @@ export function ShopCartBar({
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         partialError?: string;
-        orders?: { dispensedCode: string | null }[];
+        orders?: { dispensedCode: string | null; status?: string; kk?: unknown }[];
       };
       if (!res.ok) throw new Error(data.error ?? "결제 실패");
       const codes = (data.orders ?? [])
@@ -180,7 +182,7 @@ export function ShopCartBar({
       setCoupon(null);
       setCouponInput("");
       setOpen(false);
-      onPurchased(codes);
+      onPurchased(codes, pendingText(data.orders ?? []));
       if (data.partialError) window.alert(`${data.partialError}\n남은 상품은 다시 담아 구매해 주세요.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "결제 실패");

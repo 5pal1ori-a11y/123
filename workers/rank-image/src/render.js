@@ -1645,6 +1645,7 @@ function decorSvg(kind, col = MONO.decor) {
   const st = `fill="none" stroke="${col}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"`;
   const body = {
     box: `<path d="M120 22L206 70v100l-86 48-86-48V70z M34 70l86 48 86-48 M120 118v100 M77 46l86 48" ${st}/>`,
+    gift: `<path d="M34 78h172v44H34z M50 122h140v88H50z M120 78v132 M120 78c-14-44-64-52-64-24 0 20 36 24 64 24z M120 78c14-44 64-52 64-24 0 20-36 24-64 24z" ${st}/>`,
     diamond: `<path d="M24 92L66 40h108l42 52-96 124z M24 92h192 M66 40l26 52 28 124 M174 40l-26 52-28 124" ${st}/>`,
     door: `<path d="M86 24h96a10 10 0 0 1 10 10v172a10 10 0 0 1-10 10H86a10 10 0 0 1-10-10V34a10 10 0 0 1 10-10z M20 120h112 M106 92l28 28-28 28" ${st}/>`,
     coin: `<circle cx="120" cy="120" r="92" ${st}/><circle cx="120" cy="120" r="62" ${st}/><path d="M104 96h24a14 14 0 0 1 0 28h-24 M104 96v52" ${st}/>`,
@@ -1657,6 +1658,14 @@ function decorSvg(kind, col = MONO.decor) {
   return svgData(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">${body}</svg>`);
 }
 function cardArt(d) {
+  // 디스코드 장식: 산 사람의 프로필 사진 위에 씌운 모습
+  if (d.imgKind === "deco" && d.frame)
+    return h("div", { display: "flex", position: "relative", width: 180, height: 180, alignItems: "center", justifyContent: "center" },
+      d.avatar
+        ? img(d.avatar, { width: 148, height: 148, borderRadius: 148, objectFit: "cover" })
+        : h("div", { display: "flex", width: 148, height: 148, borderRadius: 148, background: "#1c1c22", alignItems: "center", justifyContent: "center" }, d.brandLogo ? img(d.brandLogo, { width: 78, height: 78 }) : null),
+      img(d.frame, { position: "absolute", left: 0, top: 0, width: 180, height: 180 }),
+    );
   if (d.img && d.imgKind === "cape")
     return h("div", { display: "flex", width: 90, height: 144, overflow: "hidden", borderRadius: 6, boxShadow: "0 16px 30px rgba(0,0,0,0.55)" }, img(d.img, { width: 576, height: 288, marginLeft: -9, marginTop: -9 }));
   if (d.img && d.imgKind === "skin") return img(d.img, { width: 132, height: 154, objectFit: "contain" });

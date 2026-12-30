@@ -354,6 +354,16 @@ export const VENDIX_DISCORD_COMMANDS = [
     options: [{ name: "내용", description: "궁금한 것을 적어 주세요", type: 3, required: true, max_length: 500 }],
   },
   {
+    name: "학습",
+    description: "DOES AI에게 질문과 답을 가르칩니다 (관리자)",
+    type: 1,
+    default_member_permissions: "32",
+    options: [
+      { name: "질문", description: "손님이 물어볼 만한 질문", type: 3, required: true, max_length: 200 },
+      { name: "답", description: "AI가 알려 줄 답", type: 3, required: true, max_length: 600 },
+    ],
+  },
+  {
     name: "도스야설정",
     description: "채팅에서 '도스야' 부르면 답하는 봇을 켜고 끕니다 (관리자)",
     type: 1,

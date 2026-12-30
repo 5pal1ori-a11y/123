@@ -44,6 +44,7 @@ export type UserTab =
   | "pointgift"
   | "history"
   | "account"
+  | "referral"
   | "leaderboard"
   | "attendance"
   | "quiz"

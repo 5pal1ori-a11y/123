@@ -1,4 +1,3 @@
-import { presetCardUrl } from "@/lib/discord/preset-cards";
 import { ASSET_ORIGIN } from "@/lib/domain";
 import { GIFT_OPENING } from "@/lib/gift";
 import { NextResponse } from "next/server";
@@ -316,7 +315,7 @@ function suspenseFor(interaction: DiscordInteraction): { title: string; gif: str
   }
   const parsed = parseCid(interaction.data?.custom_id ?? "");
   if (parsed?.action === "gift_open") return GIFT_OPENING;
-  if (parsed?.action === "gacha_draw") return { title: `${plainEmoji("does_gift")} 뽑는 중…`, gif: presetCardUrl("gacha-wait") };
+  if (parsed?.action === "gacha_draw") return { title: `${plainEmoji("does_gift")} 뽑는 중…`, gif: `${ASSET_ORIGIN}/brand/gacha3d2-idle.gif` };
   if (parsed?.action === "rbox_open" || parsed?.action === "mine_paid") return { title: `${plainEmoji("does_pickaxe")} 곡괭이질 하는 중…`, gif: `${ASSET_ORIGIN}/brand/3d2-mine-idle.gif` };
   return null;
 }

@@ -28,7 +28,10 @@ export function UserReferralPanel({ shopSlug, onApplied }: { shopSlug: string; o
       if (res.ok) setSummary((await res.json()) as Summary);
     })();
     try {
-      const stashed = localStorage.getItem(REFERRAL_STASH_KEY);
+      // 초대 링크로 들어왔으면 코드를 채워 둔다 (로그인하고 돌아와도 남게 저장)
+      const ref = new URLSearchParams(window.location.search).get("ref")?.trim().toUpperCase().slice(0, 12);
+      if (ref) localStorage.setItem(REFERRAL_STASH_KEY, ref);
+      const stashed = ref || localStorage.getItem(REFERRAL_STASH_KEY);
       if (stashed) setInput(stashed);
     } catch {
       /* storage blocked */
@@ -37,7 +40,7 @@ export function UserReferralPanel({ shopSlug, onApplied }: { shopSlug: string; o
 
   const link =
     summary?.code && typeof window !== "undefined"
-      ? `${window.location.origin}/dashboard?tab=account&ref=${summary.code}`
+      ? `${window.location.origin}/dashboard?tab=referral&ref=${summary.code}`
       : "";
 
   async function copy(kind: "code" | "link", text: string) {

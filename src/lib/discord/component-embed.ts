@@ -76,7 +76,7 @@ export function buildComponentEmbed(
         {
           type: 10,
           content:
-            `${e("does_sold")} **판매된 계정 ${n(stats.sold)}개 · 구매자 ${n(stats.buyers)}명 · 후기 ${n(stats.reviews)}개** ${e("does_star")} **${stats.avg.toFixed(1)}**` +
+            `${e("does_sold")} **판매된 계정 ${n(stats.sold)}개 · 구매자 ${n(stats.buyers)}명 · 후기 ${n(stats.reviews)}개**` +
             (stats.since ? `\n-# ${stats.since}` : ""),
         },
       ]
@@ -103,7 +103,7 @@ export function buildComponentEmbed(
     },
   ];
   const statsImage: unknown[] = stats && statsImageUrl
-    ? [{ type: 12, items: [{ media: { url: statsImageUrl }, description: `판매 ${n(stats.sold)}개 · 구매자 ${n(stats.buyers)}명 · 후기 ${n(stats.reviews)}개 · 평점 ${stats.avg.toFixed(1)}` }] }]
+    ? [{ type: 12, items: [{ media: { url: statsImageUrl }, description: `판매 ${n(stats.sold)}개 · 구매자 ${n(stats.buyers)}명 · 후기 ${n(stats.reviews)}개` }] }]
     : [];
   return { component: { type: 17, accent_color: 0x6366f1, components: [...head, ...statBlock, ...tail, ...statsImage] } };
 }

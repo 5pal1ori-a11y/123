@@ -1213,6 +1213,46 @@ SCENES.crates = (s) => {
 };
 
 /* 이용후기: 별 다섯 개 + 말풍선 */
+/* 이용약관: 글이 한 줄씩 채워지는 문서 + 도장처럼 찍히는 확인 배지 */
+SCENES.terms = (s) => {
+  const doc = new THREE.Group();
+  const back = mesh(rbox(1.62, 2.1, 0.12, 0.1), plastic(0xc4b5fd, { r: 0.35 }));
+  back.position.set(0.14, -0.07, -0.16);
+  const paper = mesh(rbox(1.62, 2.1, 0.14, 0.1), plastic(0xffffff, { r: 0.35 }));
+  const head = mesh(rbox(0.86, 0.2, 0.06, 0.05), plastic(0x7c3aed, { r: 0.25 }));
+  head.position.set(-0.24, 0.72, 0.09);
+  doc.add(back, paper, head);
+  const lines = [1.24, 1.24, 1.06, 1.24, 0.7].map((w, i) => {
+    const l = mesh(rbox(w, 0.1, 0.05, 0.04), plastic(0xcbd0e0, { r: 0.4 }));
+    l.userData = { w, y: 0.4 - i * 0.25 };
+    doc.add(l);
+    return l;
+  });
+  const seal = new THREE.Group();
+  const disc = mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.14, 48), plastic(0x22c55e, { r: 0.2 }));
+  disc.rotation.x = Math.PI / 2;
+  const chk = mesh(tube([[-0.19, 0.0, 0.1], [-0.05, -0.15, 0.1], [0.21, 0.17, 0.1]], 0.055, 40), plastic(0xffffff, { r: 0.25 }));
+  seal.add(disc, chk);
+  doc.add(seal);
+  doc.position.y = 1.25;
+  s.add(doc);
+  return bannerFrame(s, { glow: 0x7c3aed, ring: 0xa855f7, ring2: 0x22c55e, rim: 0xa78bfa }, (t) => {
+    doc.rotation.y = Math.sin(t * TAU) * 0.38;
+    doc.rotation.x = -0.06;
+    doc.position.y = 1.25 + Math.sin(t * TAU * 2) * 0.05;
+    lines.forEach((l, i) => {
+      // 처음 절반 동안 차례로 써지고, 끝에서 함께 접힌다
+      const k = Math.min(1, Math.max(0.02, (t * 2 - i * 0.16) / 0.3)) * Math.min(1, Math.max(0.02, (1 - t) / 0.08));
+      l.scale.x = k;
+      l.position.set(-0.62 + (l.userData.w * k) / 2, l.userData.y, 0.09);
+    });
+    const p = Math.min(1, Math.max(0, (t - 0.52) / 0.1)) * Math.min(1, Math.max(0, (1 - t) / 0.08));
+    seal.visible = p > 0.01;
+    seal.scale.setScalar(p < 1 ? Math.max(0.01, p * 1.15) : 1);
+    seal.position.set(0.62, -0.72, 0.18 + (1 - p) * 0.9);
+  });
+};
+
 SCENES.stars = (s) => {
   const starsG = [0, 1, 2, 3, 4].map((i) => {
     const m = mesh(extrude(starShape(0.32, 0.14), 0.12, 0.06, 4), gold({ c: 0xffc53d, r: 0.18 }));

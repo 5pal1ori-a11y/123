@@ -152,16 +152,23 @@ export function AdminProductsPanel({
     }
   }, [categories, newProduct.category]);
 
+  /** 재고 0개 상품은 목록에서 자동으로 빠지고, 재고를 넣으면 다시 올라온다 (주문 내역이 상품을 가리켜서 지우지는 않는다) */
+  const [showEmpty, setShowEmpty] = useState(false);
+  const emptyCount = useMemo(() => products.filter((p) => p.availableCount <= 0).length, [products]);
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
+    // 마인크래프트 계정은 수가 많아서 다른 상품 아래에 둔다
+    const list = products
+      .filter((p) => (showEmpty ? p.availableCount <= 0 : Boolean(q) || p.availableCount > 0))
+      .sort((a, b) => Number(a.productKind === "mc_account") - Number(b.productKind === "mc_account"));
+    if (!q) return list;
+    return list.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q) ||
         p.slug.toLowerCase().includes(q),
     );
-  }, [products, search]);
+  }, [products, search, showEmpty]);
 
   async function createProduct(e: React.FormEvent) {
     e.preventDefault();
@@ -339,15 +346,27 @@ export function AdminProductsPanel({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="상품명 · 카테고리 검색"
-                  className="toss-admin-field pl-10"
+                  className="toss-admin-field !pl-10"
                 />
               </div>
+              {emptyCount > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500">
+                  <p>
+                    {showEmpty
+                      ? "재고를 넣으면 판매 목록으로 다시 올라가요."
+                      : `재고가 0개인 상품 ${emptyCount}개는 목록에서 자동으로 뺐어요.`}
+                  </p>
+                  <button type="button" className="toss-admin-ghost" onClick={() => setShowEmpty((v) => !v)}>
+                    {showEmpty ? "판매 목록 보기" : "뺀 상품 보기"}
+                  </button>
+                </div>
+              ) : null}
 
               {filtered.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-white/10 py-12 text-center">
                   <Package className="mx-auto size-10 text-neutral-600" />
                   <p className="mt-3 text-sm text-neutral-500">
-                    {products.length === 0 ? "등록된 상품이 없어요" : "검색 결과 없음"}
+                    {products.length === 0 ? "등록된 상품이 없어요" : search.trim() ? "검색 결과 없음" : "재고가 있는 상품이 없어요"}
                   </p>
                   {products.length === 0 && (
                     <button

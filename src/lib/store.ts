@@ -20,6 +20,7 @@ import type {
   PlatformNotice,
   PlatformSupportMessage,
   Order,
+  OrderDeco,
   PointCharge,
   Product,
   ProductWithStock,
@@ -63,7 +64,8 @@ import { maskMcNickname } from "@/lib/mc-account";
 import { scheduleDiscordBackground } from "@/lib/discord/schedule";
 import { clearMfaStockCache, getMfaStockCache, setMfaStockCache } from "@/lib/mfa-cache";
 
-const LOCK_MINUTES = 5;
+/** 계좌이체 주문이 재고를 잡아 두는 시간 — 은행 앱에서 송금하고 돌아올 만큼은 필요하다 */
+const LOCK_MINUTES = 15;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "db.json");
@@ -2106,6 +2108,9 @@ export function createOrder(input: {
       i.status === "available",
   );
   if (available.length < quantity) {
+    if (product.fulfillment === "manual" || product.kingkong) {
+      return { ok: false, error: "이 상품은 포인트를 충전한 뒤 포인트로 구매해 주세요." };
+    }
     return { ok: false, error: quantity > 1 ? "재고가 부족합니다." : "품절된 상품입니다." };
   }
 
@@ -2166,7 +2171,7 @@ export function confirmTransfer(
     return { ok: false, error: "입금 확인할 수 없는 주문 상태입니다." };
   }
 
-  // Buyer reports deposit — do NOT auto-dispense. Admin must approve via /pay.
+  // 신고만으로는 지급하지 않는다. 은행 입금 알림과 맞거나 (matchTransferOrder) 관리자가 승인해야 나간다.
   order.depositorName = depositorName.trim();
   order.paymentMethod = "transfer";
   order.status = "pending";
@@ -2181,7 +2186,169 @@ export function confirmTransfer(
 
   pushLog("buyer", "order.transfer_reported", { orderId, depositorName: order.depositorName }, shopId);
   persist(store);
+
+  // 신고보다 먼저 들어와 있던 입금이면 바로 지급한다
+  for (const l of unmatchedDeposits(store, shopId, order.amount)) {
+    const name = typeof l.meta?.depositorName === "string" ? l.meta.depositorName : null;
+    const text = typeof l.meta?.depositorText === "string" ? l.meta.depositorText : (name ?? "");
+    if (!depositorIs(order.depositorName, name, text)) continue;
+    const paid = confirmPayment(order.id, shopId);
+    if (!paid.ok) break;
+    l.meta = { ...l.meta, consumed: true };
+    persist(store);
+    return paid;
+  }
+  announceTransferOrder(order, "reported");
   return { ok: true, order };
+}
+
+/** 최근 30분 안에 들어왔지만 맞는 신청이 없던 입금 */
+function unmatchedDeposits(store: DbStore, shopId: string, amount: number) {
+  const since = Date.now() - 30 * 60 * 1000;
+  return store.logs.filter(
+    (l) =>
+      l.shopId === shopId &&
+      l.action === "charge.auto.unmatched" &&
+      Number(l.meta?.amount) === amount &&
+      !l.meta?.consumed &&
+      new Date(l.createdAt).getTime() >= since,
+  );
+}
+
+/** 은행 알림은 보내는 분 이름을 7~10자에서 자르므로 앞부분이 같으면 같은 사람으로 본다 */
+function sameDepositor(expected: string | null | undefined, candidate: string | null | undefined) {
+  if (!expected || !candidate) return false;
+  const loose = (v: string) => normDepositorName(v).replace(/[\s()[\]·._-]/g, "").toUpperCase();
+  const a = loose(expected);
+  const b = loose(candidate);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  return short.length >= 3 && long.startsWith(short);
+}
+
+/** 알림에서 이름을 읽었으면 이름으로, 못 읽었으면 원문에 이름이 있는지로 확인한다 */
+function depositorIs(expected: string | null | undefined, name: string | null | undefined, text: string) {
+  if (!expected?.trim()) return false;
+  if (name) return sameDepositor(expected, name);
+  const needle = expected.toUpperCase().replace(/\s/g, "");
+  return needle.length >= 2 && text.toUpperCase().replace(/\s/g, "").includes(needle);
+}
+
+/** 상품 화면에서 계좌이체로 주문한 건을 입금 알림과 맞춰 바로 지급한다 */
+export function matchTransferOrder(input: {
+  shopId: string;
+  amount: number;
+  depositorText: string;
+  depositorName?: string | null;
+}): { ok: true; order: Order } | { ok: false; error: string } {
+  const store = getStore();
+  releaseExpiredLocks(store);
+  const hits = store.orders.filter((o) => {
+    if (o.shopId !== input.shopId || o.paymentMethod !== "transfer") return false;
+    if (o.status !== "locked" && o.status !== "pending") return false;
+    if (o.amount !== input.amount) return false;
+    const user = o.userId ? store.users.find((u) => u.id === o.userId) : null;
+    const names = o.depositorName ? [o.depositorName] : [user?.bankDepositorName, user?.name];
+    return names.some((n) => depositorIs(n, input.depositorName, input.depositorText));
+  });
+  if (!hits.length) return { ok: false, error: "맞는 계좌이체 주문이 없어요." };
+  if (new Set(hits.map((o) => o.userId ?? o.buyerEmail)).size > 1) {
+    return { ok: false, error: "같은 금액과 입금자명의 주문이 여러 건이라 자동 승인하지 않았어요. 관리자가 직접 확인해 주세요." };
+  }
+  // 같은 사람이 여러 건 주문했으면 먼저 주문한 것부터
+  const order = hits.sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]!;
+  if (!order.depositorName && input.depositorName) order.depositorName = input.depositorName;
+  return confirmPayment(order.id, input.shopId);
+}
+
+/**
+ * 같은 입금을 앱 · 푸시불렛 · 문자가 각각 한 번씩 보내는 경우를 걸러낸다.
+ * 한 경로가 보낸 횟수가 다른 경로보다 적으면 이미 처리한 입금이고, 같은 경로가 또 보냈으면 새 입금이다.
+ */
+export function isDuplicateDeposit(shopId: string, source: string, amount: number, depositorName: string | null) {
+  if (!depositorName) return false;
+  const since = Date.now() - 5 * 60 * 1000;
+  const counts = new Map<string, number>();
+  for (const l of getStore().logs) {
+    if (new Date(l.createdAt).getTime() < since) continue;
+    if (l.shopId !== shopId || l.actor === "auto:early" || !l.action.startsWith("charge.auto.")) continue;
+    if (Number(l.meta?.amount) !== amount) continue;
+    if (!sameDepositor(l.meta?.depositorName as string | null, depositorName)) continue;
+    const src = typeof l.meta?.source === "string" ? l.meta.source : l.actor;
+    counts.set(src, (counts.get(src) ?? 0) + 1);
+  }
+  const mine = counts.get(source) ?? 0;
+  return [...counts].some(([src, n]) => src !== source && n > mine);
+}
+
+/** 계좌이체 주문도 충전처럼 디스코드에 알린다 */
+function announceTransferOrder(order: Order, stage: "reported" | "paid") {
+  const store = getStore();
+  const { shopId } = order;
+  const product = store.products.find((p) => p.id === order.productId);
+  const user = order.userId ? store.users.find((u) => u.id === order.userId) : null;
+  const buyer = user?.discordId ? `<@${user.discordId}>` : user?.discordUsername || user?.name || "이용자";
+  const productName = product?.name ?? "상품";
+  const quantity = order.quantity || 1;
+  const totalSold = store.orders.reduce(
+    (n, o) =>
+      o.shopId === shopId && o.productId === order.productId && (o.status === "dispensed" || o.status === "awaiting_fulfillment" || o.status === "paid")
+        ? n + (o.quantity || 1)
+        : n,
+    0,
+  );
+  const settings = getShopSettings(shopId);
+  const shop = store.shops.find((s) => s.id === shopId);
+  scheduleDiscordBackground(
+    (async () => {
+      const { claimOnce } = await import("@/lib/once-lock");
+      if (!(await claimOnce(`transfer-${stage}:${order.id}`, 24 * 3_600_000))) return;
+      const { postShopDiscordLog, postAdminLog, postPurchaseLog } = await import("@/lib/discord/logs");
+      const fields = [
+        { name: "사용자", value: buyer },
+        { name: "상품", value: quantity > 1 ? `${productName} ${quantity}개` : productName },
+        { name: "입금 금액", value: `${order.amount.toLocaleString()}원` },
+      ];
+      if (stage === "reported") {
+        postShopDiscordLog(shopId, "charge_complete", { title: "상품 입금 확인 중", fields });
+        postAdminLog(shopId, {
+          title: "계좌이체 주문이 들어왔어요",
+          lines: [
+            ...fields.map((f) => `**${f.name}** ${f.value}`),
+            `**입금자명** ${order.depositorName || "-"}`,
+            "은행 알림이 오면 자동으로 지급돼요. 오래 걸리면 관리자 주문 관리에서 승인해 주세요.",
+          ],
+        });
+        return;
+      }
+      postShopDiscordLog(shopId, "charge_complete", { title: "상품 입금 완료", fields });
+      postPurchaseLog(shopId, { buyerMention: buyer, productName, quantity, totalSold, orderUuid: order.orderUuid });
+      const [{ refreshStockBoard }, { grantSpendRolesForUser }] = await Promise.all([
+        import("@/lib/discord/stock-board"),
+        import("@/lib/discord/spend-roles"),
+      ]);
+      await refreshStockBoard(shopId).catch(() => null);
+      if (!user?.discordId) return;
+      await grantSpendRolesForUser(shopId, user.id).catch(() => null);
+      const { sendDiscordDm, purchaseSuccessDm, addGuildMemberRole } = await import("@/lib/discord/dm");
+      await sendDiscordDm(
+        user.discordId,
+        purchaseSuccessDm({
+          shopName: shop?.name ?? "상점",
+          productName,
+          amountLabel: `${order.amount.toLocaleString()}원`,
+          orderUuid: order.orderUuid,
+          codePreview: order.dispensedCode,
+          receiptUrl: (await import("@/lib/discord/rank-image").then((m) => m.receiptImageUrl(shopId, order.orderUuid)).catch(() => null)) ?? null,
+        }),
+        shopId,
+      ).catch(() => null);
+      if (product?.discordRoleId && settings.discordGuildId) {
+        await addGuildMemberRole(settings.discordGuildId, user.discordId, product.discordRoleId, shopId).catch(() => null);
+      }
+    })(),
+  );
 }
 
 export function getOrderById(id: string): Order | null {
@@ -2228,6 +2395,7 @@ export function confirmPayment(
     order.shopId,
   );
   persist(store);
+  announceTransferOrder(order, "paid");
   return { ok: true, order };
 }
 
@@ -4834,16 +5002,7 @@ export function listTodayRandomBoxDraws(shopId: string, limit = 16) {
 /** 신청보다 먼저 들어온(맞출 신청이 없던) 입금 알림을 다시 맞춰 본다 */
 export function matchEarlyDeposits(shopId: string, amount: number) {
   const store = getStore();
-  const since = Date.now() - 30 * 60 * 1000;
-  const early = store.logs.filter(
-    (l) =>
-      l.shopId === shopId &&
-      l.action === "charge.auto.unmatched" &&
-      Number(l.meta?.amount) === amount &&
-      !l.meta?.consumed &&
-      new Date(l.createdAt).getTime() >= since,
-  );
-  for (const l of early) {
+  for (const l of unmatchedDeposits(store, shopId, amount)) {
     const name = typeof l.meta?.depositorName === "string" ? l.meta.depositorName : null;
     const text = typeof l.meta?.depositorText === "string" ? l.meta.depositorText : name ?? "";
     if (!name && !text) continue;
@@ -4954,20 +5113,7 @@ export function autoMatchCharge(input: {
   const text = input.depositorText.toUpperCase().replace(/\s/g, "");
   const parsedName = input.depositorName ? normDepositorName(input.depositorName) : null;
 
-  function loose(value: string) {
-    return normDepositorName(value).replace(/[\s()[\]·._-]/g, "").toUpperCase();
-  }
-
-  /** 은행 알림은 보내는 분 이름을 7~10자에서 자르므로 앞부분이 같으면 같은 사람으로 본다 */
-  function namesMatch(expected: string | null | undefined, candidate: string | null) {
-    if (!expected || !candidate) return false;
-    const a = loose(expected);
-    const b = loose(candidate);
-    if (!a || !b) return false;
-    if (a === b) return true;
-    const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-    return short.length >= 3 && long.startsWith(short);
-  }
+  const namesMatch = sameDepositor;
 
   function expectedDepositor(user: ShopUser, chargeName?: string | null) {
     const base = (chargeName?.trim() || user.name || "").trim();
@@ -4983,14 +5129,23 @@ export function autoMatchCharge(input: {
     error: "같은 금액·입금자명의 충전 신청이 여러 건이라 자동 승인하지 않았어요. 관리자가 직접 확인해 주세요.",
   };
 
+  /**
+   * 맞는 신청이 여러 건일 때: 모두 같은 사람이면 연속으로 충전한 것이므로 먼저 신청한 것부터 승인한다.
+   * (나머지 신청은 다음 입금 알림이 처리한다) 다른 사람이 섞여 있으면 관리자가 확인한다.
+   */
+  const pickOne = (list: PointCharge[]) => {
+    if (new Set(list.map((c) => c.userId)).size !== 1) return null;
+    return [...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]!;
+  };
+
   // 버튼자판기: amount + depositor_name 완전 일치
   if (input.exactName && parsedName) {
     const exact = pending.filter(
       (c) => c.depositorName && namesMatch(c.depositorName, parsedName),
     );
-    if (exact.length > 1) return ambiguous;
-    if (exact[0]) {
-      return approve(exact[0].id, parsedName);
+    if (exact.length) {
+      const one = pickOne(exact);
+      return one ? approve(one.id, parsedName) : ambiguous;
     }
   }
 
@@ -5024,8 +5179,8 @@ export function autoMatchCharge(input: {
         return false;
       });
 
-  if (candidates.length > 1) return ambiguous;
-  const match = candidates[0];
+  const match = candidates.length ? pickOne(candidates) : undefined;
+  if (match === null) return ambiguous;
 
   if (!match) {
     return {
@@ -5201,6 +5356,8 @@ export function purchaseWithPoints(
     manual?: boolean;
     /** 선물 — 값은 userId 가 내고 주문은 받는 사람 것이 된다 */
     gift?: GiftTarget;
+    /** 디스코드 장식 — 주문 순서대로 어떤 장식인지 */
+    decos?: OrderDeco[];
   },
 ): { ok: true; order: Order; orders: Order[] } | { ok: false; error: string } {
   const quantity = Math.max(1, Math.floor(opts?.quantity ?? 1));
@@ -5263,6 +5420,8 @@ export function purchaseWithPoints(
 
   const orders: Order[] = [];
   const nowIso = new Date().toISOString();
+  // 한 번에 산 주문은 번호 앞부분이 같아야 구매 로그가 수량과 금액을 합칠 수 있다
+  const stamp = Date.now().toString(36).toUpperCase();
   for (let n = 0; n < quantity; n++) {
     const item = external || isManual ? null : available[n]!;
     const orderId = randomUUID();
@@ -5275,11 +5434,12 @@ export function purchaseWithPoints(
     const order: Order = {
       id: orderId,
       shopId,
-      orderUuid: `VNX-${Date.now().toString(36).toUpperCase()}${n > 0 ? `-${n}` : ""}`,
+      orderUuid: `VNX-${stamp}${n > 0 ? `-${n}` : ""}`,
       productId: product.id,
       buyerEmail: owner.email,
       userId: owner.id,
       ...(target ? { gift: { fromUserId: user.id, fromName: giftName(user), toName: giftName(owner), message: cleanGiftMessage(opts?.gift?.message) } } : {}),
+      ...(opts?.decos?.[n] ? { deco: opts.decos[n] } : {}),
       paymentMethod: "points",
       status: isManual || external?.pending ? "awaiting_fulfillment" : "dispensed",
       amount: unitPrice,

@@ -824,7 +824,7 @@ function TutorialSettings({ shopSlug, onMessage }: { shopSlug: string; onMessage
   );
 }
 
-type Learned = { items: { id: string; q: string; a: string; seen: number }[]; done: number; total: number; lastRunAt: string | null };
+type Learned = { items: { id: string; q: string; a: string; seen: number; manual?: boolean }[]; done: number; total: number; lastRunAt: string | null };
 
 /** 문의 AI가 지난 티켓에서 배운 답 */
 function LearnedAnswers({ shopSlug, onMessage }: { shopSlug: string; onMessage: (msg: string) => void }) {
@@ -832,6 +832,8 @@ function LearnedAnswers({ shopSlug, onMessage }: { shopSlug: string; onMessage: 
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [newQ, setNewQ] = useState("");
+  const [newA, setNewA] = useState("");
 
   useEffect(() => {
     void (async () => {
@@ -841,18 +843,29 @@ function LearnedAnswers({ shopSlug, onMessage }: { shopSlug: string; onMessage: 
     })();
   }, [shopSlug]);
 
-  async function send(body: { op: "learn" | "forget"; id?: string }, ok: (d: Learned & { left?: number }) => string) {
+  async function send(body: { op: "learn" | "forget" | "teach"; id?: string; q?: string; a?: string }, ok: (d: Learned & { left?: number; replaced?: boolean }) => string) {
     setBusy(true);
     try {
       const res = await fetch("/api/ai-learn", { method: "POST", credentials: "include", headers: shopHeaders(shopSlug), body: JSON.stringify(body) });
-      const d = (await res.json().catch(() => ({}))) as Learned & { error?: string; left?: number };
+      const d = (await res.json().catch(() => ({}))) as Learned & { error?: string; left?: number; replaced?: boolean };
       if (!res.ok) throw new Error(d.error);
       setData(d);
       onMessage(ok(d));
+      return true;
     } catch (e) {
       onMessage((e instanceof Error && e.message) || "처리하지 못했어요. 잠시 후 다시 시도해 주세요");
+      return false;
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function teach(e: React.FormEvent) {
+    e.preventDefault();
+    const done = await send({ op: "teach", q: newQ, a: newA }, (d) => (d.replaced ? "비슷한 질문의 답을 새 답으로 바꿨어요" : "새로 배웠어요"));
+    if (done) {
+      setNewQ("");
+      setNewA("");
     }
   }
 
@@ -861,7 +874,20 @@ function LearnedAnswers({ shopSlug, onMessage }: { shopSlug: string; onMessage: 
   return (
     <div className="space-y-3">
       <div>
-        <p className="font-semibold text-white">티켓에서 배운 답</p>
+        <p className="font-semibold text-white">DOES AI 가르치기</p>
+        <p className="text-sm text-neutral-400">
+          질문과 답을 적으면 바로 배워요. 도스야, /질문, 사이트 문의가 모두 이 답을 써요. 디스코드에서는 /학습 으로 가르칠 수 있어요.
+        </p>
+      </div>
+      <form onSubmit={(e) => void teach(e)} className="space-y-2">
+        <input value={newQ} onChange={(e) => setNewQ(e.target.value)} maxLength={200} required placeholder="질문 (예: 계정 받은 뒤 이메일은 어떻게 바꾸나요?)" aria-label="가르칠 질문" className="toss-admin-field w-full text-[13px]" />
+        <textarea value={newA} onChange={(e) => setNewA(e.target.value)} maxLength={600} required rows={3} placeholder="AI가 알려 줄 답" aria-label="가르칠 답" className="toss-admin-field w-full resize-y text-[13px]" />
+        <PanelPrimaryBtn type="submit" disabled={busy || !newQ.trim() || !newA.trim()} className="sm:min-w-[160px]">
+          {busy ? "처리하는 중…" : "가르치기"}
+        </PanelPrimaryBtn>
+      </form>
+      <div className="pt-3">
+        <p className="font-semibold text-white">배운 답</p>
         <p className="text-sm text-neutral-400">
           닫힌 티켓에서 직원이 한 답을 5분마다 스스로 배워요. 개인 정보와 가격은 저장하지 않아요. 틀린 답은 지우면 더는 쓰지 않아요.
         </p>
@@ -890,7 +916,10 @@ function LearnedAnswers({ shopSlug, onMessage }: { shopSlug: string; onMessage: 
             {list.map((i) => (
               <li key={i.id} className="flex items-start gap-3 rounded-xl border border-white/10 p-3 text-[13px]">
                 <div className="min-w-0 flex-1 leading-relaxed">
-                  <p className="font-semibold text-white">{i.q}</p>
+                  <p className="font-semibold text-white">
+                    {i.q}
+                    {i.manual ? <span className="ml-2 text-[11px] font-medium text-neutral-400">직접 가르침</span> : null}
+                  </p>
                   <p className="text-neutral-400">{i.a}</p>
                 </div>
                 <button

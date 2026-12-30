@@ -251,7 +251,7 @@ export async function stockImageUrl(shopId: string, page = 0) {
   const d = await stockImageData(shopId, page);
   const { updated: _u, ...rest } = d;
   void _u;
-  return { url: `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-stock-${d.page}-${await hashOf(rest as StockImageData)}.png`, page: d.page, pages: d.pages };
+  return { url: `${ASSET_ORIGIN}/api/discord/rank-image/${shop.slug}-stock-${d.page}-${await hashOf({ ...rest, updated: LEGACY_LOOK } as StockImageData)}.png`, page: d.page, pages: d.pages };
 }
 
 export async function renderStockImage(shopId: string, page = 0) {
@@ -513,6 +513,9 @@ async function productImg(productId: string | null | undefined) {
   };
 }
 
+/** 그림 모양이 바뀌면 올린다 — 디스코드와 KV 에 남은 옛 그림 대신 새로 그린다 (o3: 도스플랜 · 재고현황 웹사이트 글꼴) */
+const LEGACY_LOOK = "o3";
+
 /** 흑백 로그 카드로 바꾸지 않고 원래 그림으로 그리는 종류 (도스플랜 · 다이아 캐기 · 출석 · 재고현황) */
 const LEGACY_KINDS = new Set(["plan_panel", "mine_panel", "mine_result", "pickaxe_card", "att_shop", "att_result", "stock"]);
 
@@ -720,7 +723,7 @@ export async function renderSignedDataImage(shopSlug: string, body: string, sig:
     return null;
   }
   if (!d || typeof d.kind !== "string" || !SIGNED_KINDS.has(d.kind)) return null;
-  return cachedPng(`sd:${LEGACY_KINDS.has(d.kind) ? "o:" : ""}${sig}`, () => postRender(d));
+  return cachedPng(`sd:${LEGACY_KINDS.has(d.kind) ? `${LEGACY_LOOK}:` : ""}${sig}`, () => postRender(d));
 }
 
 /** 발표 카드 이미지 주소 — 내용은 주소에 담고, 서명이 맞아야 그린다 (남이 문구를 바꿔 만들 수 없음) */
@@ -860,7 +863,9 @@ type LogCard = {
   user: string;
   action: string;
   time: string;
-  decor: "box" | "diamond" | "door" | "coin";
+  decor: "box" | "diamond" | "door" | "coin" | "gift";
+  /** 프로필 사진 위에 씌울 장식 그림 (imgKind "deco") */
+  frame?: string;
 };
 
 const nf = (n: number) => Math.round(n).toLocaleString("ko-KR");
@@ -874,6 +879,30 @@ async function purchaseCard(shopId: string, orderUuid: string): Promise<LogCard 
   const bought = first ? getProductById(first.productId) : null;
   const kk = bought?.hidden ? ({ kind: "deco" } as const) : bought?.kingkong;
   const boost = kk?.kind === "boost";
+  const deco = first?.deco;
+  if (deco) {
+    // 산 장식을 프로필 사진에 씌워서 보여 준다 (네임플레이트처럼 씌울 수 없는 종류는 그림 그대로)
+    const onAvatar = deco.category === "deco" && Boolean(deco.image);
+    const kinds: Record<string, string> = { nameplate: "네임플레이트", profile: "프로필 효과", frame: "프로필 테두리" };
+    return {
+      kind: "log_card",
+      accent: "#ffffff",
+      pill: "이용 로그",
+      tag: `${deco.random ? "랜덤" : "선택"} ${kinds[deco.category] ?? "장식"}`,
+      title: clip(deco.name, 22),
+      big: nf(d.amount),
+      unit: "원",
+      chip: d.quantity > 1 ? `외 ${nf(d.quantity - 1)}개` : null,
+      img: onAvatar ? null : deco.image,
+      imgKind: onAvatar ? "deco" : deco.image ? "thumb" : null,
+      ...(onAvatar ? { frame: deco.image! } : {}),
+      avatar: d.avatar,
+      user: `${clip(d.buyer, 18)} 님`,
+      action: deco.random ? "랜덤 장식을 뽑았어요" : "장식을 골라서 구매했어요",
+      time: d.time,
+      decor: "gift",
+    };
+  }
   return {
     kind: "log_card",
     accent: boost ? "#f472d0" : kk ? "#38bdf8" : "#60a5fa",

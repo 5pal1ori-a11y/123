@@ -37,7 +37,7 @@ export async function POST(
       order: sanitizeOrder(result.order, { includeCode: false }),
       accessToken: result.order.accessToken,
       awaitingAdmin: result.order.status === "pending",
-      message: "입금 신고가 접수됐어요. 관리자 확인 후 코드가 발급됩니다.",
+      message: "입금 신고가 접수됐어요. 입금이 확인되면 코드가 발급돼요.",
     });
   } catch (err) {
     return serverError(err);

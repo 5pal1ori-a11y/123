@@ -1,0 +1,30 @@
+/* 랭킹 시상대 — 색은 상점 공통 변수(--ux-*)를 쓴다 */
+.lb-podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px; max-width: 720px; margin: 8px auto 0; padding: 0; list-style: none; }
+.lb-place { display: flex; flex-direction: column; min-width: 0; --m: #9aa3b5; --m2: #c9cfdb; --mt: #2b3240; }
+.lb-place.is-1 { --m: #f0b429; --m2: #ffd76a; --mt: #4a3200; }
+.lb-place.is-3 { --m: #d0834c; --m2: #eeb088; --mt: #4a240c; }
+.lb-who { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 0 4px 12px; text-align: center; }
+.lb-who svg { width: 26px; height: 26px; margin-bottom: 6px; color: var(--m); }
+.lb-place.is-1 .lb-who svg { width: 34px; height: 34px; }
+.lb-who p { max-width: 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 700; color: var(--ux-t1); }
+.lb-who i { margin-top: 3px; padding: 1px 8px; border-radius: 6px; background: var(--ux-accent-soft); color: var(--does); font-size: 11px; font-style: normal; font-weight: 700; }
+.lb-who b { margin-top: 3px; font-size: 16px; color: var(--ux-t1); }
+.lb-place.is-1 .lb-who b { font-size: 20px; }
+.lb-who small { color: var(--ux-t3); font-size: 12px; }
+.lb-block { display: flex; justify-content: center; overflow: hidden; border-radius: 14px 14px 0 0; background: linear-gradient(var(--m2), var(--m)); color: var(--mt); }
+.lb-block span { padding-top: 12px; font-size: 40px; font-weight: 800; line-height: 1; }
+.lb-place.is-1 .lb-block span { font-size: 54px; }
+.lb-block em { margin-left: 2px; font-size: 0.42em; font-style: normal; }
+.lb-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--ux-line); }
+.lb-list li { display: flex; align-items: center; gap: 14px; min-height: 60px; padding: 8px 12px; border-bottom: 1px solid var(--ux-line); }
+.lb-list li.is-mine { background: var(--ux-accent-soft); }
+.lb-list span { width: 28px; text-align: center; font-weight: 700; color: var(--ux-t3); }
+.lb-list p { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--ux-t1); }
+.lb-list small { display: block; font-size: 12px; font-weight: 400; color: var(--ux-t3); }
+.lb-list b { font-size: 15px; color: var(--ux-t1); }
+@media (max-width: 480px) {
+  .lb-podium { gap: 6px; }
+  .lb-who p { font-size: 13.5px; }
+  .lb-who b { font-size: 14px; }
+  .lb-place.is-1 .lb-who b { font-size: 16px; }
+}

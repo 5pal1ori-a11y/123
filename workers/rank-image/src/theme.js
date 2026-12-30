@@ -20,6 +20,15 @@ export function pixelize(node) {
   for (const k of kids) pixelize(k);
 }
 
+/** 그림 전체를 웹사이트 글꼴로 (도현체는 폭이 좁아서 글자 사이를 좁히지 않는다) */
+export function useSiteFont(node) {
+  const p = node && typeof node === "object" ? node.props : null;
+  if (!p) return;
+  if (p.style?.fontFamily) p.style.fontFamily = "DoHyeon, Pretendard";
+  if (p.style?.letterSpacing < 0) p.style.letterSpacing = 0;
+  for (const k of Array.isArray(p.children) ? p.children : [p.children]) useSiteFont(k);
+}
+
 /** 그림 전체를 밤 풍경 위에 올린다 (배경은 아래쪽 기준으로 꽉 채움) */
 export function withScene(tree, W, H, bg) {
   if (!bg) return tree;

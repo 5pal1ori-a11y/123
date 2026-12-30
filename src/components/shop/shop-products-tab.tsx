@@ -156,7 +156,6 @@ export function ShopProductsTab({
         discountPercent={totalDiscountPercent}
         stockStatus={stockStatus}
         sold={shopSummary?.sold ?? salesCounts[p.id] ?? 0}
-        rating={shopSummary?.rating ?? null}
         wishlisted={wishlistIds.has(p.id)}
         onToggleWishlist={() => onToggleWishlist(p.id)}
         onAddToCart={() => onAddToCart?.(p.id)}
@@ -288,7 +287,6 @@ export function ShopProductsTab({
                   discountPercent={totalDiscountPercent}
                   stockStatus={stockStatus}
                   sold={p ? (shopSummary?.sold ?? salesCounts[p.id] ?? 0) : 0}
-                  rating={shopSummary?.rating ?? null}
                   wishlisted={p ? wishlistIds.has(p.id) : false}
                   onToggleWishlist={() => p && onToggleWishlist(p.id)}
                   onAddToCart={() => p && onAddToCart?.(p.id)}
@@ -431,7 +429,6 @@ export function ShopProductsTab({
                           discountPercent={totalDiscountPercent}
                           stockStatus={stockStatus}
                           sold={shopSummary?.sold ?? salesCounts[p.id] ?? 0}
-                          rating={shopSummary?.rating ?? null}
                           wishlisted={wishlistIds.has(p.id)}
                           onToggleWishlist={() => onToggleWishlist(p.id)}
                           onAddToCart={() => onAddToCart?.(p.id)}

@@ -96,7 +96,6 @@ export function McAccountCard({
   discountPercent = 0,
   stockStatus,
   sold,
-  rating,
   wishlisted,
   onToggleWishlist,
   onAddToCart,
@@ -111,7 +110,6 @@ export function McAccountCard({
   discountPercent?: number;
   stockStatus: StockStatus;
   sold: number;
-  rating: number | null;
   wishlisted: boolean;
   onToggleWishlist: () => void;
   onAddToCart?: () => void;
@@ -260,12 +258,6 @@ export function McAccountCard({
           <span className="sc-kind-dot" aria-hidden />
           <span className="truncate">{kindLabel}</span>
           {tag ? <span className="sc-kind-tag">{tag}</span> : null}
-          {rating != null && rating > 0 ? (
-            <span className="sc-rate" title={`리뷰 평점 · ${sold.toLocaleString("ko-KR")}개 판매`}>
-              <Star className="sc-rate-star" />
-              {rating.toFixed(1)}
-            </span>
-          ) : null}
         </p>
         <Link href={href} className="sc-title" onClick={pressGo}>
           {title}

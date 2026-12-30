@@ -116,18 +116,16 @@ export function AdminMcProductsPanel({
   onMessage: (msg: string) => void;
   onDeleteProduct: (productId: string, name: string) => void;
 }) {
-  // 판매중 → 판매됨 순서, 같은 묶음 안에서는 최근 등록일 순
+  // 팔린 계정(재고 0개)은 목록에서 자동으로 빠진다. 최근 등록일 순
+  const [showSold, setShowSold] = useState(false);
+  const accounts = useMemo(() => products.filter((p) => p.productKind === "mc_account"), [products]);
+  const soldCount = useMemo(() => accounts.filter((p) => p.availableCount <= 0).length, [accounts]);
   const list = useMemo(
     () =>
-      products
-        .filter((p) => p.productKind === "mc_account")
-        .slice()
-        .sort(
-          (a, b) =>
-            Number(b.availableCount > 0) - Number(a.availableCount > 0) ||
-            (b.createdAt ?? "").localeCompare(a.createdAt ?? ""),
-        ),
-    [products],
+      accounts
+        .filter((p) => (showSold ? p.availableCount <= 0 : p.availableCount > 0))
+        .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")),
+    [accounts, showSold],
   );
   const [form, setForm] = useState<Form>({ ...EMPTY, category: "일반 계정" });
   void categories;
@@ -652,8 +650,16 @@ export function AdminMcProductsPanel({
         <h3 className="mb-3 text-lg font-bold">
           등록된 마크 계정 <span className="text-sm font-medium text-neutral-500">{list.length}</span>
         </h3>
+        {soldCount > 0 ? (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500">
+            <p>{showSold ? "팔렸거나 재고가 없는 계정이에요." : `팔린 계정 ${soldCount}개는 목록에서 자동으로 뺐어요.`}</p>
+            <button type="button" className="toss-admin-ghost" onClick={() => setShowSold((v) => !v)}>
+              {showSold ? "판매 중인 계정 보기" : "팔린 계정 보기"}
+            </button>
+          </div>
+        ) : null}
         {list.length === 0 ? (
-          <p className="py-10 text-center text-sm text-neutral-500">아직 등록된 계정이 없어요</p>
+          <p className="py-10 text-center text-sm text-neutral-500">{accounts.length ? "판매 중인 계정이 없어요" : "아직 등록된 계정이 없어요"}</p>
         ) : (
           <ul className="divide-y divide-white/10">
             {list.map((p) => {

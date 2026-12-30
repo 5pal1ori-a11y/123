@@ -175,7 +175,7 @@ export async function buyDeco(shopId: string, userId: string, sku: string, shown
     shopId,
     userId,
     { ...product, name: `선택 장식: ${itemName}`, price: item.price, kingkong: { kind: "deco", sku } },
-    { quantity: 1, unitPriceOverride: item.price, itemName },
+    { quantity: 1, unitPriceOverride: item.price, itemName, deco: { name: item.name, category: item.category, image: item.image ?? null } },
   );
   if (!result.ok) return result;
   const input = { label: "고른 장식", value: itemName };

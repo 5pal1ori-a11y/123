@@ -626,7 +626,7 @@ export function handleReferralMine(shopSlug: string, discordId: string) {
   const summary = getReferralSummary(shop.id, linked.user.id);
   if (!summary?.code) return errorPanel("추천인 코드를 만들지 못했어요. 잠시 후 다시 눌러 주세요.");
   scheduleDiscordBackground(persistAsync());
-  const link = shopUrl(shop.slug, `/dashboard?tab=account&ref=${encodeURIComponent(summary.code)}`);
+  const link = shopUrl(shop.slug, `/dashboard?tab=referral&ref=${encodeURIComponent(summary.code)}`);
   return v2Ephemeral([
     container(
       [

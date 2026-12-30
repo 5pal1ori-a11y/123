@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  ArrowRight, BadgeCheck, Check, ChevronDown, Crown, Gift, KeyRound, Landmark, Mountain, Package, Receipt,
+  ArrowRight, BadgeCheck, Check, ChevronDown, Crown, Gift, KeyRound, Landmark, Lock, Mountain, Package, Receipt,
   Search, ShieldCheck, Star, Store, Timer, TreePine, Users, Wallet,
 } from "lucide-react";
 import { useShopUser } from "@/components/shop/user-context";
@@ -12,6 +12,7 @@ import type { LandingData } from "@/lib/landing-data";
 import { shopHeaders } from "@/lib/shop-client";
 import { shopPath, useShopBase } from "@/lib/shop-nav";
 import type { LandingScene } from "./landing-scene";
+import { SilkWaves } from "./silk-waves";
 import "./shop-landing.css";
 
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
@@ -31,7 +32,7 @@ const STEPS = [
   { icon: Wallet, title: "충전", body: "계좌이체, 문화상품권, 코인 중 편한 방법으로 포인트를 충전해요" },
   { icon: Search, title: "고르기", body: "닉네임과 망토, 서버 밴 여부까지 보고 마음에 드는 걸 골라요" },
   { icon: Receipt, title: "결제", body: "가격을 확인하고 누르면 포인트로 바로 결제돼요" },
-  { icon: KeyRound, title: "받기", body: "내역과 도스봇 디엠으로 받고, 계정확인에서 바로 적용해요" },
+  { icon: KeyRound, title: "받기", body: "이용 내역에서 바로 보고, 계정확인에서 적용해요" },
 ];
 
 const SAFE = [
@@ -94,22 +95,17 @@ function PixelSky() {
   return <canvas ref={ref} className="ld-sky" aria-hidden />;
 }
 
-function BotMsg({ time, children }: { time: string; children: ReactNode }) {
+/** 상점 웹 화면 한 장 (주소창 + 내용) */
+function WebWin({ children }: { children: ReactNode }) {
   return (
-    <div className="ld-msg">
-      <span className="ld-msg-av">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={art("dos")} alt="" />
-      </span>
-      <div className="ld-msg-main">
-        <p className="ld-msg-who"><b>도스봇</b><i>앱</i><time>{time}</time></p>
-        <div className="ld-embed">{children}</div>
-      </div>
+    <div className="ld-win">
+      <p className="ld-win-bar"><i /><i /><i /><span><Lock />doesmc.xyz</span></p>
+      <div className="ld-win-body">{children}</div>
     </div>
   );
 }
 
-/** 끌어서 돌릴 수 있는 디스코드 카드 묶음 */
+/** 끌어서 돌릴 수 있는 상점 화면 묶음 */
 function HeroStage({ sample }: { sample: LandingData["sample"] }) {
   const rig = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -146,12 +142,12 @@ function HeroStage({ sample }: { sample: LandingData["sample"] }) {
         onPointerCancel={end}
       >
         <div className="ld-card3 ld-c1">
-          <BotMsg time="오늘 오후 9:41">
+          <WebWin>
             <span className="ld-banner" />
             <h4>DOES 상점</h4>
             <p>마크 계정부터 망토, 니트로, 프로필 장식까지 골라 보세요.</p>
             <div className="ld-dbtns"><span className="is-main"><Store />구매하기</span><span><Wallet />충전</span><span><Receipt />내역</span></div>
-          </BotMsg>
+          </WebWin>
         </div>
         {sample ? (
           <div className="ld-card3 ld-c2 ld-bill">
@@ -161,7 +157,7 @@ function HeroStage({ sample }: { sample: LandingData["sample"] }) {
               <img src={art(sample.icon)} alt="" />
               <div><b>{sample.name}</b><small>{sample.kind}</small></div>
             </div>
-            <p className="ld-bill-row"><span>지급</span><b>내역과 디엠</b></p>
+            <p className="ld-bill-row"><span>지급</span><b>이용 내역</b></p>
             <p className="ld-bill-total"><span>결제 금액</span><strong>{won(sample.price)}</strong></p>
           </div>
         ) : null}
@@ -175,7 +171,7 @@ function HeroStage({ sample }: { sample: LandingData["sample"] }) {
   );
 }
 
-/** 네 단계를 차례로 보여 주는 디스코드 화면. 단계를 누르면 자동 진행이 멈춘다. */
+/** 네 단계를 차례로 보여 주는 상점 화면. 단계를 누르면 자동 진행이 멈춘다. */
 function Flow({ active, sample }: { active: boolean; sample: LandingData["sample"] }) {
   const [step, setStep] = useState(0);
   const [auto, setAuto] = useState(true);
@@ -187,31 +183,31 @@ function Flow({ active, sample }: { active: boolean; sample: LandingData["sample
   const name = sample?.name ?? "마인크래프트 계정";
   const price = sample ? won(sample.price) : "";
   const scenes = [
-    <BotMsg key="0" time="나만 볼 수 있어요">
+    <div key="0">
       <h4>포인트 충전</h4>
       <div className="ld-field"><label>충전 방법</label><span>계좌이체<ChevronDown /></span></div>
       <div className="ld-field"><label>충전 금액</label><span className="is-focus">10,000<i className="ld-caret" /></span></div>
       <div className="ld-dbtns"><span className="is-main"><Landmark />충전 신청</span></div>
-    </BotMsg>,
-    <BotMsg key="1" time="나만 볼 수 있어요">
+    </div>,
+    <div key="1">
       <h4>{name}</h4>
       <ul className="ld-facts">
         <li><span>보유 망토</span><b>상세에서 확인</b></li><li><span>하이픽셀</span><b>점검 결과 표시</b></li><li><span>보증</span><b>30일</b></li>
       </ul>
       <div className="ld-dbtns"><span className="is-main"><Search />자세히 보기</span><span>다른 계정</span></div>
-    </BotMsg>,
-    <BotMsg key="2" time="나만 볼 수 있어요">
+    </div>,
+    <div key="2">
       <h4>결제 전에 확인해 주세요</h4>
       <p className="ld-bill-row"><span>상품</span><b>{name}</b></p>
       {price ? <p className="ld-bill-total"><span>결제 금액</span><strong>{price}</strong></p> : null}
       <div className="ld-dbtns"><span className="is-ok"><Check />구매하기</span><span>취소</span></div>
-    </BotMsg>,
-    <BotMsg key="3" time="다이렉트 메시지">
+    </div>,
+    <div key="3">
       <h4>구매한 상품이 도착했어요</h4>
       <p>받은 코드를 계정확인에 넣으면 계정 정보와 인증 코드를 볼 수 있어요.</p>
       <div className="ld-code"><KeyRound /><code>••••-••••-••••-••••</code></div>
       <div className="ld-dbtns"><span className="is-main"><BadgeCheck />계정확인</span><span><Star />후기 쓰기</span></div>
-    </BotMsg>,
+    </div>,
   ];
   return (
     <div className="ld-flow">
@@ -230,7 +226,7 @@ function Flow({ active, sample }: { active: boolean; sample: LandingData["sample
         ))}
       </div>
       <div className="ld-dc" aria-hidden>
-        <p className="ld-dc-top"><span>{step === 3 ? "@" : "#"}</span>{step === 3 ? "도스봇" : "구매하기"}</p>
+        <p className="ld-win-bar"><i /><i /><i /><span><Lock />doesmc.xyz</span></p>
         <div className="ld-dc-body">
           {scenes.map((s, i) => <div key={i} className={`ld-scene ${i === step ? "is-on" : ""}`}>{s}</div>)}
         </div>
@@ -420,7 +416,7 @@ export function ShopLanding({ shopName, shopSlug, data }: { shopName: string; sh
   return (
     <div ref={root} className={`ld ${deck ? "is-deck" : ""}`}>
       <PixelSky />
-      <div className="ld-street" aria-hidden data-on={curId === "hero" ? "" : undefined} />
+      <SilkWaves on={curId === "hero"} />
 
       <header className={`ld-top ${cur > 0 ? "is-solid" : ""}`}>
         <div>
@@ -449,7 +445,7 @@ export function ShopLanding({ shopName, shopSlug, data }: { shopName: string; sh
               </Link>
             ) : null}
             <h1 {...rv(1)}>마크 계정부터<br /><em>프로필 장식까지</em></h1>
-            <p {...rv(2)}>자동 지급 상품은 결제하자마자 받아요. 웹과 디스코드 중 편한 곳에서 사세요.</p>
+            <p {...rv(2)}>자동 지급 상품은 결제하자마자 받아요. 상점 웹에서 고르고 바로 결제하세요.</p>
             <div className="ld-cta" {...rv(3)}>
               <Link href={to(start)} className="ld-btn is-main"><Store />상점 들어가기</Link>
               <button type="button" className="ld-btn" onClick={() => go(1)}>구매 방법 보기</button>

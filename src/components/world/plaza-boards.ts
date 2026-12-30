@@ -280,7 +280,7 @@ function drawStock(ctx: CanvasRenderingContext2D, w: number, h: number, font: st
 
 function drawReviews(ctx: CanvasRenderingContext2D, w: number, h: number, font: string, data: ReviewSummary | null, page: number, updated: string) {
   paperBase(ctx, w, h);
-  const right = data ? `${data.average !== null ? `★ ${data.average.toFixed(1)} · ` : ""}후기 ${data.total.toLocaleString("ko-KR")}개` : "";
+  const right = data ? `후기 ${data.total.toLocaleString("ko-KR")}개` : "";
   header(ctx, w, font, "최근 후기", "실제 구매 후기", right, "#f59f00");
   if (!data || !data.items.length) {
     ctx.textAlign = "center";

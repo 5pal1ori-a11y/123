@@ -733,9 +733,13 @@ export type Order = {
   buyerInput?: { label: string; value: string } | null;
   /** KINGKONG 자동지급 주문 — id: KINGKONG 주문번호, idx: 같은 주문 안의 순서, count: 이 주문에 들어간 개수 */
   kk?: { id: string; kind: KingkongLink["kind"]; idx: number; count: number; at: string; picked?: string | null } | null;
+  /** 산 디스코드 장식 (이용 로그 그림용) */
+  deco?: OrderDeco | null;
   /** 선물 주문 — userId 는 받은 사람, 결제한 사람은 여기 fromUserId */
   gift?: OrderGift | null;
 };
+
+export type OrderDeco = { name: string; category: string; image: string | null; random: boolean };
 
 export type OrderGift = {
   fromUserId: string;

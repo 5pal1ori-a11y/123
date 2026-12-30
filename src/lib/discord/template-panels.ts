@@ -145,6 +145,7 @@ export async function handleTemplateCommand(
           textDisplay("-# Minecraft · Account · Cape"),
         ]
       : [
+          ...(isDoes ? [mediaGallery([`${ASSET_ORIGIN}/brand/terms-3d.gif`])] : []),
           textDisplay(`## ${name} 이용약관`),
           separator(true, 1),
           section({

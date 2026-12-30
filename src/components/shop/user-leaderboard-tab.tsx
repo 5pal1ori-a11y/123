@@ -8,6 +8,7 @@ import { ArrowRight, Crown, Gift, Loader2, Medal, Sparkles, Trophy } from "lucid
 import { shopHeaders } from "@/lib/shop-client";
 import { formatKRW } from "@/lib/utils";
 import { cn } from "@/lib/utils";
+import "./leaderboard.css";
 
 type Period = "week" | "month" | "year";
 type Row = { rank: number; name: string; amount: number; count: number };
@@ -18,19 +19,47 @@ const PERIODS: { id: Period; label: string }[] = [
   { id: "year", label: "년도별" },
 ];
 
-function podiumClass(rank: number, mine?: boolean) {
-  if (mine) return "border-sky-400/40 bg-sky-500/10";
-  if (rank === 1) return "border-amber-400/40 bg-gradient-to-r from-amber-500/20 via-yellow-400/10 to-transparent";
-  if (rank === 2) return "border-slate-300/35 bg-gradient-to-r from-slate-200/15 via-white/5 to-transparent";
-  if (rank === 3) return "border-orange-500/35 bg-gradient-to-r from-orange-500/20 via-amber-700/10 to-transparent";
-  return "border-white/8 bg-white/[0.02]";
-}
+/** 시상대: 2등이 왼쪽, 1등이 가운데에 가장 높게, 3등이 오른쪽 */
+const STAGE = [
+  { at: 1, h: 116, tone: "is-2" },
+  { at: 0, h: 164, tone: "is-1" },
+  { at: 2, h: 84, tone: "is-3" },
+];
 
-function RankMark({ rank }: { rank: number }) {
-  if (rank === 1) return <Crown className="size-5 text-amber-300" />;
-  if (rank === 2) return <Medal className="size-5 text-slate-200" />;
-  if (rank === 3) return <Medal className="size-5 text-orange-400" />;
-  return <span className="w-5 text-center text-xs font-semibold text-neutral-500">{rank}</span>;
+function Podium({ rows, isMine, reduce }: { rows: Row[]; isMine: (r: Row) => boolean; reduce: boolean }) {
+  return (
+    <ol className="lb-podium" aria-label="1등부터 3등까지">
+      {STAGE.map(({ at, h, tone }) => {
+        const row = rows[at];
+        if (!row) return <li key={at} aria-hidden />;
+        return (
+          <li key={at} className={cn("lb-place", tone, isMine(row) && "is-mine")}>
+            <motion.div
+              className="lb-who"
+              initial={reduce ? false : { opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1], delay: 0.25 + (2 - at) * 0.08 }}
+            >
+              {row.rank === 1 ? <Crown aria-hidden /> : <Medal aria-hidden />}
+              <p title={row.name}>{row.name}</p>
+              {isMine(row) ? <i>나</i> : null}
+              <b><AnimatedNumber value={row.amount} format={formatKRW} /></b>
+              <small>{row.count}건 구매</small>
+            </motion.div>
+            <motion.div
+              className="lb-block"
+              style={{ height: h }}
+              initial={reduce ? false : { height: 0 }}
+              animate={{ height: h }}
+              transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1], delay: (2 - at) * 0.08 }}
+            >
+              <span>{row.rank}<em>등</em></span>
+            </motion.div>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }
 
 export function UserLeaderboardTab({
@@ -80,6 +109,8 @@ export function UserLeaderboardTab({
       cancelled = true;
     };
   }, [shopSlug, period]);
+
+  const isMine = (row: Row) => Boolean(mine && mine.rank === row.rank && mine.name === row.name);
 
   return (
     <div className="space-y-5">
@@ -166,46 +197,30 @@ export function UserLeaderboardTab({
           <p>아직 순위 데이터가 없어요</p>
         </div>
       ) : (
-        <ol className="space-y-2">
-          {rows.map((row, i) => {
-            const isMine = mine?.rank === row.rank && mine.name === row.name;
-            return (
-              <motion.li
-                key={`${period}-${row.rank}-${row.name}`}
-                initial={reduce ? false : { opacity: 0, x: -12 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1], delay: Math.min(0.4, i * 0.035) }}
-                className={cn(
-                  "flex items-center gap-3 rounded-2xl border px-4 py-3",
-                  podiumClass(row.rank, isMine),
-                  row.rank <= 3 && !isMine && "shadow-[0_0_24px_rgba(251,191,36,0.08)]",
-                )}
-              >
-                <RankMark rank={row.rank} />
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={cn(
-                      "truncate font-semibold",
-                      row.rank === 1 ? "text-amber-100" : row.rank <= 3 ? "text-white" : "text-neutral-200",
-                    )}
-                  >
-                    {row.rank <= 3 ? `${row.rank}등 ${row.name}` : row.name}
-                    {isMine ? " (나)" : ""}
-                  </p>
-                  <p className="text-[11px] text-neutral-500">{row.count}건 구매</p>
-                </div>
-                <p
-                  className={cn(
-                    "shrink-0 text-sm font-bold",
-                    row.rank === 1 ? "text-amber-200" : "text-white",
-                  )}
+        <>
+          <Podium key={period} rows={rows.slice(0, 3)} isMine={isMine} reduce={Boolean(reduce)} />
+          {rows.length > 3 ? (
+            <ol className="lb-list" start={4}>
+              {rows.slice(3).map((row, i) => (
+                <motion.li
+                  key={`${period}-${row.rank}-${row.name}`}
+                  initial={reduce ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1], delay: Math.min(0.4, i * 0.03) }}
+                  className={isMine(row) ? "is-mine" : undefined}
                 >
-                  <AnimatedNumber value={row.amount} format={formatKRW} />
-                </p>
-              </motion.li>
-            );
-          })}
-        </ol>
+                  <span>{row.rank}</span>
+                  <p>
+                    {row.name}
+                    {isMine(row) ? " (나)" : ""}
+                    <small>{row.count}건 구매</small>
+                  </p>
+                  <b><AnimatedNumber value={row.amount} format={formatKRW} /></b>
+                </motion.li>
+              ))}
+            </ol>
+          ) : null}
+        </>
       )}
     </div>
   );

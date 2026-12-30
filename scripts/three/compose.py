@@ -15,7 +15,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "hq"))
 from lib import (Canvas, S, ease_back, sub_text, title_strip, underline, wave_title)  # noqa: E402
-from PIL import Image, ImageDraw  # noqa: E402
+from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("gacha", os.path.join(HERE, "..", "make-gacha-gifs.py"))
 gacha = importlib.util.module_from_spec(spec)
@@ -80,7 +80,22 @@ def want(name):
 
 # ───────── 배너 (왼쪽 3D 아이콘 + 오른쪽 제목 · 설명) ─────────
 
-def banner(name, w, h, scene, title, sub, opts=None, line=((168, 85, 247), (126, 34, 206)), n=40):
+SITE_FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../public/fonts/DoHyeon-Regular.ttf")
+
+
+def site_title(cv, text, x, y, f, n, size=112):
+    """웹사이트 글꼴(도현체) 제목 — 글자가 차례로 살짝 뛴다"""
+    fz = ImageFont.truetype(SITE_FONT, S(size))
+    d = ImageDraw.Draw(cv.img)
+    cx = S(x)
+    for i, ch in enumerate(text):
+        hop = max(0.0, math.sin((f / n) * math.tau - i * 0.55)) ** 3 * 9
+        d.text((cx, S(y - hop) + S(5)), ch, font=fz, fill=(58, 28, 120))
+        d.text((cx, S(y - hop)), ch, font=fz, fill=(255, 255, 255))
+        cx += d.textlength(ch, font=fz) + S(3)
+
+
+def banner(name, w, h, scene, title, sub, opts=None, line=((168, 85, 247), (126, 34, 206)), n=40, site_font=False):
     if not want(name):
         return
     tall = h >= 250
@@ -92,7 +107,10 @@ def banner(name, w, h, scene, title, sub, opts=None, line=((168, 85, 247), (126,
     frames = []
     for f, im in enumerate(frames3d):
         cv = canvas_from(im, w, h)
-        wave_title(cv, title, tx, ty, f, n, w - tx - 30, scale=(10 if tall else 6))
+        if site_font:
+            site_title(cv, title, tx, ty - 14, f, n)
+        else:
+            wave_title(cv, title, tx, ty, f, n, w - tx - 30, scale=(10 if tall else 6))
         sub_text(cv, sub, tx + 2, sy, size=(29 if tall else 25), max_w=w - tx - 30)
         underline(cv, tx + 2, sy + (52 if tall else 46), f, *line)
         frames.append(cv.img)
@@ -290,6 +308,7 @@ if __name__ == "__main__":
     banner("review-3d", 960, 300, "stars", "이용후기", "실제 구매 고객님들의 솔직한 후기")
     banner("inquiry-3d", 960, 300, "bubble", "문의하기", "궁금한 점은 티켓으로 편하게 물어보세요", line=((56, 189, 248), (3, 105, 161)))
     banner("role-perks-3d", 960, 300, "roles", "역할 혜택", "등급이 오를수록 할인도 함께 올라가요")
+    banner("terms-3d", 960, 300, "terms", "이용약관", "구매 전에 꼭 한 번 읽어 주세요", site_font=True)
     banner("about-3d", 960, 300, "logo", "도스 소개", "마인크래프트 정품 계정 전문 상점 · DOES")
     suspense("suspense-gamble-3d", "slot", {"win": True, "spin": True}, "슬롯 돌리는 중")
     suspense("suspense-checkin-3d", "gift", {}, "출석 상자 여는 중")

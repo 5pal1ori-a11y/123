@@ -199,7 +199,7 @@ export function postReviewLog(
 ) {
   const head = `## 후기 감사합니다\n**${escapeMd(input.productName)}**`;
   const task = (async () => {
-    // 이미지 한 장 (후기 내용 · 별점 · 작성자 · 구매 상품)
+    // 이미지 한 장 (후기 내용 · 작성자 · 구매 상품)
     const slug = getShopById(shopId)?.slug;
     if (input.reviewId && slug && (await import("@/lib/discord/rank-image").then((m) => m.hasRankImage()).catch(() => false))) {
       return postV2Log(shopId, "review", [
@@ -330,6 +330,7 @@ export function postShopDiscordLog(
   shopId: string,
   kind: DiscordLogKind | "charge" | "purchase" | "review" | "restock" | "admin",
   opts: {
+    title?: string;
     description?: string;
     vars?: Record<string, string>;
     fields?: { name: string; value: string; inline?: boolean }[];
@@ -337,7 +338,7 @@ export function postShopDiscordLog(
   },
 ) {
   const kids: unknown[] = [
-    textDisplay(`## ${kind === "purchase" ? "구매 로그" : kind === "review" ? "새로운 구매 후기" : kind === "restock" ? "입고 알림" : kind === "charge" || kind === "charge_complete" ? "충전 완료" : "관리자 로그"}`),
+    textDisplay(`## ${opts.title ? opts.title : kind === "purchase" ? "구매 로그" : kind === "review" ? "새로운 구매 후기" : kind === "restock" ? "입고 알림" : kind === "charge" || kind === "charge_complete" ? "충전 완료" : "관리자 로그"}`),
     separator(true, 1),
   ];
   if (opts.description) {

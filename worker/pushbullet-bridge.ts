@@ -11,7 +11,8 @@ type PushPayload = {
   package_name?: string;
   application_name?: string;
   notification_id?: string;
-  notifications?: { title?: string; body?: string }[];
+  notifications?: { title?: string; body?: string; timestamp?: number }[];
+  timestamp?: number;
   /** Pushbullet 종단간 암호화를 켜면 내용 대신 이 두 값만 온다 */
   encrypted?: boolean;
   ciphertext?: string;
@@ -23,7 +24,10 @@ const STALE_MS = 75_000;
 const ALARM_MS = 30_000;
 /** cron 이 이 시간 동안 다시 등록하지 않으면 (토큰 삭제·자동충전 끔) 연결을 닫는다 */
 const ORPHAN_MS = 20 * 60_000;
-const DEDUPE_MS = 120_000;
+/** 같은 알림이 겹쳐 오는 시간. 길면 같은 금액을 연달아 입금했을 때 두 번째가 버려진다 */
+const DEDUPE_MS = 15_000;
+/** 문자는 새 문자가 올 때마다 예전 것까지 다시 오지만 보낸 시각이 있어 오래 기억해도 된다 */
+const SMS_DEDUPE_MS = 60 * 60_000;
 const REFUSED_BACKOFF_MS = 10 * 60_000;
 
 const looksLikeDeposit = (text: string) => /입금|\d[\d,]*\s*원/.test(text);
@@ -172,7 +176,7 @@ export class PushbulletBridge extends DurableObject<Env> {
     console.log("pushbullet push", this.config?.slug, push.type, push.package_name ?? push.application_name ?? "-");
     const items: PushPayload[] =
       push.type === "sms_changed"
-        ? (push.notifications ?? []).map((n) => ({ title: n.title ?? "", body: n.body ?? "" }))
+        ? (push.notifications ?? []).map((n) => ({ title: n.title ?? "", body: n.body ?? "", timestamp: n.timestamp }))
         : push.type === "mirror"
           ? [push]
           : [];
@@ -189,7 +193,7 @@ export class PushbulletBridge extends DurableObject<Env> {
           `title(${(item.title ?? "").length})="${maskText(item.title ?? "")}" body(${(item.body ?? "").length})="${maskText(item.body ?? "")}"`,
           push.type === "sms_changed" ? `notifications=${(push.notifications ?? []).length} keys=${Object.keys(push).join(",")}` : "",
         );
-      if (!deposit || this.seen(text)) continue;
+      if (!deposit || this.seen(item.timestamp ? `${item.timestamp}|${text}` : text, item.timestamp ? SMS_DEDUPE_MS : DEDUPE_MS)) continue;
       await this.forward({
         title: item.title ?? "",
         body: item.body ?? "",
@@ -199,11 +203,11 @@ export class PushbulletBridge extends DurableObject<Env> {
     }
   }
 
-  private seen(key: string) {
+  private seen(key: string, keepMs: number) {
     const now = Date.now();
-    for (const [k, at] of this.recent) if (now - at > DEDUPE_MS) this.recent.delete(k);
+    for (const [k, until] of this.recent) if (now > until) this.recent.delete(k);
     if (this.recent.has(key)) return true;
-    this.recent.set(key, now);
+    this.recent.set(key, now + keepMs);
     return false;
   }
 

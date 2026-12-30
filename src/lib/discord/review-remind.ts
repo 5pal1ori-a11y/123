@@ -61,7 +61,7 @@ async function sendReviewDm(shopId: string, slug: string, discordId: string, pro
         people: [{ id: discordId }],
         subtitle: productName,
         chips: [`후기 쓰면 +${REWARD}P`],
-        note: "별점·한 줄이면 충분해요",
+        note: "한 줄이면 충분해요",
       }),
     )
     .catch(() => null);

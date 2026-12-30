@@ -463,6 +463,13 @@
     background: rgba(255, 255, 255, 0.2) !important;
     color: #fafafa !important;
   }
+  /* 밝은 화면: 고른 탭과 가격이 흰색이라 보이지 않던 것 */
+  .mfa-light.admin-shell .toss-seg button.is-on,
+  .mfa-light .admin-shell .toss-seg button.is-on,
+  .admin-shell .mfa-light .toss-seg button.is-on {
+    background: var(--mf-ink) !important;
+    color: var(--mf-on-ink) !important;
+  }
 
   .vx-page-enter {
     animation: vx-page-enter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -1149,6 +1156,9 @@
 
   .text-accent {
     color: var(--color-accent);
+  }
+  .mfa-light .text-accent {
+    color: var(--mf-ink);
   }
 
   .bg-accent {

@@ -36,7 +36,7 @@ export function OrderTransferClient({
   }, [order.status, order.orderUuid, base, router]);
 
   useEffect(() => {
-    if (!awaiting) return;
+    // 신고 버튼을 누르기 전에도 입금이 확인되면 바로 넘어간다
     const timer = setInterval(async () => {
       try {
         const token = sessionStorage.getItem(`vendix-order-${order.orderUuid}`);
@@ -57,7 +57,7 @@ export function OrderTransferClient({
       }
     }, 5000);
     return () => clearInterval(timer);
-  }, [awaiting, order.orderUuid, shopSlug, base, router]);
+  }, [order.orderUuid, shopSlug, base, router]);
 
   if (order.status === "dispensed") return null;
 
@@ -71,7 +71,7 @@ export function OrderTransferClient({
         <p className="text-sm text-text-secondary leading-relaxed">
           입금 신고가 접수됐어요.
           <br />
-          관리자가 입금을 확인하면 상품이 자동으로 발급됩니다.
+          입금이 확인되면 상품이 자동으로 발급돼요.
         </p>
         <p className="text-xs text-label">
           {product?.name ?? "주문"} · {formatKRW(order.amount)}

@@ -1225,13 +1225,6 @@ export function AdminDashboard({ shopSlug }: { shopSlug: string }) {
               </div>
             ))}
 
-          {tab === "products" && shopSlug === MFA_SHOP_SLUG && (
-            <MfaInventoryPanel
-              shopSlug={shopSlug}
-              onMessage={(text, tone) => pushToast(text, tone === "err" ? "error" : "success")}
-            />
-          )}
-
           {tab === "products" && (
             <AdminProductsPanel
               shopSlug={shopSlug}
@@ -1254,6 +1247,13 @@ export function AdminDashboard({ shopSlug }: { shopSlug: string }) {
               onRenameCategory={async (categoryId, name) =>
                 runAction({ action: "category-rename", categoryId, name }, "카테고리 이름을 바꿨어요")
               }
+            />
+          )}
+
+          {tab === "products" && shopSlug === MFA_SHOP_SLUG && (
+            <MfaInventoryPanel
+              shopSlug={shopSlug}
+              onMessage={(text, tone) => pushToast(text, tone === "err" ? "error" : "success")}
             />
           )}
 

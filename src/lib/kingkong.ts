@@ -24,7 +24,7 @@ import {
   purchaseWithPoints,
   setKingkongStock,
   tagKingkongOrders, type GiftTarget } from "@/lib/store";
-import type { KingkongLink, Order, Product } from "@/lib/types";
+import type { KingkongLink, Order, OrderDeco, Product } from "@/lib/types";
 
 export const KINGKONG_BASE = "https://api.kingkongs.xyz/api/v1";
 const TIMEOUT_MS = 15_000;
@@ -116,7 +116,7 @@ export function kkNitroCatalog(key: string) {
 
 // ───────── 랜덤 장식 (랜장) ─────────
 
-type DecoPick = { sku: string; name: string; price: number };
+type DecoPick = { sku: string; name: string; price: number; image: string | null };
 const decoPools = new Map<string, { at: number; items: DecoPick[] }>();
 const DECO_POOL_TTL = 10 * 60_000;
 
@@ -130,7 +130,7 @@ export async function decoCandidates(key: string, category: string) {
     for (const it of page.items ?? []) {
       if (it.purchasable === false || !it.sku || !(it.price > 0)) continue;
       if (it.category && it.category !== category) continue;
-      items.push({ sku: it.sku, name: it.name, price: it.price });
+      items.push({ sku: it.sku, name: it.name, price: it.price, image: it.image ?? null });
     }
     if (!page.items?.length || page.items.length < 100 || (page.total != null && offset + 100 >= page.total)) break;
   }
@@ -213,6 +213,8 @@ export async function purchaseKingkong(
     buyerInput?: string | null;
     /** 손님이 고른 장식 이름 (선택 장식) */
     itemName?: string;
+    /** 고른 장식의 이름 · 종류 · 그림 (이용 로그에 보인다) */
+    deco?: Omit<OrderDeco, "random">;
     gift?: GiftTarget;
   },
 ): Promise<PurchaseResult> {
@@ -225,6 +227,7 @@ export async function purchaseKingkong(
       suppressDiscordNotify: opts.suppressDiscordNotify,
       unitPriceOverride: opts.unitPriceOverride,
       gift: opts.gift,
+      ...(opts.deco ? { decos: Array.from({ length: quantity }, () => ({ ...opts.deco!, random: false })) } : {}),
       manual: true,
     });
     if (r.ok) {
@@ -251,18 +254,20 @@ export async function purchaseKingkong(
   // 랜덤 장식: 고른 장식 (같은 장식끼리 묶어 주문하고, 주문 순서대로 이름을 붙인다)
   let decoItems: { sku: string; quantity: number }[] = [];
   let picked: string[] | undefined;
+  let decos: OrderDeco[] | undefined = opts.deco ? Array.from({ length: quantity }, () => ({ ...opts.deco!, random: false })) : undefined;
   try {
     if (link.kind === "rdeco") {
       const picks = await pickRandomDecos(key, link.category ?? "deco", link.maxCost, quantity);
       if (!picks) return { ok: false, error: "지금은 지급할 수 있는 장식이 없어요. 잠시 후 다시 시도해 주세요." };
-      const order = new Map<string, { sku: string; name: string; n: number }>();
+      const order = new Map<string, { sku: string; name: string; image: string | null; n: number }>();
       for (const p of picks) {
         const row = order.get(p.sku);
         if (row) row.n++;
-        else order.set(p.sku, { sku: p.sku, name: p.name, n: 1 });
+        else order.set(p.sku, { sku: p.sku, name: p.name, image: p.image, n: 1 });
       }
       decoItems = [...order.values()].map((x) => ({ sku: x.sku, quantity: x.n }));
       picked = [...order.values()].flatMap((x) => Array.from({ length: x.n }, () => x.name));
+      decos = [...order.values()].flatMap((x) => Array.from({ length: x.n }, () => ({ name: x.name, category: link.category ?? "deco", image: x.image, random: true })));
       const q = await kkCall<{ total: number; errors?: unknown[] }>(key, "/quote", { method: "POST", body: { items: decoItems } });
       if ((q.errors && q.errors.length) || !q.total) {
         console.warn("[kingkong] random deco quote errors", product.id, JSON.stringify(q.errors ?? []).slice(0, 300));
@@ -340,6 +345,7 @@ export async function purchaseKingkong(
     suppressDiscordNotify: opts.suppressDiscordNotify,
     unitPriceOverride: opts.unitPriceOverride,
     gift: opts.gift,
+    ...(decos ? { decos } : {}),
     external: { pending: true, codes: Array.from({ length: quantity }, () => ""), stockLeft: product.kingkongStock ?? 0 },
   });
   if (!result.ok) return result;

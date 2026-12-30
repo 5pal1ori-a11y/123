@@ -1,6 +1,6 @@
 // DOES 랭킹 이미지 워커 — vendix 가 서비스 바인딩으로 POST {data} 를 보내면 PNG 를 돌려준다
 import { ImageResponse, CustomFont, cache } from "@cf-wasm/og/workerd";
-import { pixelize, withScene } from "./theme.js";
+import { pixelize, useSiteFont, withScene } from "./theme.js";
 import { layeredGif } from "./gif.js";
 import { toLogCard } from "./cards.js";
 import { DOES_MARK } from "./does-mark.js";
@@ -51,6 +51,19 @@ async function asset(key, url) {
   if (assets[key] === undefined || assets[key] === null) assets[key] = await toDataUrl(url);
   return assets[key];
 }
+/** 도스플랜 · 재고현황은 웹사이트와 같은 글꼴(도현체)로 그리고 잔디 블록 로고를 넣지 않는다 */
+const SITE_FONT_KINDS = new Set(["plan_panel", "stock"]);
+let siteFont = null;
+async function dohyeon() {
+  if (siteFont) return siteFont;
+  try {
+    const r = await get(`${ASSET}/fonts/DoHyeon-Regular.ttf`);
+    if (r.ok) siteFont = await r.arrayBuffer();
+  } catch {
+    /* 없으면 일반 글꼴 */
+  }
+  return siteFont;
+}
 let pixelFont = null;
 async function galmuri() {
   if (pixelFont) return pixelFont;
@@ -100,6 +113,7 @@ async function handle(request, env, ctx) {
     if (!body.legacy && d.kind !== "log_card") d = toLogCard(d) ?? d;
     if (d.kind === "log_card" && Array.isArray(d.rows)) d.rows = await Promise.all(d.rows.slice(0, 11).map(async (r) => (r.a ? { ...r, a: await toDataUrl(r.a) } : r)));
     if (["status", "purchase_log", "charge_log", "welcome", "review", "restock", "receipt", "profile", "card", "proxy_status", "mine_result", "att_result", "log_card"].includes(d.kind)) d.avatar = await toDataUrl(d.avatar);
+    if (d.kind === "log_card" && d.imgKind === "deco") d.frame = await toDataUrl(d.frame);
     if (["purchase_log", "review", "restock", "receipt", "log_card"].includes(d.kind)) d.img = await toDataUrl(d.img, d.imgKind === "thumb");
     if (d.kind === "log_card") d.brandLogo = DOES_MARK;
     if (["coin_log", "coin_review"].includes(d.kind)) d.avatar = await toDataUrl(d.avatar);
@@ -115,11 +129,13 @@ async function handle(request, env, ctx) {
     } else if (d.kind === "queue") d.queue = await Promise.all((d.queue ?? []).slice(0, 8).map(async (r) => ({ ...r, avatar: await toDataUrl(r.avatar) })));
     else d.rows = await Promise.all(d.rows.slice(0, 10).map(async (r) => ({ ...r, avatar: await toDataUrl(r.avatar) })));
     // 로고는 잔디 블록 (아직 못 받았으면 예전 DOES 로고로 그리고 다음에 다시 시도)
-    if (d.kind !== "log_card") {
+    const siteKind = SITE_FONT_KINDS.has(d.kind);
+    if (siteKind) d.logo = null;
+    else if (d.kind !== "log_card") {
       logoUrl ??= await toDataUrl(`${ASSET}/brand/mc-grass.png`);
       d.logo = logoUrl ?? (await toDataUrl("https://doesmc.xyz/emoji/does_logo.png"));
     }
-    const [medium, bold, black, pixel] = await Promise.all([font("Medium"), font("Bold"), font("Black"), d.kind === "log_card" ? null : galmuri()]);
+    const [medium, bold, black, pixel] = await Promise.all([font("Medium"), font("Bold"), font("Black"), d.kind === "log_card" ? null : siteKind ? dohyeon() : galmuri()]);
     if (d.kind === "log_card") {
       // 흑백 로그 카드: 프레임마다 그려서 움직이는 GIF 로 (픽셀 글꼴 · 밤 배경 없이)
       const opts = {
@@ -154,7 +170,7 @@ async function handle(request, env, ctx) {
     const height = (one ? one[1] : rev ? reviewHeight(d) : wel ? 480 : plog ? 560 : clog ? 420 : status ? 620 : stock ? stockHeight(d) : queue ? (d.queue?.length ? 700 : 590) : rankHeight(d)) + (FOOTER_KINDS.includes(d.kind) ? 28 : 0);
     setMcLogo(d.logo);
     let tree = one ? one[0](d) : rev ? reviewTree(d) : wel ? welcomeTree(d) : clog ? chargeTree(d) : plog ? purchaseTree(d) : status ? statusTree(d) : stock ? stockTree(d) : queue ? queueTree(d) : rankTree(d);
-    if (pixel) pixelize(tree);
+    if (pixel) (siteKind ? useSiteFont : pixelize)(tree);
     const tall = height / 1100 > 0.95;
     const bgSpec = tall ? BG.tall : BG.wide;
     const bgData = await asset(tall ? "tall" : "wide", bgSpec[0]);
@@ -166,7 +182,7 @@ async function handle(request, env, ctx) {
         new CustomFont("Pretendard", () => medium, { weight: 500 }),
         new CustomFont("Pretendard", () => bold, { weight: 700 }),
         new CustomFont("Pretendard", () => black, { weight: 900 }),
-        ...(pixel ? [new CustomFont("Galmuri", () => pixel, { weight: 700 })] : []),
+        ...(pixel ? (siteKind ? [500, 700, 900].map((weight) => new CustomFont("DoHyeon", () => pixel, { weight })) : [new CustomFont("Galmuri", () => pixel, { weight: 700 })]) : []),
       ],
       emoji: "twemoji",
       headers: { "cache-control": "public, max-age=86400" },

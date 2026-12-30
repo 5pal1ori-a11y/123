@@ -316,6 +316,13 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
       const { handleAskCommand } = await import("@/lib/discord/dosya");
       return handleAskCommand(shop.id, actor.id, typeof v === "string" ? v : "");
     }
+    if (name === "학습") {
+      const { isDiscordAdmin } = await import("@/lib/discord/handlers");
+      if (!isDiscordAdmin(getShopSettings(shop.id), actor.roles, perms)) return plainEphemeral("관리자만 가르칠 수 있어요.");
+      const opt = (n: string) => String(interaction.data?.options?.find((o) => o.name === n)?.value ?? "");
+      const { handleTeachCommand } = await import("@/lib/discord/dosya");
+      return handleTeachCommand(shop.id, opt("질문"), opt("답"));
+    }
     if (name === "도스야설정") {
       const { isDiscordAdmin } = await import("@/lib/discord/handlers");
       if (!isDiscordAdmin(getShopSettings(shop.id), actor.roles, perms)) return plainEphemeral("관리자만 바꿀 수 있어요.");

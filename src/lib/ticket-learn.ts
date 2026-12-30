@@ -7,7 +7,8 @@ import { getShopById, getShopSettings, listInquiriesAdmin, MFA_DISCORD_GUILD_ID,
 import { getAiBinding, runWorkersAi } from "@/lib/workers-ai";
 import { kvGetJson, kvPutJson, withLock } from "@/lib/world/kv";
 
-export type LearnedItem = { id: string; q: string; a: string; at: string; seen: number };
+/** manual: 관리자가 직접 가르친 답 — 상담에서 배운 답이 덮어쓰거나 밀어내지 않는다 */
+export type LearnedItem = { id: string; q: string; a: string; at: string; seen: number; manual?: boolean };
 type Vec = Int8Array<ArrayBuffer>;
 type State = { fails?: Record<string, number>; done: string[]; items: LearnedItem[]; lastRunAt: string | null; total: number };
 type Talk = { id: string; at: string; topic: string; lines: { staff: boolean; text: string }[] };
@@ -182,10 +183,12 @@ export async function searchLearned(shopId: string, query: string, limit = 5): P
     const [qv] = await embed([query.slice(0, 500)]);
     if (!qv) return [];
     return items
-      .map((i) => ({ q: i.q, a: i.a, score: vecs.has(i.id) ? near(qv, vecs.get(i.id)!) : 0 }))
+      .map((i) => ({ q: i.q, a: i.a, manual: i.manual ?? false, score: vecs.has(i.id) ? near(qv, vecs.get(i.id)!) : 0 }))
       .filter((i) => i.score >= NEAR)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit);
+      // 비슷하게 가까우면 관리자가 직접 가르친 답이 먼저
+      .sort((a, b) => b.score + (b.manual ? 0.08 : 0) - (a.score + (a.manual ? 0.08 : 0)))
+      .slice(0, limit)
+      .map(({ q, a, score }) => ({ q, a, score }));
   } catch (err) {
     console.warn("[learn] search failed", String(err));
     return [];
@@ -238,7 +241,7 @@ export async function learnStep(shopId: string) {
       const same = items.map((i) => ({ i, s: vecs.has(i.id) ? near(v, vecs.get(i.id)!) : 0 })).sort((a, b) => b.s - a.s)[0];
       if (same && same.s >= SAME) {
         same.i.seen++;
-        if (f.at >= same.i.at) {
+        if (!same.i.manual && f.at >= same.i.at) {
           Object.assign(same.i, { q: f.q, a: f.a, at: f.at });
           vecs.set(same.i.id, v);
         }
@@ -248,7 +251,7 @@ export async function learnStep(shopId: string) {
       items.push({ id, ...f, seen: 1 });
       vecs.set(id, v);
     });
-    const keep = items.sort((a, b) => b.seen - a.seen || b.at.localeCompare(a.at)).slice(0, MAX_ITEMS);
+    const keep = items.sort((a, b) => Number(b.manual ?? false) - Number(a.manual ?? false) || b.seen - a.seen || b.at.localeCompare(a.at)).slice(0, MAX_ITEMS);
     const ids = new Set(keep.map((i) => i.id));
     const live = new Set(talks.map((t) => t.id));
     const next: State = { fails: Object.fromEntries(Object.entries(fails).filter(([id]) => !known.has(id))), done: [...known].filter((id) => live.has(id)), items: keep, lastRunAt: new Date().toISOString(), total: talks.length };
@@ -273,6 +276,34 @@ export async function learnAll(shopId: string, budgetMs = 200_000) {
 export async function learnStatus(shopId: string) {
   const s = (await kvGetJson<State>(stateKey(shopId))) ?? emptyState();
   return { items: s.items, done: s.done.length, total: s.total, lastRunAt: s.lastRunAt };
+}
+
+/** 관리자가 질문과 답을 직접 가르친다. 같은 뜻의 질문이 이미 있으면 그 답을 바꾼다 */
+export async function teachLearned(shopId: string, question: string, answer: string): Promise<{ ok: true; replaced: boolean } | { ok: false; error: string }> {
+  const q = question.replace(/\s+/g, " ").trim();
+  const a = answer.trim();
+  if (q.length < 2 || q.length > 200) return { ok: false, error: "질문은 2자에서 200자 사이로 적어 주세요." };
+  if (a.length < 2 || a.length > 600) return { ok: false, error: "답은 2자에서 600자 사이로 적어 주세요." };
+  const [v] = await embed([q]).catch(() => []);
+  if (!v) return { ok: false, error: "지금은 AI에 연결할 수 없어요. 잠시 후 다시 시도해 주세요." };
+  return withLock(`ai-learn:${shopId}`, async () => {
+    const [saved, savedVecs] = await Promise.all([kvGetJson<State>(stateKey(shopId)), kvGetJson<Record<string, string>>(vecKey(shopId))]);
+    const state = saved ?? emptyState();
+    const vecs = savedVecs ?? {};
+    const same = state.items
+      .map((i) => ({ i, s: i.q === q ? 1 : vecs[i.id] ? near(v, unpack(vecs[i.id]!)) : 0 }))
+      .sort((x, y) => y.s - x.s)[0];
+    const at = new Date().toISOString();
+    const replaced = Boolean(same && same.s >= SAME);
+    const id = replaced ? same!.i.id : crypto.randomUUID().slice(0, 8);
+    if (replaced) Object.assign(same!.i, { q, a, at, manual: true });
+    else state.items.unshift({ id, q, a, at, seen: 1, manual: true });
+    vecs[id] = pack(v);
+    await kvPutJson(vecKey(shopId), vecs);
+    await kvPutJson(stateKey(shopId), state);
+    cache.delete(shopId);
+    return { ok: true as const, replaced };
+  });
 }
 
 /** 틀린 답을 지운다 (같은 상담은 다시 배우지 않는다) */

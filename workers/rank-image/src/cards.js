@@ -82,7 +82,7 @@ export function toLogCard(d) {
       });
     case "review":
       return base("후기", {
-        tag: "새 후기", title: s(d.product || "상품"), big: String(Math.max(0, Math.min(5, Number(d.rating) || 0))), unit: "/ 5점", chip: "",
+        tag: "새 후기", title: s(d.product || "상품"), big: "후기", unit: "", chip: "",
         img: d.img ?? null, imgKind: d.imgKind ?? null, avatar: d.avatar ?? null, user: s(d.author || "회원", 24), action: "후기를 남겼어요", time: s(d.time, 24), decor: "star",
         note: s(String(d.body ?? "").replace(/\s+/g, " "), 120),
       });
@@ -114,9 +114,9 @@ export function toLogCard(d) {
     }
     case "shop_stats":
       return base("판매 현황", {
-        tag: "실시간 판매 현황", title: "DOES STORE", big: nf(d.sold), unit: "개 판매", chip: `평점 ${Number(d.avg || 0).toFixed(1)}`,
+        tag: "실시간 판매 현황", title: "DOES STORE", big: nf(d.sold), unit: "개 판매", chip: "",
         action: d.since ? `${s(d.since, 20)}부터 실제 주문 기준` : "실제 주문 기준", decor: "chart",
-        stats: [["구매자", `${nf(d.buyers)}명`], ["후기", `${nf(d.reviews)}개`], ["평균 평점", Number(d.avg || 0).toFixed(1)]],
+        stats: [["구매자", `${nf(d.buyers)}명`], ["후기", `${nf(d.reviews)}개`]],
       });
     case "proxy_panel":
       return base("도스마켓", {
@@ -188,7 +188,7 @@ export function toLogCard(d) {
       });
     case "coin_review":
       return base("코인 후기", {
-        tag: "새 후기", title: `${d.amount} ${coinSym(d.coin)}`, big: String(Math.max(1, Math.min(5, Math.round(Number(d.rating) || 5)))), unit: "/ 5점", chip: `${nf(d.krw)}원`,
+        tag: "새 후기", title: `${d.amount} ${coinSym(d.coin)}`, big: "후기", unit: "", chip: `${nf(d.krw)}원`,
         img: d.icon ?? null, imgKind: d.icon ? "thumb" : null, avatar: d.avatar ?? null, user: s(d.name || "회원", 24), action: "후기를 남겼어요", decor: "star",
         note: s(String(d.comment ?? "").replace(/\s+/g, " "), 120),
       });

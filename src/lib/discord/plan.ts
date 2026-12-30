@@ -48,7 +48,7 @@ async function body(shopSlug: string, user: ShopUser | null, forPanel: boolean, 
     return { id, name: p.name, price: p.price, tag: p.tagline, perks: p.perks.filter((x) => !HIDDEN_TABS.has("dosmarket") || !x.includes("도스마켓")).slice(0, 7) };
   });
   const me = forPanel ? null : planOf(user);
-  const url = await signedDataImageUrl(shopSlug, { kind: "plan_panel", ...(me ? { me } : forPanel ? {} : { me: { plan: null } }), plans }).catch(() => null);
+  const url = await signedDataImageUrl(shopSlug, { kind: "plan_panel", v: 3, ...(me ? { me } : forPanel ? {} : { me: { plan: null } }), plans }).catch(() => null);
   const kids: unknown[] = [];
   if (url) kids.push(mediaGallery([url]));
   else {

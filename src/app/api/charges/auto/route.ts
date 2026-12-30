@@ -8,7 +8,9 @@ import {
   getShopBySlug,
   getShopSettings,
   initStore,
+  isDuplicateDeposit,
   listPendingCharges,
+  matchTransferOrder,
   persistAsync,
   pushLog,
 } from "@/lib/store";
@@ -215,6 +217,20 @@ export async function POST(request: Request) {
       return badRequest("입금 알림에서 금액을 찾을 수 없어요.");
     }
 
+    // 같은 입금을 앱 · 푸시불렛 · 문자가 각각 보내므로 어디서 왔는지 남겨 두고 구분한다
+    const pkg = parsed.data.push?.package_name || parsed.data.push?.packageName || "sms";
+    const source = `auto:${auth.via}:${pkg}`;
+    if (isDuplicateDeposit(shop.id, source, payload.amount, payload.depositorName)) {
+      pushLog(
+        `auto:${auth.via}`,
+        "charge.auto.duplicate",
+        { amount: payload.amount, depositorName: payload.depositorName, source },
+        shop.id,
+      );
+      await persistAsync();
+      return NextResponse.json({ matched: false, ok: true, duplicate: true });
+    }
+
     const result = autoMatchCharge({
       shopId: shop.id,
       amount: payload.amount,
@@ -222,12 +238,33 @@ export async function POST(request: Request) {
       depositorName: payload.depositorName,
     });
 
+    // 충전 신청이 없으면 상품 화면에서 계좌이체로 주문한 건인지 본다
+    if (!result.ok) {
+      const paid = matchTransferOrder({
+        shopId: shop.id,
+        amount: payload.amount,
+        depositorText: payload.depositorText,
+        depositorName: payload.depositorName,
+      });
+      if (paid.ok) {
+        pushLog(
+          `auto:${auth.via}`,
+          "charge.auto.order",
+          { amount: payload.amount, depositorName: payload.depositorName ?? null, orderId: paid.order.id, source },
+          shop.id,
+        );
+        await persistAsync();
+        return NextResponse.json({ matched: true, ok: true, order_id: paid.order.id, authVia: auth.via });
+      }
+    }
+
     pushLog(
       `auto:${auth.via}`,
       result.ok ? "charge.auto.matched" : "charge.auto.unmatched",
       {
         amount: payload.amount,
         depositorName: payload.depositorName ?? null,
+        source,
         // 신청이 나중에 들어오면 이 원문으로 다시 맞춘다 (store.matchEarlyDeposits)
         ...(result.ok ? {} : { depositorText: payload.depositorText.slice(0, 300) }),
         chargeId: result.ok ? result.charge.id : null,

@@ -10,6 +10,12 @@ export function adminLogLabel(action: string): string {
       return "자동충전 승인";
     case "charge.auto.unmatched":
       return "자동충전 실패 (맞는 신청 없음)";
+    case "charge.auto.duplicate":
+      return "같은 입금 알림이라 건너뜀";
+    case "charge.auto.order":
+      return "계좌이체 주문 입금 확인";
+    case "order.transfer_reported":
+      return "계좌이체 입금 신고";
     case "referral.apply":
       return "추천인 등록";
     case "referral.reward":

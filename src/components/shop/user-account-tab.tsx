@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatedNumber } from "@/components/ui/animated-number";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   KeyRound,
   Link2,
@@ -24,10 +24,8 @@ import {
   PanelPrimaryBtn,
   PanelTabBody,
 } from "@/components/admin/admin-panel-ui";
-import { REFERRAL_STASH_KEY } from "@/lib/referral";
-import { UserReferralPanel } from "./user-referral-panel";
 
-type SubTab = "profile" | "discord" | "referral" | "security";
+type SubTab = "profile" | "discord" | "security";
 
 function MinecraftNameForm({
   shopSlug,
@@ -170,17 +168,6 @@ export function UserAccountTab({
 
   const discordLinked = Boolean(user.discordId);
 
-  useEffect(() => {
-    const ref = new URLSearchParams(window.location.search).get("ref")?.trim().toUpperCase();
-    if (!ref) return;
-    try {
-      localStorage.setItem(REFERRAL_STASH_KEY, ref.slice(0, 12));
-    } catch {
-      /* storage blocked */
-    }
-    setSub("referral");
-  }, []);
-
   async function deleteAccount() {
     if (!window.confirm("정말 계정을 삭제할까요? 이 작업은 되돌릴 수 없어요.")) return;
     setDeleteBusy(true);
@@ -301,7 +288,6 @@ export function UserAccountTab({
           tabs={[
             { id: "profile", label: "프로필" },
             { id: "discord", label: "Discord" },
-            { id: "referral", label: "추천인" },
             { id: "security", label: "보안" },
           ]}
           activeTab={sub}
@@ -433,12 +419,6 @@ export function UserAccountTab({
               )}
 
               {linkMsg ? <p className="text-sm text-neutral-300">{linkMsg}</p> : null}
-            </PanelTabBody>
-          )}
-
-          {sub === "referral" && (
-            <PanelTabBody tabKey="referral">
-              <UserReferralPanel shopSlug={shopSlug} />
             </PanelTabBody>
           )}
 

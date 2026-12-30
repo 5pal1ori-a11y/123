@@ -55,6 +55,7 @@ import {
   HelpCircle,
   Gift,
   HandCoins,
+  UserPlus,
   BookOpen,
   PartyPopper,
 } from "lucide-react";
@@ -86,6 +87,7 @@ import { UserQuizTab } from "./user-quiz-tab";
 import { UserVerifyTab } from "./user-verify-tab";
 import { UserAdventTab } from "./user-advent-tab";
 import { UserDecoTab } from "./user-deco-tab";
+import { UserReferralPanel } from "./user-referral-panel";
 import { UserDiscordGoodsTab } from "./user-discord-goods-tab";
 import { saveDarkTheme, useDarkTheme } from "./dash-theme";
 import { UserOtpTab } from "./user-otp-tab";
@@ -135,6 +137,7 @@ const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }
   { id: "coin", label: "코인대행", icon: Bitcoin, group: "지갑" },
   { id: "pointgift", label: "포인트 선물", icon: HandCoins, group: "지갑" },
   { id: "history", label: "내역", icon: Receipt, group: "지갑" },
+  { id: "referral", label: "추천인", icon: UserPlus, group: "멤버십" },
   { id: "season", label: "시즌패스", icon: Medal, group: "멤버십" },
   { id: "premium", label: "프리미엄 플랜", icon: Crown, group: "멤버십" },
   { id: "attendance", label: "출석", icon: CalendarCheck, group: "멤버십" },
@@ -159,7 +162,7 @@ function seasonalNav(season: SeasonKind | null) {
 const TABS = NAV.map((n) => n.id);
 
 /** 로그인해야 열 수 있는 탭 — 게스트는 홈·쇼핑·후기·랭킹만 */
-const LOGIN_TABS = new Set<UserTab>(["charge", "coin", "gugo", "attendance", "island", "pointgift", "history", "account"]);
+const LOGIN_TABS = new Set<UserTab>(["charge", "coin", "gugo", "attendance", "island", "pointgift", "history", "account", "referral"]);
 
 /** 로그인 전 화면에 쓰는 자리표시 사용자 */
 const GUEST_VIEWER = {
@@ -197,11 +200,14 @@ const META: Record<UserTab, { title: string; sub: string }> = {
   island: { title: "내 섬", sub: "활동으로 블록을 모아 나만의 스카이블럭 섬을 꾸며보세요" },
   pointgift: { title: "포인트 선물", sub: "원하는 금액의 포인트를 친구에게 보내요" },
   history: { title: "이용 내역", sub: "구매와 충전 기록을 한눈에" },
-  leaderboard: { title: "랭킹", sub: "이번 기간 충전 TOP 유저" },
-  account: { title: "계정", sub: "프로필과 보안, 추천인 설정" },
+  leaderboard: { title: "랭킹", sub: "이번 기간에 가장 많이 구매한 사람" },
+  account: { title: "계정", sub: "프로필과 디스코드 연동, 보안 설정" },
+  referral: { title: "추천인", sub: "내 코드로 친구를 초대하고 구매 금액의 일부를 포인트로 받아요" },
 };
 
-function normalizeTab(value: string | null): UserTab {
+function normalizeTab(value: string | null, ref?: string | null): UserTab {
+  // 예전에 공유한 초대 링크 (계정 탭 + ref)
+  if (value === "account" && ref) return "referral";
   if (value === "purchase") return "products";
   if (value === "buyback" || value === "care") return HIDDEN_TABS.has("dosmarket") ? "main" : "dosmarket";
   if (value === "seasonpass" || value === "pass") return "season";
@@ -246,7 +252,7 @@ export function UserDashboard({
   const searchParams = useSearchParams();
   const { user, loading, logout, refresh } = useShopUser();
   const rootRef = useRef<HTMLDivElement>(null);
-  const [tab, setTab] = useState<UserTab>(() => normalizeTab(searchParams.get("tab")));
+  const [tab, setTab] = useState<UserTab>(() => normalizeTab(searchParams.get("tab"), searchParams.get("ref")));
   const [tier, setTier] = useState<ShopTier | null>(null);
   const [orders, setOrders] = useState<UserOrder[]>([]);
   const [charges, setCharges] = useState<UserCharge[]>([]);
@@ -433,7 +439,7 @@ export function UserDashboard({
   }, [shopSlug, user]);
 
   useEffect(() => {
-    setTab(normalizeTab(searchParams.get("tab")));
+    setTab(normalizeTab(searchParams.get("tab"), searchParams.get("ref")));
   }, [searchParams]);
 
   useEffect(() => {
@@ -1377,6 +1383,12 @@ export function UserDashboard({
               )}
 
               {tab === "holiday" && <SeasonCheckinCalendar shopSlug={shopSlug} variant="tab" onPointsChange={() => void loadProfile()} />}
+
+              {tab === "referral" && user ? (
+                <section className="mf-card p-5 sm:p-6">
+                  <UserReferralPanel shopSlug={shopSlug} onApplied={() => void loadProfile()} />
+                </section>
+              ) : null}
 
               {tab === "tutorial" && <UserTutorialTab shopSlug={shopSlug} />}
 

@@ -261,6 +261,12 @@ export const VENDIX_DISCORD_COMMANDS = [
     type: 1,
   },
   {
+    name: "익명건의함",
+    description: "익명 건의함 패널을 이 채널에 올립니다 (관리자)",
+    type: 1,
+    options: [{ name: "받을채널", description: "건의가 올라올 관리자 채널 · 비우면 관리자 로그 채널", type: 7, channel_types: [0, 5], required: false }],
+  },
+  {
     name: "템플릿",
     description: "이용약관 · 업체소개 · 등급혜택 같은 안내 패널을 채널에 올립니다 (관리자)",
     type: 1,
@@ -470,8 +476,15 @@ export const VENDIX_DISCORD_COMMANDS = [
   },
   {
     name: "초대이벤트",
-    description: "초대 이벤트 패널(초대 링크 만들기 · 내 초대 확인)을 올립니다 (관리자)",
+    description: "초대 이벤트 패널을 올립니다 · 기간을 정하면 등수와 마감이 함께 나옵니다 (관리자)",
     type: 1,
+    options: [
+      { name: "시작", description: "이벤트 시작 날짜 (예: 2026-12-31)", type: 3, required: false },
+      { name: "끝", description: "이벤트 끝 날짜 (예: 2027-01-07) · 그날 밤 12시에 마감", type: 3, required: false },
+      { name: "보상1위", description: "1위 보상 (예: 마인크래프트 정품 계정)", type: 3, required: false, max_length: 100 },
+      { name: "보상2위", description: "2위 보상", type: 3, required: false, max_length: 100 },
+      { name: "보상3위", description: "3위 보상", type: 3, required: false, max_length: 100 },
+    ],
   },
   {
     name: "초대랭킹",

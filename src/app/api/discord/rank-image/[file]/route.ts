@@ -106,6 +106,14 @@ export async function GET(request: Request, ctx: { params: Promise<{ file: strin
     if (!res) return new Response("unavailable", { status: 502 });
     return new Response(res.body, { headers: { "content-type": res.headers.get("content-type") || "image/png", "cache-control": "public, max-age=600, s-maxage=600" } });
   }
+  const ev = /^([a-z0-9]+(?:-[a-z0-9]+)*?)-iev-(\d{15,25})-([0-9a-f]{12})\.gif$/.exec(file);
+  if (ev) {
+    if (!getShopBySlug(ev[1])) return new Response("not found", { status: 404 });
+    const { cachedPng, renderInviteEvent } = await import("@/lib/discord/rank-image");
+    const res = await cachedPng(file, () => renderInviteEvent(ev[2]), 86400).catch(() => null);
+    if (!res) return new Response("unavailable", { status: 502 });
+    return new Response(res.body, { headers: { "content-type": "image/gif", "cache-control": "public, max-age=3600, s-maxage=3600" } });
+  }
   const m = /^([a-z0-9]+(?:-[a-z0-9]+)*?)(?:-inv-(\d{15,25}))?-([0-9a-f]{12})\.(?:png|gif)$/.exec(file);
   if (!m) return new Response("not found", { status: 404 });
   const shop = getShopBySlug(m[1]);

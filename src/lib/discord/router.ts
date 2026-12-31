@@ -269,6 +269,11 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
       const { handleSuggestPanelCommand } = await import("@/lib/discord/suggestions");
       return handleSuggestPanelCommand(shop.slug, actor.roles, perms, interaction.channel_id);
     }
+    if (name === "익명건의함") {
+      const ch = interaction.data?.options?.find((o) => o.name === "받을채널")?.value;
+      const { handleAnonPanelCommand } = await import("@/lib/discord/suggestions");
+      return handleAnonPanelCommand(shop.slug, actor.roles, perms, interaction.channel_id, typeof ch === "string" ? ch : null);
+    }
     if (name === "템플릿") {
       const o = (n: string) => {
         const v = interaction.data?.options?.find((x) => x.name === n)?.value;
@@ -392,12 +397,18 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
     }
     if (name === "초대이벤트" || name === "초대랭킹" || name === "초대로그") {
       const inv = await import("@/lib/discord/invites");
-      if (name === "초대이벤트") return inv.handleInviteEventCommand(shop, actor, perms, interaction.channel_id);
+      const opt = (n: string) => {
+        const v = interaction.data?.options?.find((o) => o.name === n)?.value;
+        return typeof v === "string" ? v : undefined;
+      };
+      if (name === "초대이벤트") {
+        return inv.handleInviteEventCommand(shop, actor, perms, interaction.channel_id, interaction.guild_id, {
+          from: opt("시작"),
+          to: opt("끝"),
+          rewards: [opt("보상1위"), opt("보상2위"), opt("보상3위")].map((x) => x?.trim() ?? ""),
+        });
+      }
       if (name === "초대랭킹") {
-        const opt = (n: string) => {
-          const v = interaction.data?.options?.find((o) => o.name === n)?.value;
-          return typeof v === "string" ? v : undefined;
-        };
         return inv.handleInviteRankCommand(shop, actor, perms, interaction.channel_id, interaction.guild_id, { from: opt("시작"), to: opt("끝") });
       }
       const ch = interaction.data?.options?.find((o) => o.name === "채널")?.value;
@@ -837,6 +848,10 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
     if (action === "vf_click") {
       const { handleVerifyButton } = await import("@/lib/verify-bot/router");
       return handleVerifyButton(interaction);
+    }
+    if (action === "inv_all") {
+      const inv = await import("@/lib/discord/invites");
+      return inv.handleInviteAll(shop, interaction, Number(payload) || 0);
     }
     if (action === "inv_create" || action === "inv_mine") {
       const inv = await import("@/lib/discord/invites");

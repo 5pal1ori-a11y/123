@@ -63,3 +63,47 @@ function encode(frames, delay) {
   gif.finish();
   return gif.bytes();
 }
+
+/** 사진 같은 배경 위에 프레임마다 직접 그리는 GIF. 앞 프레임과 같은 점은 비워서 용량을 줄인다 */
+export function paintedGif(basePng, count, delay, paint) {
+  const base = rgba(basePng);
+  const { width, height } = base;
+  const frame = (i) => {
+    const px = new Uint8Array(base.data);
+    paint(px, width, height, i / count);
+    return px;
+  };
+  // 색은 바탕 + 프레임 몇 장에서 고른다
+  const picks = [0, 0.35, 0.6, 0.8].map((k) => frame(Math.floor(k * count)));
+  const all = new Uint8Array(picks.length * base.data.length);
+  picks.forEach((p, i) => all.set(p, i * base.data.length));
+  const palette = quantize(all, 255, { format: "rgb565" });
+  const clear = palette.length;
+  palette.push([0, 0, 0]);
+  // 그라데이션이 층지지 않게 고정된 무늬로 색을 살짝 흔든다
+  const B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  const dither = (px) => {
+    for (let y = 0, o = 0; y < height; y++) {
+      for (let x = 0; x < width; x++, o += 4) {
+        const n = (B[(y & 3) * 4 + (x & 3)] / 16 - 0.47) * 9;
+        for (let c = 0; c < 3; c++) px[o + c] = Math.min(255, Math.max(0, px[o + c] + n));
+      }
+    }
+    return px;
+  };
+  const colors = palette.slice(0, clear);
+  const gif = GIFEncoder();
+  let prev = null;
+  for (let i = 0; i < count; i++) {
+    const index = applyPalette(dither(frame(i)), colors, "rgb565");
+    if (!prev) gif.writeFrame(index, width, height, { palette, delay, repeat: 0 });
+    else {
+      const diff = new Uint8Array(index.length);
+      for (let k = 0; k < index.length; k++) diff[k] = index[k] === prev[k] ? clear : index[k];
+      gif.writeFrame(diff, width, height, { delay, transparent: true, transparentIndex: clear, dispose: 1 });
+    }
+    prev = index;
+  }
+  gif.finish();
+  return gif.bytes();
+}

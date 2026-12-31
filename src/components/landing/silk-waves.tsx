@@ -2,53 +2,61 @@
 
 import { useEffect, useRef } from "react";
 
-/** 어두운 남색 위로 흐르는 보라 비단 빛. 왼쪽 글자 자리는 어둡게 비워 둔다 */
+/** 짙은 초록 비단 위로 민트빛 결과 주황빛이 비스듬히 흐르는 배경. 모든 화면 뒤에 깔린다 */
 const FRAG = `
 precision highp float;
 uniform vec2 r; uniform float t;
-// 접힌 천 한 겹: 가장자리는 밝은 선, 한쪽으로만 부드럽게 옅어진다
-float fold(float d, float soft, float edge) {
-  float body = smoothstep(0.0, 0.012, d) * exp(-d * soft);
-  float line = exp(-abs(d) * edge);
-  return body * 0.55 + line * 0.75;
+// 접힌 천 한 겹: d 가 0 인 곳에 가는 빛줄, 한쪽으로 넓게 옅어지는 면
+vec2 fold(float d, float soft) {
+  return vec2(smoothstep(0.0, 0.02, d) * exp(-d * soft), exp(-abs(d) * 230.0));
 }
 void main() {
   vec2 p = gl_FragCoord.xy / r;
   float a = r.x / r.y;
-  float x = p.x;
-  float wide = clamp(a / 1.7, 0.45, 1.0);
-  float s = t * 0.16;
-  float v = 0.0;
-  // 위: 왼쪽에서 내려왔다가 오른쪽 위로 휘어 오르는 겹
-  float top = 1.02 - 0.24 * sin(x * 2.7 + 0.35 + sin(s) * 0.12) + 0.62 * pow(x, 3.2);
-  v += fold(p.y - top, 5.5, 90.0) * smoothstep(0.02, 0.4, x) * 0.75;
-  // 오른쪽: 카드 뒤로 지나가는 큰 물결 두 겹
-  float w1 = 0.30 + 0.62 * smoothstep(0.52, 1.08, x) + 0.07 * sin(x * 7.0 - s * 2.2) ;
-  v += fold(w1 - p.y, 4.2, 70.0) * smoothstep(0.50, 0.86, x) * 0.95;
-  float w2 = 0.62 + 0.30 * sin(x * 4.1 + 2.5 + s * 1.3) + 0.12 * sin(x * 9.0 - s);
-  v += fold(p.y - w2, 5.0, 60.0) * smoothstep(0.60, 0.98, x) * 0.6;
-  // 아래: 왼쪽 바닥에서 솟아 오른쪽으로 넓어지는 겹
-  float b1 = -0.10 + 0.40 * pow(x, 1.25) + 0.05 * sin(x * 6.5 + s * 1.7);
-  v += fold(b1 - p.y, 6.5, 80.0) * smoothstep(0.10, 0.45, x) * 0.9;
-  float b2 = -0.16 + 0.60 * pow(x, 1.9) + 0.045 * sin(x * 8.5 - s * 1.4 + 1.0);
-  v += fold(b2 - p.y, 5.0, 110.0) * smoothstep(0.22, 0.62, x) * 0.7;
-  // 천 결: 접힌 방향을 따라 아주 옅은 줄
-  v *= 0.92 + 0.08 * sin((p.y * 1.4 - x * 0.7) * 60.0 + sin(x * 5.0 + s) * 4.0);
-  v *= wide;
-  vec3 base = mix(vec3(0.035, 0.024, 0.115), vec3(0.075, 0.045, 0.23), smoothstep(0.0, 1.1, x * 0.75 + p.y * 0.35));
-  vec3 glow = vec3(0.40, 0.17, 0.98) * v + vec3(0.62, 0.42, 1.0) * pow(max(v, 0.0), 2.4) * 0.6;
-  vec3 c = base + glow * 0.85;
-  // 글자 자리
-  c *= 1.0 - 0.45 * exp(-pow((x - 0.24) / 0.26, 2.0) - pow((p.y - 0.52) / 0.30, 2.0)) * step(1.0, a);
+  // 가로가 좁은 화면에서도 같은 기울기로 보이게 맞춘 좌표
+  float x = (p.x - 0.5) * max(a, 0.9) / 1.9 + 0.5;
+  float y = p.y;
+  float s = t * 0.14;
+  vec3 mint = vec3(0.47, 0.76, 0.56);
+  vec3 rust = vec3(0.70, 0.33, 0.13);
+  vec3 c = mix(vec3(0.004, 0.150, 0.095), vec3(0.008, 0.255, 0.165), smoothstep(0.1, 1.0, 0.55 * y + 0.35 * sin(x * 3.0 + 0.6)));
+
+  // 주황 면: 가운데 겹 뒤에서 넓게 번진다
+  float o1 = y - (-0.42 + 1.55 * x + 0.10 * sin(x * 4.0 + s));
+  c = mix(c, rust, 0.92 * exp(-pow((o1 - 0.13) / 0.125, 2.0)) * smoothstep(-0.05, 0.4, y));
+  float o2 = y - (-2.15 + 2.25 * x + 0.06 * sin(x * 5.0 - s));
+  c = mix(c, rust, 0.75 * exp(-pow((o2 + 0.02) / 0.11, 2.0)));
+
+  // 왼쪽 겹
+  vec2 f = fold((0.08 + 2.05 * x + 1.4 * x * x + 0.03 * sin(s * 1.3)) - y, 3.2);
+  c = mix(c, mint, f.x * 0.42 * (1.0 - smoothstep(0.1, 0.9, y)) + f.y * 0.5);
+  // 가운데를 가로지르는 큰 겹 (아래에서 솟아 오른쪽 위로 눕는다)
+  float k = x - 0.18;
+  float mid = -0.03 + 2.45 * k - 1.35 * k * k + 0.025 * sin(x * 6.0 + s * 1.6);
+  f = fold(mid - y, 7.5);
+  c = mix(c, mint, f.x * 0.85 * (1.0 - smoothstep(0.35, 0.95, y)) + f.y * 0.9);
+  c = mix(c, vec3(0.0, 0.10, 0.06), 0.5 * smoothstep(0.0, 0.012, y - mid) * exp(-max(y - mid, 0.0) * 16.0));
+  // 오른쪽 위로 올라가는 밝은 겹
+  float m = x - 0.46;
+  f = fold(y - (-0.03 + 1.42 * m + 1.55 * m * m + 0.02 * sin(x * 5.0 - s * 1.4)), 5.2);
+  c = mix(c, mint, f.x * 0.80 * smoothstep(0.15, 0.95, y) + f.y * 0.45);
+  // 오른쪽 아래 가는 선
+  float n = x - 0.90;
+  c = mix(c, mint, exp(-abs(y - (2.1 * n + 3.0 * n * n)) * 260.0) * 0.55 * step(0.9, x));
+  c = mix(c, mint, exp(-abs(y - (2.0 * (n - 0.02) + 4.2 * n * n)) * 260.0) * 0.35 * step(0.9, x));
+
+  // 천 결과 글자 자리
+  c *= 0.97 + 0.03 * sin((y * 1.2 - x) * 90.0 + sin(x * 6.0 + s) * 3.0);
+  c *= 1.0 - 0.34 * exp(-pow((p.x - 0.24) / 0.24, 2.0) - pow((p.y - 0.5) / 0.26, 2.0));
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
   gl_FragColor = vec4(c, 1.0);
 }`;
 
-export function SilkWaves({ on }: { on: boolean }) {
+export function SilkWaves({ dim }: { dim: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current;
-    if (!on || !cv) return;
+    if (!cv) return;
     const gl = cv.getContext("webgl", { alpha: false, antialias: false, powerPreference: "low-power" });
     if (!gl) return;
     const shader = (type: number, src: string) => {
@@ -94,7 +102,7 @@ export function SilkWaves({ on }: { on: boolean }) {
     let last = 0;
     const loop = (ms: number) => {
       raf = requestAnimationFrame(loop);
-      if (ms - last < 32) return;
+      if (ms - last < 32 || document.hidden) return;
       last = ms;
       draw(ms);
     };
@@ -103,6 +111,6 @@ export function SilkWaves({ on }: { on: boolean }) {
       cancelAnimationFrame(raf);
       removeEventListener("resize", size);
     };
-  }, [on]);
-  return <canvas ref={ref} className="ld-silk" data-on={on ? "" : undefined} aria-hidden />;
+  }, []);
+  return <canvas ref={ref} className="ld-silk" data-dim={dim ? "" : undefined} aria-hidden />;
 }

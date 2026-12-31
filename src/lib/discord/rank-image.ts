@@ -99,6 +99,27 @@ export async function inviteImageData(shopId: string, guildId: string): Promise<
   };
 }
 
+/** 초대 이벤트 GIF — 상위 5명 이름 · 인원 (아무도 없으면 null) */
+async function inviteEventData(guildId: string) {
+  const { inviteEventTop } = await import("@/lib/discord/invites");
+  const ev = await inviteEventTop(guildId);
+  if (!ev?.top.length) return null;
+  const names = await resolveNames(guildId, ev.top.map((r) => r.id));
+  return { kind: "invite_event", ended: ev.ended, rows: ev.top.map((r) => ({ name: names[r.id]?.name ?? "회원", avatar: names[r.id]?.avatar ?? null, n: r.n })) };
+}
+export async function renderInviteEvent(guildId: string) {
+  const d = await inviteEventData(guildId);
+  return d ? postRender(d) : null;
+}
+export async function inviteEventImageUrl(shopId: string, guildId: string) {
+  const shop = getShopById(shopId);
+  if (!shop || !(await rankBinding())) return null;
+  const d = await inviteEventData(guildId);
+  if (!d) return null;
+  const file = `${shop.slug}-iev-${guildId}-${await hashOf(d)}.gif`;
+  return (await warmPng(file, () => postRender(d))) ? `${ASSET_ORIGIN}/api/discord/rank-image/${file}` : null;
+}
+
 export async function rankImageData(shopId: string): Promise<RankImageData> {
   const shop = getShopById(shopId);
   const guildId = getShopSettings(shopId).discordGuildId || MFA_DISCORD_GUILD_ID;
@@ -768,8 +789,8 @@ export async function renderCardImage(shopSlug: string, body: string, sig: strin
   });
 }
 
-async function hashOf(d: RankImageData | QueueImageData | StockImageData | StatusImageData) {
-  const { updated: _u, ...rest } = d;
+async function hashOf(d: RankImageData | QueueImageData | StockImageData | StatusImageData | { kind: string; rows: unknown[] }) {
+  const { updated: _u, ...rest } = d as { updated?: string };
   void _u;
   const buf = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(`v3:${JSON.stringify(rest)}`));
   return [...new Uint8Array(buf)].slice(0, 6).map((b) => b.toString(16).padStart(2, "0")).join("");

@@ -120,7 +120,7 @@ const CAT_ICON: Record<string, typeof Home> = {
 
 const ALL_NAV: { id: UserTab; label: string; icon: typeof Home; group?: string }[] = [
   { id: "main", label: "홈", icon: Home },
-  { id: "products", label: "마인크래프트", icon: Package, group: "스토어" },
+  { id: "products", label: "쇼핑", icon: Package, group: "스토어" },
   { id: "dosmarket", label: "도스마켓", icon: Store, group: "스토어" },
   { id: "rental", label: "렌탈", icon: KeyRound, group: "스토어" },
   { id: "gugo", label: "구해드림", icon: Sparkles, group: "스토어" },
@@ -161,6 +161,9 @@ function seasonalNav(season: SeasonKind | null) {
 
 const TABS = NAV.map((n) => n.id);
 
+/** 메뉴에는 '쇼핑' 하나만 두고, 나머지 스토어 화면은 위쪽 카테고리 줄에서 고른다 */
+const inShop = (n: { id: UserTab; group?: string }) => n.group === "스토어" && n.id !== "products";
+
 /** 로그인해야 열 수 있는 탭 — 게스트는 홈·쇼핑·후기·랭킹만 */
 const LOGIN_TABS = new Set<UserTab>(["charge", "coin", "gugo", "attendance", "island", "pointgift", "history", "account", "referral"]);
 
@@ -174,7 +177,7 @@ const GUEST_VIEWER = {
 
 const META: Record<UserTab, { title: string; sub: string }> = {
   main: { title: "홈", sub: "오늘도 좋은 하루 보내세요" },
-  products: { title: "마인크래프트", sub: "포인트로 바로 구매하고 즉시 받아보세요" },
+  products: { title: "쇼핑", sub: "포인트로 바로 구매하고 즉시 받아보세요" },
   premium: { title: "프리미엄 플랜", sub: "BASIC PASS와 DOES PASS+로 더 많은 혜택을 받아보세요" },
   charge: { title: "포인트 충전", sub: "계좌이체, 문화상품권, 코인으로 간편하게 충전해요" },
   coin: { title: "코인대행", sub: "포인트로 코인을 사서 내 지갑으로 받아보세요" },
@@ -282,6 +285,13 @@ export function UserDashboard({
   const [salesCounts, setSalesCounts] = useState<Record<string, number>>({});
   const [shopSummary, setShopSummary] = useState<ShopListingSummary | null>(null);
   const [productSection, setProductSection] = useState<ProductSection>("mc_account");
+  // 카테고리 줄이 길어서 고른 항목이 화면 밖이면 보이게 옮긴다
+  const catsRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = catsRef.current;
+    const on = row?.querySelector<HTMLElement>(".is-on");
+    if (row && on) row.scrollTo({ left: on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
+  }, [tab, productSection, productCategory]);
   const [loginHistory, setLoginHistory] = useState<
     { id: string; ip: string; deviceLabel: string; createdAt: string }[]
   >([]);
@@ -365,6 +375,9 @@ export function UserDashboard({
     if (sectionCounts.mc_cape > 0) list.push({ key: "cape", label: "망토", icon: Gem, on: onShop("mc_cape", "all"), go: goShop("mc_cape", "all") });
     if (sectionCounts.general > 0) list.push({ key: "general", label: "일반 상품", icon: Package, on: onShop("general", "all"), go: goShop("general", "all") });
     list.push(
+      { key: "nitro", label: "니트로", icon: Zap, on: tab === "nitro", go: () => switchTab("nitro") },
+      { key: "boost", label: "서버부스트", icon: Rocket, on: tab === "boost", go: () => switchTab("boost") },
+      { key: "rdeco", label: "랜덤 장식", icon: Shuffle, on: tab === "rdeco", go: () => switchTab("rdeco") },
       { key: "deco", label: "선택 장식", icon: Wand2, on: tab === "deco", go: () => switchTab("deco") },
       ...(season === "christmas"
         ? HIDDEN_TABS.has("advent") ? [] : [{ key: "advent", label: "대림절 달력", icon: Gift, on: tab === "advent", go: () => switchTab("advent") }]
@@ -745,13 +758,15 @@ export function UserDashboard({
 
   const meta = META[tab];
   const navItem = nav.find((n) => n.id === tab);
+  const menu = nav.filter((n) => !inShop(n));
+  const menuTab: UserTab = navItem && inShop(navItem) ? "products" : tab;
   const TabIcon = navItem?.icon ?? Home;
   const initial = (displayName || viewer.email).slice(0, 1).toUpperCase();
   const msgIsError = msg ? /실패|오류|없|못/.test(msg) : false;
   const dockSide: { id: UserTab; label: string; icon: typeof Home }[][] = [
     [
       { id: "main", label: "홈", icon: Home },
-      { id: "products", label: "마인크래프트", icon: Package },
+      { id: "products", label: "쇼핑", icon: Package },
     ],
     [{ id: "attendance", label: "출석", icon: CalendarCheck }],
   ];
@@ -790,10 +805,10 @@ export function UserDashboard({
         </button>
 
         <nav className="udx-side-nav" aria-label="마이페이지">
-          {nav.map((item, i) => {
+          {menu.map((item, i) => {
             const Icon = item.icon;
-            const active = tab === item.id;
-            const header = item.group && item.group !== nav[i - 1]?.group ? item.group : null;
+            const active = menuTab === item.id;
+            const header = item.group && item.group !== menu[i - 1]?.group ? item.group : null;
             return (
               <Fragment key={item.id}>
               {header ? <p className="udx-side-group">{header}</p> : null}
@@ -855,7 +870,7 @@ export function UserDashboard({
             {navItem?.group ? (
               <>
                 <ChevronRight className="size-3.5" aria-hidden />
-                <span>{navItem.group}</span>
+                <span>{inShop(navItem) ? "쇼핑" : navItem.group}</span>
               </>
             ) : null}
             <ChevronRight className="size-3.5" aria-hidden />
@@ -1018,7 +1033,7 @@ export function UserDashboard({
       </header>
 
       <main className="udx-main" data-tab={tab}>
-        <nav className="udx-cats" aria-label="카테고리">
+        <nav ref={catsRef} className="udx-cats" aria-label="카테고리">
           {catStrip.map((c) => {
             const Icon = c.icon;
             return (
@@ -1586,13 +1601,13 @@ export function UserDashboard({
                 </span>
               </button>
               <div className="udx-sheet-grid">
-                {nav.map((item, i) => {
+                {menu.map((item, i) => {
                   const Icon = item.icon;
                   return (
                     <motion.button
                       key={item.id}
                       type="button"
-                      className={tab === item.id ? "is-on" : ""}
+                      className={menuTab === item.id ? "is-on" : ""}
                       onClick={() => switchTab(item.id)}
                       initial={reduceMotion ? false : { opacity: 0, y: 14 }}
                       animate={{ opacity: 1, y: 0 }}

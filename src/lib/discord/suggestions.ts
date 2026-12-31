@@ -1,5 +1,5 @@
 /**
- * /건의함 — 익명 건의 · 컨텐츠 추천 패널.
+ * /익명건의함 — 익명 건의만 받는 패널 (GIF, 받을 채널 지정). /건의함 — 익명 건의 · 컨텐츠 추천 패널.
  * 버튼을 누르면 입력 창이 뜨고, 보내면 사이트 관리자 알림과 관리자 로그 채널로 간다.
  * 익명 건의는 누가 썼는지 어디에도 남기지 않는다 (도배 방지용 시간 제한만 메모리에 잠깐 둔다).
  */
@@ -9,6 +9,7 @@ import {
   cid,
   container,
   errorPanel,
+  mediaGallery,
   MessageFlags,
   plainEphemeral,
   separator,
@@ -17,10 +18,11 @@ import {
   textInput,
   TextInputStyle,
 } from "@/lib/discord/components";
+import { ASSET_ORIGIN } from "@/lib/domain";
 import { postChannelMessage } from "@/lib/discord/rest";
 import { isDiscordAdmin } from "@/lib/discord/handlers";
 import { rateLimit } from "@/lib/rate-limit";
-import { getShopBySlug, getShopSettings, persistAsync } from "@/lib/store";
+import { getShopBySlug, getShopSettings, persistAsync, updateShopSettings } from "@/lib/store";
 
 export type SuggestKind = "anon" | "rec";
 const KIND_LABEL: Record<SuggestKind, string> = { anon: "익명 건의", rec: "컨텐츠 추천" };
@@ -58,6 +60,42 @@ export async function handleSuggestPanelCommand(shopSlug: string, roles: string[
   );
   if (!posted.ok) return errorPanel("패널을 올리지 못했어요. 봇이 이 채널에 글을 쓸 수 있는지 확인해 주세요.");
   return plainEphemeral("건의함 패널을 올렸어요.");
+}
+
+/** 관리자: 익명 건의만 받는 패널 (GIF). 받을 채널을 고르면 앞으로 들어오는 건의를 그 채널에 올린다 */
+export async function handleAnonPanelCommand(shopSlug: string, roles: string[], permissions: string | undefined, channelId: string | undefined, target: string | null) {
+  const shop = getShopBySlug(shopSlug);
+  if (!shop) return errorPanel("상점을 찾을 수 없어요.");
+  const settings = getShopSettings(shop.id);
+  if (!isDiscordAdmin(settings, roles, permissions)) return errorPanel("익명 건의함은 관리자만 올릴 수 있어요.", "권한 없음");
+  if (!channelId) return errorPanel("채널에서 다시 써 주세요.");
+  const posted = await postChannelMessage(
+    channelId,
+    {
+      flags: MessageFlags.IS_COMPONENTS_V2,
+      components: [
+        container(
+          [
+            mediaGallery([`${ASSET_ORIGIN}/brand/promo-suggest.gif`]),
+            textDisplay("## 익명 건의함\n불편한 점이나 바라는 점을 편하게 남겨 주세요."),
+            separator(true, 1),
+            textDisplay("누가 썼는지 관리자에게도 보이지 않아요.\n답변이 필요한 문의는 티켓으로 보내 주세요."),
+            actionRow(button({ customId: cid(shop.slug, "sg_open", "anon"), label: "익명으로 건의하기" })),
+          ],
+          0x6a4ff0,
+        ),
+      ],
+      allowed_mentions: { parse: [] },
+    },
+    shop.id,
+  );
+  if (!posted.ok) return errorPanel("패널을 올리지 못했어요. 봇이 이 채널에 글을 쓸 수 있는지 확인해 주세요.");
+  if (target) {
+    updateShopSettings(shop.id, { suggestChannelId: target });
+    await persistAsync();
+  }
+  const to = target ?? settings.suggestChannelId ?? settings.discordAdminLogChannelId;
+  return plainEphemeral(`익명 건의함을 올렸어요. 건의는 관리자 페이지 알림${to ? `과 <#${to}>` : ""}에 와요.`);
 }
 
 /** 버튼 → 입력 창 */
@@ -106,7 +144,8 @@ export async function handleSuggestSubmit(shopSlug: string, kind: string, discor
   });
   await persistAsync();
 
-  const channelId = getShopSettings(shop.id).discordAdminLogChannelId;
+  const s = getShopSettings(shop.id);
+  const channelId = s.suggestChannelId ?? s.discordAdminLogChannelId;
   if (channelId) {
     await postChannelMessage(
       channelId,

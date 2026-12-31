@@ -11,6 +11,7 @@ import { VendixLogo } from "@/components/ui/vendix-logo";
 import type { LandingData } from "@/lib/landing-data";
 import { shopHeaders } from "@/lib/shop-client";
 import { shopPath, useShopBase } from "@/lib/shop-nav";
+import type { CrewScene } from "./crew-scene";
 import type { LandingScene } from "./landing-scene";
 import { SilkWaves } from "./silk-waves";
 import "./shop-landing.css";
@@ -48,125 +49,40 @@ const PLAY = [
   { icon: TreePine, title: "내 섬", body: "블록을 모아 섬을 꾸미고 친구를 초대해요", href: "/dashboard?tab=island" },
 ];
 
-/** 별 대신 네모난 픽셀이 반짝이는 밤하늘 */
-function PixelSky() {
-  const ref = useRef<HTMLCanvasElement>(null);
+/** 첫 화면의 마인크래프트 캐릭터 셋. 3D 를 못 쓰는 기기에서는 같은 장면을 그린 그림이 보인다 */
+function Crew({ active }: { active: boolean }) {
+  const host = useRef<HTMLDivElement>(null);
+  const scene = useRef<CrewScene | null>(null);
+  const on = useRef(active);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    const cv = ref.current;
-    const ctx = cv?.getContext("2d");
-    if (!cv || !ctx) return;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const PX = 3;
-    let w = 0;
-    let h = 0;
-    let stars: { x: number; y: number; s: number; p: number; v: number }[] = [];
-    const draw = (t: number) => {
-      ctx.clearRect(0, 0, w, h);
-      for (const s of stars) {
-        const a = still ? 0.5 : 0.5 + 0.5 * Math.sin(t * s.v + s.p);
-        ctx.globalAlpha = 0.15 + a * 0.7;
-        ctx.fillStyle = s.s > 1 ? "#d6ccff" : "#fff";
-        ctx.fillRect(s.x, s.y, 1, 1);
-        if (s.s > 1 && a > 0.75) {
-          ctx.globalAlpha = 0.35;
-          ctx.fillRect(s.x - 1, s.y, 3, 1);
-          ctx.fillRect(s.x, s.y - 1, 1, 3);
+    on.current = active;
+    scene.current?.setActive(active);
+  }, [active]);
+  useEffect(() => {
+    let gone = false;
+    import("./crew-scene")
+      .then(({ CrewScene: Scene }) => {
+        if (gone || !host.current) return;
+        try {
+          scene.current = new Scene(host.current, () => setReady(true));
+          scene.current.setActive(on.current);
+        } catch (err) {
+          console.error("[landing] crew", err);
         }
-      }
-    };
-    const size = () => {
-      w = cv.width = Math.ceil(innerWidth / PX);
-      h = cv.height = Math.ceil(innerHeight / PX);
-      let seed = 7;
-      const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-      stars = Array.from({ length: Math.min(150, Math.round((w * h) / 900)) }, () => ({
-        x: Math.floor(r() * w), y: Math.floor(r() * h), s: r() > 0.86 ? 2 : 1, p: r() * 6.28, v: 0.5 + r() * 1.4,
-      }));
-      draw(0);
-    };
-    size();
-    addEventListener("resize", size);
-    const id = still ? 0 : window.setInterval(() => !document.hidden && draw(performance.now() / 1000), 90);
+      })
+      .catch(() => {});
     return () => {
-      removeEventListener("resize", size);
-      clearInterval(id);
+      gone = true;
+      scene.current?.dispose();
+      scene.current = null;
     };
   }, []);
-  return <canvas ref={ref} className="ld-sky" aria-hidden />;
-}
-
-/** 상점 웹 화면 한 장 (주소창 + 내용) */
-function WebWin({ children }: { children: ReactNode }) {
   return (
-    <div className="ld-win">
-      <p className="ld-win-bar"><i /><i /><i /><span><Lock />doesmc.xyz</span></p>
-      <div className="ld-win-body">{children}</div>
-    </div>
-  );
-}
-
-/** 끌어서 돌릴 수 있는 상점 화면 묶음 */
-function HeroStage({ sample }: { sample: LandingData["sample"] }) {
-  const rig = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number } | null>(null);
-  const turn = (y: number, x: number) => {
-    rig.current?.style.setProperty("--ry", `${y}deg`);
-    rig.current?.style.setProperty("--rx", `${x}deg`);
-  };
-  const end = () => {
-    drag.current = null;
-    rig.current?.classList.remove("is-drag");
-    turn(-14, 8);
-  };
-  useEffect(() => {
-    if (!matchMedia("(pointer: fine)").matches) return;
-    const move = (e: PointerEvent) => {
-      if (!drag.current) turn(-14 + (e.clientX / innerWidth - 0.5) * 9, 8 - (e.clientY / innerHeight - 0.5) * 6);
-    };
-    addEventListener("pointermove", move, { passive: true });
-    return () => removeEventListener("pointermove", move);
-  }, []);
-  return (
-    <div className="ld-stage" aria-hidden>
-      <div className="ld-glow" />
-      <div
-        ref={rig}
-        className="ld-rig"
-        onPointerDown={(e) => {
-          drag.current = { x: e.clientX, y: e.clientY };
-          e.currentTarget.classList.add("is-drag");
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => drag.current && turn(-14 + (e.clientX - drag.current.x) * 0.15, 8 - (e.clientY - drag.current.y) * 0.12)}
-        onPointerUp={end}
-        onPointerCancel={end}
-      >
-        <div className="ld-card3 ld-c1">
-          <WebWin>
-            <span className="ld-banner" />
-            <h4>DOES 상점</h4>
-            <p>마크 계정부터 망토, 니트로, 프로필 장식까지 골라 보세요.</p>
-            <div className="ld-dbtns"><span className="is-main"><Store />구매하기</span><span><Wallet />충전</span><span><Receipt />내역</span></div>
-          </WebWin>
-        </div>
-        {sample ? (
-          <div className="ld-card3 ld-c2 ld-bill">
-            <p className="ld-bill-top"><Check />구매가 완료됐어요</p>
-            <div className="ld-bill-item">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={art(sample.icon)} alt="" />
-              <div><b>{sample.name}</b><small>{sample.kind}</small></div>
-            </div>
-            <p className="ld-bill-row"><span>지급</span><b>이용 내역</b></p>
-            <p className="ld-bill-total"><span>결제 금액</span><strong>{won(sample.price)}</strong></p>
-          </div>
-        ) : null}
-        <div className="ld-card3 ld-c3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={art("chest")} alt="" />
-          <div><b>코드가 도착했어요</b><small>계정확인에서 바로 적용하세요</small></div>
-        </div>
-      </div>
+    <div className={`ld-crew ${ready ? "is-ready" : ""}`} aria-hidden>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={art("crew")} alt="" />
+      <div ref={host} />
     </div>
   );
 }
@@ -367,8 +283,14 @@ export function ShopLanding({ shopName, shopSlug, data }: { shopName: string; sh
       if ((e.target as HTMLElement).closest("input, textarea, select, [role=dialog]")) return;
       const onControl = (e.target as HTMLElement).closest("a, button");
       const d = e.key === "ArrowDown" || e.key === "PageDown" || (e.key === " " && !onControl) ? 1 : e.key === "ArrowUp" || e.key === "PageUp" ? -1 : 0;
-      if (!d || !atEdge(d)) return;
+      if (!d) return;
       e.preventDefault();
+      if (!atEdge(d)) {
+        // 화면보다 긴 내용은 먼저 안에서 내린다
+        const s = document.getElementById(`ld-${curIdRef.current}`);
+        s?.scrollBy({ top: d * s.clientHeight * (e.key.startsWith("Arrow") ? 0.2 : 0.8), behavior: "smooth" });
+        return;
+      }
       if (performance.now() >= lock.current) step(d);
     };
     el.addEventListener("wheel", wheel, { passive: false });
@@ -415,8 +337,7 @@ export function ShopLanding({ shopName, shopSlug, data }: { shopName: string; sh
 
   return (
     <div ref={root} className={`ld ${deck ? "is-deck" : ""}`}>
-      <PixelSky />
-      <SilkWaves on={curId === "hero"} />
+      <SilkWaves dim={curId !== "hero"} />
 
       <header className={`ld-top ${cur > 0 ? "is-solid" : ""}`}>
         <div>
@@ -444,14 +365,14 @@ export function ShopLanding({ shopName, shopSlug, data }: { shopName: string; sh
                 <Gift />크리스마스 대림절 달력 열러 가기<ArrowRight />
               </Link>
             ) : null}
-            <h1 {...rv(1)}>마크 계정부터<br /><em>프로필 장식까지</em></h1>
-            <p {...rv(2)}>자동 지급 상품은 결제하자마자 받아요. 상점 웹에서 고르고 바로 결제하세요.</p>
+            <h1 {...rv(1)}>마인크래프트 계정,<br />고르고 바로 받기</h1>
+            <p {...rv(2)}>구매한 계정 정보는 내역에서 바로 볼 수 있어요.</p>
             <div className="ld-cta" {...rv(3)}>
-              <Link href={to(start)} className="ld-btn is-main"><Store />상점 들어가기</Link>
+              <Link href={to("/dashboard?tab=products")} className="ld-btn is-main">계정 보러 가기</Link>
               <button type="button" className="ld-btn" onClick={() => go(1)}>구매 방법 보기</button>
             </div>
           </div>
-          <HeroStage sample={data.sample} />
+          <Crew active={curId === "hero"} />
         </div>
       ))}
 

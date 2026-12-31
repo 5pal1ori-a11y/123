@@ -215,12 +215,13 @@ async function refreshRankingEvery10m(shopId: string) {
     pushDoesLeaderboard(shopId).catch(() => ({ ok: false })),
     refreshStockBoard(shopId).catch(() => ({ ok: false })),
   ]);
-  // 초대 랭킹판 (1시간에 한 번)
+  // 초대 이벤트 패널 (돌 때마다) · 초대 랭킹판 (1시간에 한 번)
+  const { refreshInviteRanks } = await import("@/lib/discord/invites");
+  await refreshInviteRanks(shopId, "event").catch((err) => console.error("[invites] event refresh", err));
   const invAt = (await kvGetJson<number>("invites:rank-at")) ?? 0;
   if (Date.now() - invAt > 60 * 60_000 - 60_000) {
     await kvPutJson("invites:rank-at", Date.now());
-    const { refreshInviteRanks } = await import("@/lib/discord/invites");
-    await refreshInviteRanks(shopId).catch(() => null);
+    await refreshInviteRanks(shopId, "rank").catch(() => null);
   }
   // 다이아 캐기 패널 TOP 3
   const rbox = await refreshRandomBoxPanels(shopId).catch(() => ({ panels: -1 }));

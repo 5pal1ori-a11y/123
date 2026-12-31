@@ -1,4 +1,4 @@
-import { presetCardUrl } from "@/lib/discord/preset-cards";
+import { ASSET_ORIGIN } from "@/lib/domain";
 import {
   actionRow,
   actorFromInteraction,
@@ -41,7 +41,7 @@ import {
 } from "@/lib/verify-bot/store";
 
 /** Discord 가 직접 받아 가므로 절대 URL 이어야 한다 (public/brand) */
-export const VERIFY_PANEL_BANNER = presetCardUrl("verify");
+export const VERIFY_PANEL_BANNER = `${ASSET_ORIGIN}/brand/promo-verify.gif`;
 
 function isGuildAdmin(permissions?: string) {
   if (!permissions) return false;

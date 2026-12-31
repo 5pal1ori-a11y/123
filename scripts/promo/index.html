@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<style>
+@font-face { font-family: Site; src: url(/public/fonts/DoHyeon-Regular.ttf); }
+* { box-sizing: border-box; margin: 0; }
+html, body { background: #000; font-family: Site; -webkit-font-smoothing: antialiased; }
+#stage { position: relative; width: 1000px; height: 400px; overflow: hidden; color: #fff; }
+#stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.copy { position: absolute; left: 56px; top: 0; bottom: 0; width: 540px; display: flex; flex-direction: column; justify-content: center; }
+.copy h1 { font-size: 92px; font-weight: 400; line-height: 1; letter-spacing: -1px; white-space: nowrap; }
+.copy h1 span { display: inline-block; }
+.copy p { margin-top: 20px; font-size: 31px; color: rgb(255 255 255 / .88); white-space: nowrap; }
+.pills { display: flex; gap: 10px; margin-top: 30px; }
+.pills i { font-style: normal; font-size: 23px; padding: 9px 18px 10px; border-radius: 99px; background: rgb(255 255 255 / .13); color: rgb(255 255 255 / .72); }
+.pills i.on { background: #fff; color: #17113c; }
+.phone { position: absolute; left: 668px; top: 34px; width: 268px; height: 560px; border-radius: 48px; background: #0b0b10; padding: 9px; transform: rotate(6deg); box-shadow: 0 0 0 2px #4a4a56 inset, 0 30px 70px rgb(0 0 0 / .55); }
+.glass { position: relative; width: 100%; height: 100%; border-radius: 40px; overflow: hidden; background: #fff; color: #14141a; }
+.bar { position: absolute; z-index: 5; inset: 0 0 auto; height: 44px; display: flex; justify-content: space-between; align-items: center; padding: 6px 22px 0; font-size: 16px; }
+.bar b { font-weight: 400; } .bar u { position: absolute; left: 50%; top: 9px; width: 78px; height: 23px; margin-left: -39px; border-radius: 20px; background: #0b0b10; }
+.scr { position: absolute; inset: 0; padding: 60px 18px 0; background: #fff; will-change: transform; }
+.scr.dark { background: #2b2d31; color: #f2f3f5; }
+.scr h2 { font-size: 25px; font-weight: 400; line-height: 1.2; }
+.scr small { display: block; font-size: 16px; color: #7b7b88; margin-top: 5px; line-height: 1.35; }
+.dark small { color: #b5bac1; }
+.btn { height: 50px; border-radius: 13px; display: grid; place-items: center; font-size: 21px; color: #fff; background: #6a4ff0; position: relative; }
+.row { display: flex; align-items: center; gap: 11px; height: 56px; padding: 0 14px; border-radius: 14px; background: #f2f2f6; font-size: 19px; margin-top: 10px; }
+.row em { margin-left: auto; font-style: normal; width: 23px; height: 23px; border-radius: 50%; border: 2px solid #cfcfd9; display: grid; place-items: center; }
+.row svg, .btn svg { width: 22px; height: 22px; }
+.dark .row { background: transparent; height: 38px; padding: 0 4px; margin-top: 4px; font-size: 19px; color: #949ba4; }
+.tap { position: absolute; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: rgb(20 20 40 / .28); }
+.big { display: grid; place-items: center; margin: 22px auto 16px; width: 124px; height: 124px; border-radius: 50%; }
+.center { text-align: center; }
+.field { min-height: 124px; margin-top: 14px; border-radius: 14px; background: #f2f2f6; padding: 13px; font-size: 19px; line-height: 1.4; }
+</style>
+</head>
+<body><div id="stage"><canvas width="1000" height="400"></canvas><div class="copy"></div><div class="phone"><div class="glass"></div></div></div>
+<script type="module" src="./scenes.js"></script></body>
+</html>

@@ -1,7 +1,8 @@
 // DOES 랭킹 이미지 워커 — vendix 가 서비스 바인딩으로 POST {data} 를 보내면 PNG 를 돌려준다
 import { ImageResponse, CustomFont, cache } from "@cf-wasm/og/workerd";
 import { pixelize, useSiteFont, withScene } from "./theme.js";
-import { layeredGif } from "./gif.js";
+import { layeredGif, paintedGif } from "./gif.js";
+import { drawInviteEvent, EVENT_H, EVENT_W, inviteEventTree } from "./invite-event.js";
 import { toLogCard } from "./cards.js";
 import { DOES_MARK } from "./does-mark.js";
 import { setMcLogo, boardTree, planPanelTree, planPanelHeight, seasonPassTree, passportTree, coinPanelTree, coinLogTree, coinRestockTree, coinReviewTree, attShopTree, attShopHeight, attResultTree, minePanelTree, mineResultTree, pickaxeCardTree, proxyPanelTree, proxyStatusTree, proxyStatusHeight, shopStatsTree, cardTree, logCardTree, logCardOverlay, LOG_CARD_FRAMES, LOG_CARD_TILE, logCardHeight, profileTree, receiptTree, restockTree, reviewTree, reviewHeight, welcomeTree, chargeTree, purchaseTree, queueTree, rankTree, rankHeight, statusTree, stockTree, stockHeight } from "./render.js";
@@ -101,6 +102,12 @@ export default {
   },
 };
 
+/** 별명의 꾸밈 글자는 보통 글자로, 그림 글자는 뺀다 (글꼴이나 그림을 못 받아 GIF 전체가 깨지는 일이 없게) */
+function plainName(v) {
+  const t = String(v ?? "").normalize("NFKC").replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u{1f3fb}-\u{1f3ff}\u{1f1e6}-\u{1f1ff}]/gu, "").trim();
+  return t.slice(0, 24) || "회원";
+}
+
 async function handle(request, env, ctx) {
   SITE = env.SITE ?? null;
   {
@@ -109,6 +116,20 @@ async function handle(request, env, ctx) {
     const body = await request.json().catch(() => null);
     let d = body?.data;
     if (!d || (!["queue", "stock", "status", "purchase_log", "charge_log", "welcome", "review", "restock", "receipt", "profile", "card", "shop_stats", "proxy_panel", "proxy_status", "mine_panel", "mine_result", "pickaxe_card", "att_shop", "att_result", "coin_panel", "coin_log", "coin_restock", "coin_review", "passport", "season_pass", "plan_panel", "board", "log_card"].includes(d.kind) && !Array.isArray(d.rows))) return new Response("bad", { status: 400 });
+    if (d.kind === "invite_event") {
+      if (!d.rows?.length) return new Response("bad", { status: 400 });
+      d.rows = await Promise.all(d.rows.slice(0, 5).map(async (r) => ({ name: plainName(r.name), n: Math.max(0, Number(r.n) || 0), avatar: await toDataUrl(r.avatar) })));
+      const [bold, site, bg] = await Promise.all([font("Bold"), dohyeon(), asset("invite-event", `${ASSET}/brand/promo-rank-bg.jpg`)]);
+      const base = await (
+        await ImageResponse.async(inviteEventTree(d, bg), {
+          width: EVENT_W,
+          height: EVENT_H,
+          fonts: [new CustomFont("Pretendard", () => bold, { weight: 400 }), ...(site ? [new CustomFont("DoHyeon", () => site, { weight: 400 })] : [])],
+          emoji: "twemoji",
+        })
+      ).arrayBuffer();
+      return new Response(paintedGif(base, 30, 90, (px, w, h, t) => drawInviteEvent(d, px, w, h, t)), { headers: { "content-type": "image/gif", "cache-control": "public, max-age=86400" } });
+    }
     // 모든 종류를 흑백 로그 카드(GIF)로 — 예전 그림은 body.legacy 로만
     if (!body.legacy && d.kind !== "log_card") d = toLogCard(d) ?? d;
     if (d.kind === "log_card" && Array.isArray(d.rows)) d.rows = await Promise.all(d.rows.slice(0, 11).map(async (r) => (r.a ? { ...r, a: await toDataUrl(r.a) } : r)));

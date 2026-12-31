@@ -116,6 +116,7 @@ export function ChargePageClient({
           method: ChargeMethod;
           status: string;
           depositorName?: string | null;
+          giftPending?: boolean;
         }[];
       };
       const active = data.charges.find((c) => c.status === "pending");
@@ -128,7 +129,7 @@ export function ChargePageClient({
           depositorName: active.depositorName,
         });
         setMethod(active.method);
-        if (active.method === "bank") setWaiting(true);
+        if (active.method === "bank" || active.giftPending) setWaiting(true);
         if (active.method === "coin") {
           const payRes = await fetch("/api/charges/crypto", {
             method: "POST",
@@ -193,7 +194,7 @@ export function ChargePageClient({
     return () => clearInterval(timer);
   }, [pending, waiting, shopSlug, refresh]);
 
-  const step = done ? 3 : pending ? (waiting || method === "culture_gift" ? 3 : 2) : 1;
+  const step = done ? 3 : pending ? (waiting ? 3 : 2) : 1;
 
   const stepLabels = useMemo(() => {
     if (method === "bank") {
@@ -206,8 +207,8 @@ export function ChargePageClient({
     if (method === "culture_gift") {
       return [
         { id: "1", label: "금액 신청" },
-        { id: "2", label: "PIN 입력" },
-        { id: "3", label: "즉시 충전" },
+        { id: "2", label: "번호 입력" },
+        { id: "3", label: "확인 후 충전" },
       ];
     }
     return [
@@ -322,10 +323,8 @@ export function ChargePageClient({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
-      await refresh();
-      setPending(null);
       setGiftPin("");
-      setDone(true);
+      setWaiting(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "상품권 처리 실패");
     } finally {
@@ -509,7 +508,15 @@ export function ChargePageClient({
           </motion.div>
         ) : null}
 
-        {pending && !done && method === "culture_gift" ? (
+        {pending && !done && method === "culture_gift" && waiting ? (
+          <motion.div key="gift-wait" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="space-y-3 text-center">
+            <ChargeOrb active amountLabel={formatKRW(pending.amount)} subLabel="확인중" size="lg" className="mb-2" />
+            <p className="charge-waiting-title flex items-center justify-center gap-2">상품권 번호를 받았어요</p>
+            <p className="charge-waiting-desc">관리자가 확인하면 포인트가 바로 들어와요. 이 화면을 닫아도 괜찮아요.</p>
+          </motion.div>
+        ) : null}
+
+        {pending && !done && method === "culture_gift" && !waiting ? (
           <motion.form
             key="gift"
             onSubmit={redeemGiftPin}
@@ -518,19 +525,21 @@ export function ChargePageClient({
             className="space-y-4"
           >
             <ChargeOrb active amountLabel={formatKRW(pending.amount)} subLabel="상품권" size="lg" className="mb-2" />
-            <p className="text-center text-sm font-semibold text-emerald-100">문화상품권 PIN 입력</p>
+            <p className="text-center text-sm font-semibold text-emerald-100">문화상품권 번호 입력</p>
             <div className="charge-input-wrap">
               <input
                 value={giftPin}
                 onChange={(e) => setGiftPin(e.target.value)}
-                placeholder="3110-0123-4567-8901"
+                placeholder="0000-0000-0000-0000"
+                inputMode="numeric"
+                autoComplete="off"
                 className="font-mono !text-base"
                 required
               />
             </div>
             {error && <p className="text-sm text-red-400 text-center">{error}</p>}
             <button type="submit" disabled={redeeming} className="charge-cta">
-              {redeeming ? "처리 중…" : "상품권으로 충전"}
+              {redeeming ? "처리 중…" : "번호 보내기"}
             </button>
             <ChargeCancelButton cancelling={cancelling} onCancel={cancelCharge} error={cancelError} />
           </motion.form>

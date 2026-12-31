@@ -1462,6 +1462,7 @@ export async function handleChargeReject(
   const result = cancelPointCharge(chargeId, shop.id);
   if (!result.ok) return errorPanel(result.error);
   await persistAsync();
+  if (result.charge.giftPending) await import("@/lib/culture-gift").then((m) => m.releaseGiftPin(result.charge.id));
 
   const user = getUserById(result.charge.userId);
   if (user?.discordId) {

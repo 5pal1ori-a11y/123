@@ -606,6 +606,8 @@ export type PointCharge = {
   discordInteractionToken: string | null;
   /** 신청보다 먼저 들어와 있던 입금으로 승인된 경우, 그 입금 시각 */
   earlyDepositAt?: string | null;
+  /** 문화상품권 번호를 받아 관리자 확인을 기다리는 중 */
+  giftPending?: boolean;
 };
 
 /** 상품 종류: 기타상품 / 마인크래프트 계정 */
@@ -861,7 +863,7 @@ export type AuthSession = {
 export type AdminNotification = {
   id: string;
   shopId: string;
-  type: "low_stock" | "license_expiry" | "sales_digest" | "resale_request" | "premium_request" | "checklock" | "suggestion";
+  type: "low_stock" | "license_expiry" | "sales_digest" | "resale_request" | "premium_request" | "checklock" | "suggestion" | "charge";
   title: string;
   body: string;
   read: boolean;

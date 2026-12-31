@@ -1066,6 +1066,14 @@ export async function handleDiscordInteraction(interaction: DiscordInteraction) 
     if (action === "chg_ok") {
       return handleChargeApprove(shop.slug, payload, actor.roles, perms, `<@${actor.id}>`);
     }
+    if (action === "gift_pin") {
+      const { isDiscordAdmin } = await import("@/lib/discord/handlers");
+      if (!isDiscordAdmin(getShopSettings(shop.id), actor.roles, perms)) return plainEphemeral("관리자만 볼 수 있어요.");
+      const { getPointCharge } = await import("@/lib/store");
+      const { readGiftPin } = await import("@/lib/culture-gift");
+      const pin = getPointCharge(payload, shop.id) ? await readGiftPin(payload) : null;
+      return plainEphemeral(pin ? `## 상품권 번호\n\`${pin}\`\n-# 컬쳐랜드에 등록한 뒤 승인을 눌러 주세요. 금액이 신청과 다르면 거절해 주세요.` : "보관된 번호가 없어요.");
+    }
     if (action === "chg_no") {
       return handleChargeReject(shop.slug, payload, actor.roles, perms, `<@${actor.id}>`);
     }

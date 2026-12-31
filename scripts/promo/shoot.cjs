@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
 const { chromium } = require("playwright");
 const [out, count, list] = [process.argv[2], Number(process.argv[3]), JSON.parse(process.argv[4])];
 (async () => {

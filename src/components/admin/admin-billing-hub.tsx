@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { AlertTriangle, Check, Wallet, X } from "lucide-react";
 import { fadeUp, vxTransition } from "@/lib/motion";
 import { formatKRW, formatTimeAgo } from "@/lib/utils";
+import { shopHeaders } from "@/lib/shop-client";
 import { formatPlanLabel } from "@/lib/plans";
 import type { LicensePlan, PointCharge, ShopSettings } from "@/lib/types";
 import { AccountBankPanel, type AccountBankForm } from "./account-bank-panel";
@@ -46,6 +47,31 @@ const CHARGE_LOG_STATUS: Record<PointCharge["status"], string> = {
   failed: "실패",
   expired: "만료",
 };
+
+/** 손님이 보낸 문화상품권 번호 (누를 때만 불러온다) */
+function GiftPin({ shopSlug, chargeId }: { shopSlug: string; chargeId: string }) {
+  const [pin, setPin] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    setBusy(true);
+    const res = await fetch("/api/charges", {
+      method: "PATCH",
+      credentials: "include",
+      headers: shopHeaders(shopSlug),
+      body: JSON.stringify({ chargeId, action: "gift-pin" }),
+    }).catch(() => null);
+    const d = (await res?.json().catch(() => null)) as { pin?: string; error?: string } | null;
+    setPin(d?.pin ?? d?.error ?? "불러오지 못했어요.");
+    setBusy(false);
+  }
+  return pin ? (
+    <code className="select-all self-center font-mono text-sm font-bold">{pin}</code>
+  ) : (
+    <button type="button" disabled={busy} onClick={() => void load()} className="admin-btn px-3 py-1.5 text-xs disabled:opacity-40">
+      번호 보기
+    </button>
+  );
+}
 
 export function AdminBillingHub({
   shopSlug,
@@ -117,7 +143,7 @@ export function AdminBillingHub({
   const [filter, setFilter] = useState<BillingFilter>(initialFilter);
   const pendingSum = useMemo(() => pending.reduce((s, c) => s + c.amount, 0), [pending]);
   const missingDepositor = useMemo(
-    () => pending.filter((c) => !c.depositorName).length,
+    () => pending.filter((c) => c.method === "bank" && !c.depositorName).length,
     [pending],
   );
 
@@ -190,6 +216,7 @@ export function AdminBillingHub({
           >
             {filter === "pending" && (
               <PendingChargesView
+                shopSlug={shopSlug}
                 pending={pending}
                 pendingSum={pendingSum}
                 missingDepositor={missingDepositor}
@@ -283,6 +310,7 @@ export function AdminBillingHub({
 }
 
 function PendingChargesView({
+  shopSlug,
   pending,
   pendingSum,
   missingDepositor,
@@ -294,6 +322,7 @@ function PendingChargesView({
   onReject,
   onGoBank,
 }: {
+  shopSlug: string;
   pending: PointCharge[];
   pendingSum: number;
   missingDepositor: number;
@@ -357,12 +386,13 @@ function PendingChargesView({
                   <p className="truncate text-sm font-bold tracking-tight">{formatKRW(c.amount)}</p>
                   <p className="truncate text-[11px] text-neutral-500">
                     {userEmail(c.userId)} · {c.reference}
-                    {c.depositorName ? ` · ${c.depositorName}` : " · 입금자 미입력"}
+                    {c.method === "culture_gift" ? " · 문화상품권" : c.depositorName ? ` · ${c.depositorName}` : " · 입금자 미입력"}
                     {" · "}
                     {formatTimeAgo(c.createdAt)}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
+                  {c.giftPending ? <GiftPin shopSlug={shopSlug} chargeId={c.id} /> : null}
                   <button
                     type="button"
                     disabled={busyId === c.id}

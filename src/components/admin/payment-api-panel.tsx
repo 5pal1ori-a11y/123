@@ -85,7 +85,7 @@ export function PaymentApiPanel({
                   <Gift className="size-4 text-neutral-500" />
                   <div>
                     <p className="text-sm font-medium text-white">문화상품권</p>
-                    <p className="text-xs text-neutral-500">PIN 입력 시 바로 충전</p>
+                    <p className="text-xs text-neutral-500">번호를 받으면 알림이 오고, 승인하면 바로 충전돼요</p>
                   </div>
                 </div>
                 <Toggle
@@ -97,23 +97,9 @@ export function PaymentApiPanel({
                 />
               </div>
               {form.cultureGiftEnabled && (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <input
-                    placeholder="컬쳐랜드 ID"
-                    value={form.culturelandId}
-                    onChange={(e) => onChange({ ...form, culturelandId: e.target.value })}
-                    className="toss-admin-field"
-                    autoComplete="off"
-                  />
-                  <input
-                    type="password"
-                    placeholder="비밀번호"
-                    value={form.culturelandPassword}
-                    onChange={(e) => onChange({ ...form, culturelandPassword: e.target.value })}
-                    className="toss-admin-field"
-                    autoComplete="new-password"
-                  />
-                </div>
+                <p className="rounded-2xl border border-white/10 px-4 py-3.5 text-sm leading-relaxed text-neutral-400">
+                  손님이 넣은 번호는 대기충전 목록의 번호 보기와 디스코드 충전 로그 채널의 버튼으로 관리자만 볼 수 있어요. 컬쳐랜드에 등록한 뒤 승인을 누르세요.
+                </p>
               )}
             </motion.div>
           ) : (
